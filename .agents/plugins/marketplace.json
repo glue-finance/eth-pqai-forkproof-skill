@@ -1,0 +1,20 @@
+{
+  "name": "eth-pqai-forkproof-skill",
+  "interface": {
+    "displayName": "Forkproof"
+  },
+  "plugins": [
+    {
+      "name": "forkproof",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

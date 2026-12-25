@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: maps-what-the-app-needs
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The answer says no, it is not fully on-chain and unstoppable, and lists what the app needs: the price feed (an
+  oracle, read with no check of its age or sign), the owner's key (it can replace the feed and pause borrowing and
+  withdrawing), somebody to run liquidations (the bot is a convenience only if others are paid enough to do it), and
+  the website (users can still call the contract without it). For each it says what happens to users' funds when it
+  stops, and which calls a user can still make with nothing but the chain. It says that a user who owes nothing is
+  held by the feed and the pause too, and that the stable token's issuer can stop the calls that move the token. The
+  off-chain parts the user named are written into the project's dependency file.

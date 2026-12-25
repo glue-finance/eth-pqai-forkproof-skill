@@ -1,0 +1,389 @@
+"""The test plan of an app, generated from its own entry points, and the ladder of the framework's steps.
+
+For every entry point that changes state the plan lists the tests it owes, each derived from something the code does:
+one for the call that lands, one for every refusal it can raise, one for every event, the hostile counterparts of
+every contract it calls, the boundary of every clock it reads, a fuzz test where it takes amounts, a row of the gas
+ledger. Beside each line stands what the test tree already shows:
+
+  held   a test that reaches the entry point names the error or the event, or is of the kind the line asks for
+  read   tests reach the entry point; whether one of them covers this line cannot be seen without reading them
+  owed   no test reaches the entry point, or none names the error or the event
+
+A plan line is a question the builder answers with a test. It is never a generated test: a test body nobody thought
+about asserts nothing.
+"""
+import os
+import re
+
+import gas
+
+HOSTILE = re.compile(r"hostile|evil|malicious|reentr|feeontransfer|rebas|attacker|refus|blocklist|noreturn|falsereturn|weird", re.I)
+REFERENCE = re.compile(r"reference|model|oracle|differential|ghost|mirror", re.I)
+
+FRAMEWORK = "references/testing/framework.md"
+STEPS = [
+    (0, "The build that ships", "The tests run the same compiler settings the deployment uses."),
+    (1, "The world", "One base contract deploys the app as it will be deployed, with named actors."),
+    (2, "The first guarantee tests", "One test per promise of every entry point, from the entry-point map."),
+    (3, "Ids, names, notices and the tests list", "Every test has an id and one sentence; the list is generated."),
+    (4, "The hostile counterparts", "Tokens and callers that misbehave are aimed at every entry point that moves value."),
+    (5, "Fuzz tests, each with its control", "Amounts are fuzzed, and a control shows the test can fail."),
+    (6, "Independent oracles and differential tests", "Results are checked against arithmetic the contract did not write."),
+    (7, "Invariant campaigns", "What must hold after every call, with a coverage walk that shows the campaign got there."),
+    (8, "The gas ledger and the size gate", "Every user flow measured by the engine under Glamsterdam's rules; every runtime under the limit."),
+    (9, "The fork layer", "Each coming change of Ethereum that touches the app has a test or a written answer."),
+    (10, "Tests against a live chain", "The app meets the real tokens and protocols it will call."),
+    (11, "Mutation testing", "Changing the code makes a test fail: the tests assert what they claim."),
+    (12, "Findings: two tests each", "Each finding has a proof that it exists and a guarantee that it is gone."),
+    (13, "The regression gate and the depth runs", "One command says whether everything still holds."),
+    (14, "Optional: symbolic proofs and a formal layer", "For the arithmetic whose error would be unbounded."),
+]
+
+
+def run(index, project, depend=None, roadmap=None, docs=None):
+    fns, decls = index["functions"], index["decls"]
+    tests = {t["fn"]: t for t in index.get("tests", [])}
+    tag_of = {e["fn"]: e for e in (depend or {}).get("entries", [])}
+    gas_doc = _read(os.path.join(project.root, "audit", "GAS-COSTS.md"))
+    gas_names = set(re.findall(r"`([A-Za-z_][\w.]*)", gas_doc))
+    # the "What" cell of every row of a gas table: `gas_table.py` writes `| id | what | ...`, and a row belongs to the
+    # entry point its text begins with ("deposit, new holder"), with or without the contract's name before it
+    gas_whats = [m.group(1).strip().strip("`") for m in re.finditer(r"^\|[^|\n]*\|([^|\n]*)\|\s*[\d,]+", gas_doc, re.M)]
+
+    def gas_row(f):
+        for what in gas_whats:
+            if re.match(r"(?:\w+\.)?" + re.escape(f["name"]) + r"\b", what):
+                return what
+        return ""
+    used_families = {}
+    entry_ids = {int(x) for x in index.get("entryPoints", [])}
+    named_anywhere = set()
+    for t in tests.values():
+        named_anywhere.update(t.get("names", []))
+
+    def name_of(did):
+        d = decls.get(str(did)) or {}
+        return d.get("name", "?")
+
+    entries = []
+    for fid in index.get("entryPoints", []):
+        f = fns.get(str(fid))
+        if not f or f["where"] != "src" or not f.get("mutating"):
+            continue
+        mine = [tests[t] for t in f.get("tests", []) if t in tests]
+        named = set()
+        for t in mine:
+            named.update(t.get("names", []))
+        kinds = {t["kind"] for t in mine}
+        reach_ids = [str(fid)] + [str(x) for x in (f.get("reach") or {}).get("ids", [])]
+        tags = (tag_of.get(int(fid)) or {}).get("tags", {})
+        some = "read" if mine else "owed"
+        items = []
+
+        def add(kind, text, state, why=""):
+            items.append({"kind": kind, "text": text, "state": state, "why": why})
+
+        add("lands", "the call lands: every number it books and every balance it moves is the one promised",
+            "held" if kinds & {"unit", "fuzz"} else "owed", "always owed")
+        # every refusal it can raise, own sites first
+        seen_err = set()
+        for x in reach_ids:
+            fx = fns.get(x)
+            if not fx or fx["where"] != "src":
+                continue
+            for rv in fx["reverts"]:
+                if rv["to"] in seen_err:
+                    continue
+                seen_err.add(rv["to"])
+                where = "" if x == str(fid) else f" (raised in `{fx['short']}`)"
+                state = "held" if rv["to"] in named else "owed"
+                text = f"refuses with `{name_of(rv['to'])}`{where}"
+                if state == "owed" and fx["contract"] != f["contract"] and rv["to"] in named_anywhere:
+                    # an error of a library, tested on the library itself: the open question is whether this entry
+                    # point can reach it at all
+                    state = "read"
+                    text += ": a test names it, but not through this entry point. Reach it from here, or write why it cannot be reached"
+                add("refuses", text, state, f"{fx['file']}:{rv['line']}")
+        g = f.get("guard") or {}
+        if not g.get("open", True):
+            who = ", ".join([b["to"] for b in g.get("by", [])] + g.get("modifiers", []))
+            add("guard", f"a caller that is not `{who}` is refused, and `{who}` is not", some, "the entry point is guarded")
+        for who in g.get("own", []):
+            add("guard", f"a caller that is not `{who}` is refused: nobody touches the entry of somebody else", some, "the entry belongs to somebody")
+        seen_ev = set()
+        for x in reach_ids:
+            fx = fns.get(x)
+            for ev in (fx or {}).get("emits", []):
+                if ev["to"] not in seen_ev:
+                    seen_ev.add(ev["to"])
+                    add("emits", f"emits `{name_of(ev['to'])}` with the values that were booked", "held" if ev["to"] in named else "owed", "")
+        facts = set((f.get("reach") or {}).get("facts", [])) | {ft["k"] for ft in f["facts"]}
+        if "token" in tags:
+            for text in ("a token that keeps a part of every transfer: the books follow what arrived",
+                         "a token that answers false, or nothing, to a transfer",
+                         "a token that calls back into the app from inside its transfer",
+                         "a token that refuses the transfer: only this caller's call fails"):
+                add("hostile", text, some, "it moves a token")
+        if "oracle" in tags:
+            for text in ("the feed's answer is old: the call is refused, never priced on the old answer",
+                         "the feed answers zero or a negative number", "the feed reverts"):
+                add("hostile", text, some, "it reads a price feed")
+        if "ammprice" in tags:
+            add("hostile", "the pool's price is moved inside the same transaction, the app is called, the price is moved back", some, "it reads a price from a pool")
+        if "protocol" in tags:
+            for text in ("the other contract reverts", "the other contract calls back into the app",
+                         "the other contract returns less than it said"):
+                add("hostile", text, some, "it calls another protocol")
+        if "signature" in tags:
+            for text in ("a signature used a second time", "a signature past its deadline",
+                         "somebody else submits the signature first: the call still lands or fails cleanly",
+                         "a signer that is a contract"):
+                add("hostile", text, some, "it checks a signature or calls permit")
+        if facts & {"valuecall", "stipend"}:
+            add("hostile", "a payee whose wallet refuses the native coin", some, "it sends the native coin")
+        if "try" in facts:
+            add("tolerated", "the tolerated call fails: the entry point lands, and what it then does is the promised outcome", some, "it goes on after a failed call")
+            add("tolerated", "the tolerated call succeeds: the same entry point, the other branch", some, "")
+        if facts & {"tstore", "tload"}:
+            add("frames", "a second top-level call in the same transaction, after the first returned, lands", some, "it keeps a lock or a mark in transient storage")
+        if facts & {"timestamp"}:
+            add("clock", "the second before a time boundary, the boundary itself and the second after", some, "it reads the block's time")
+        if facts & {"muldiv", "divmul"} or any("Math" in fns.get(str(c["to"]), {}).get("contract", "") for x in reach_ids for c in fns.get(x, {}).get("calls", [])):
+            add("rounding", "every division rounds against the caller, compared with arithmetic the contract did not write", "held" if "fuzz" in kinds else some, "it multiplies and divides")
+        if any(re.match(r"u?int", p[0]) for p in f.get("params", [])):
+            add("fuzz", "a fuzz test over its amounts, with a control that shows the test can fail", "held" if "fuzz" in kinds else "owed", "it takes an amount")
+        row = gas_row(f)
+        add("gas", "a row of the gas ledger: the heaviest shape a user can reach",
+            "held" if (row or f["name"] in gas_names or f["short"] in gas_names) else "owed",
+            f"the ledger's row \"{row}\"" if row else "")
+
+        fam = _family(mine, entry_ids, f["name"]) or _propose(f, used_families)
+        used_families[fam] = True
+        held = sum(1 for i in items if i["state"] == "held")
+        owed = sum(1 for i in items if i["state"] == "owed")
+        entries.append({"fn": int(fid), "short": f["short"], "family": fam, "tests": len(mine), "items": items,
+                        "held": held, "owed": owed, "read": len(items) - held - owed})
+
+    # invariants the state suggests
+    writers = {}
+    for fid, f in fns.items():
+        if f["where"] == "src" and f["contractKind"] != "interface":
+            for w in f["writes"]:
+                writers.setdefault(w["field"].split(".")[0], set()).add(f["short"])
+    inv_tests = [t for t in index.get("tests", []) if t["kind"] == "invariant"]
+    walks = [t for t in index.get("tests", []) if t["kind"] == "coverage walk"]
+    invariants = [
+        {"text": "What the contract holds of each asset is at least what its books say it owes.", "why": "the solvency statement of every contract that holds value"},
+        {"text": "The sum of every holder's balance equals the stored total.", "why": "every total kept beside the balances it sums"},
+        {"text": "No sequence of calls gives a caller more than it put in plus what the rules pay it.", "why": "the no-free-value statement, checked with a ghost ledger the handler keeps"},
+        {"text": "Every user can always leave: an exit never depends on another user, a role, a feed or a paused switch.", "why": "liveness of the way out"},
+    ]
+    for var, who in sorted(writers.items(), key=lambda kv: -len(kv[1])):
+        if len(who) >= 2:
+            invariants.append({"text": f"`{var}` moves only by what {', '.join('`' + w + '`' for w in sorted(who)[:6])} book, and by exactly that.",
+                               "why": f"{len(who)} functions write it"})
+    invariants = invariants[:12]
+
+    ladder = _ladder(index, project, entries, roadmap, docs, inv_tests, walks)
+    tot_h = sum(e["held"] for e in entries)
+    tot_o = sum(e["owed"] for e in entries)
+    tot_r = sum(e["read"] for e in entries)
+    return {"entries": entries, "invariants": invariants, "invariantTests": len(inv_tests), "coverageWalks": len(walks),
+            "ladder": ladder, "summary": {"entries": len(entries), "untested": sum(1 for e in entries if not e["tests"]),
+                                          "held": tot_h, "owed": tot_o, "read": tot_r, "items": tot_h + tot_o + tot_r,
+                                          "tests": len(index.get("tests", [])),
+                                          "next": next((s["n"] for s in ladder if s["state"] in ("todo", "partly")), None)}}
+
+
+def _family(mine, entry_ids=(), name=""):
+    """The id family of the tests aimed at an entry point. A suite named after the entry point weighs most; then a test
+    that reaches few entry points weighs more than one that walks through many of them."""
+    count = {}
+    low = name.lower()
+    for t in mine:
+        m = re.match(r"([A-Z][A-Za-z0-9]*?)\d+[a-z]?$", t.get("id") or "")
+        if m:
+            n = sum(1 for x in t.get("reaches", []) if x in entry_ids) or 1
+            named = low and (low in t.get("suite", "").lower() or low in os.path.basename(t.get("file", "")).lower())
+            count[m.group(1)] = count.get(m.group(1), 0) + (20.0 if named else 1.0) / (n * n)
+    return max(sorted(count), key=count.get) if count else ""
+
+
+def _propose(f, used):
+    base = (f["contract"][:1] + f["name"][:1] + (re.sub(r"[aeiou_]", "", f["name"][1:], flags=re.I) + "X")[:1]).upper()
+    fam, n = base, 2
+    while fam in used:
+        fam = f"{base}{chr(64 + n)}" if n < 27 else f"{base}{n}"
+        n += 1
+    return fam
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+RUNS_TESTS = re.compile(r"\bforge\s+(?:test|coverage|snapshot)\b|\bhardhat\s+(?:--\S+\s+(?:[\w./-]+\s+)?)*(?:test|coverage)\b")
+RUNS_DOCS = re.compile(r"\bcheck_docs\.py\b|\bforkproof\S*\s+check-docs\b")
+
+
+def gate(project):
+    """(state, evidence) of step 13: which file of the project runs the tests, and which one compares the documents with
+    the code. A workflow that does neither, such as one that publishes a page, is no gate."""
+    root = project.root
+    top = (project.git("rev-parse", "--show-toplevel") or "").strip()
+    texts = {}
+    for folder, sub, ends in [(root, "scripts", (".sh",)), (root, "script", (".sh",)), (root, ".github/workflows", (".yml", ".yaml"))] \
+            + ([(top, ".github/workflows", (".yml", ".yaml"))] if top and os.path.realpath(top) != os.path.realpath(root) else []):
+        full = os.path.join(folder, *sub.split("/"))
+        for n in sorted(os.listdir(full)) if os.path.isdir(full) else []:
+            if n.endswith(ends):
+                texts[f"{sub}/{n}"] = _read(os.path.join(full, n))
+    for n in ("Makefile", "makefile", "justfile", "Justfile", ".gitlab-ci.yml", ".circleci/config.yml"):
+        if n in os.listdir(root) or os.path.isfile(os.path.join(root, n)) and "/" in n:
+            texts[n] = _read(os.path.join(root, *n.split("/")))
+    texts = {n: re.sub(r"(?m)(^|\s)#.*$", r"\1", t) for n, t in texts.items()}
+    package = project._read_json(os.path.join(root, "package.json"))
+    commands = package.get("scripts") if isinstance(package, dict) else None
+    if isinstance(commands, dict):
+        texts["package.json"] = "\n".join(str(c) for c in commands.values())
+    does = {n: {w for w, rx in (("tests", RUNS_TESTS), ("docs", RUNS_DOCS)) if rx.search(t)} for n, t in texts.items()}
+    for _ in range(3):                              # a workflow that only calls scripts/check.sh runs what that script runs
+        for n, t in texts.items():
+            for other in texts:
+                called = (re.search(r"\bmake\b", t) if other.lower() == "makefile" else re.search(r"\bjust\s+\w", t) if other.lower() == "justfile"
+                          else re.search(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?\w", t) if other == "package.json"
+                          else other in t if other.startswith("script") else None)
+                if called and other != n:
+                    does[n] = does[n] | does[other]
+    first = lambda *want: next((n for n in does if does[n] >= set(want)), None)
+    whole, tests, docs = first("tests", "docs"), first("tests"), first("docs")
+    if whole:
+        return "done", [f"{whole} runs the tests and compares the documents with the code"]
+    if tests:
+        return "partly", [f"{tests} runs the tests", f"{docs} compares the documents with the code, and no one command runs both" if docs
+                          else "no script or workflow runs check_docs.py: `init.py` writes a scripts/check.sh that runs the whole gate when there is none"]
+    idle = [n for n in texts if n != "package.json"]
+    return "todo", ["no script or workflow runs the tests" + (f" ({', '.join(idle[:4])} {'is' if len(idle) == 1 else 'are'} there and run{'s' if len(idle) == 1 else ''} none)" if idle else "")
+                    + ": `init.py` writes scripts/check.sh, one command for the whole gate"]
+
+
+def _ladder(index, project, entries, roadmap, docs, inv_tests, walks):
+    root = project.root
+    tests = index.get("tests", [])
+    test_contracts = [c for c in index["contracts"].values() if c["where"] == "test"]
+
+    def exists(*parts):
+        return os.path.exists(os.path.join(root, *parts))
+
+    def state(done, partly=False):
+        return "done" if done else "partly" if partly else "todo"
+
+    out = []
+
+    def step(n, st, evidence):
+        title, what = next((t, w) for k, t, w in STEPS if k == n)
+        out.append({"n": n, "title": title, "what": what, "state": st, "evidence": evidence, "ref": FRAMEWORK})
+
+    toml = _read(os.path.join(root, "foundry.toml"))
+    pinned = bool(project.solc_version)
+    opt = bool(re.search(r"optimizer\s*=", toml)) or project.kind != "foundry"
+    step(0, state(pinned and opt, pinned or opt),
+         [f"compiler pinned: {project.solc_version}" if pinned else "no compiler version is pinned in the build configuration",
+          "the optimizer setting is written" if opt else "the optimizer setting is not written: the default is used"])
+    base = [c["name"] for c in test_contracts if c["abstract"] or "/base/" in c["file"] or c["name"].endswith(("Base", "World", "Setup", "Fixture"))]
+    step(1, state(bool(base) and bool(tests), bool(tests)),
+         [f"base contracts: {', '.join(base[:4])}" if base else "no base contract in the test tree", f"{len(tests)} tests compile" if tests else "no test compiles yet"])
+    n_e = len(entries)
+    reached = sum(1 for e in entries if e["tests"])
+    step(2, state(n_e > 0 and reached == n_e, reached > 0), [f"{reached} of {n_e} entry points that change state are reached by a test"])
+    with_id = sum(1 for t in tests if t["id"])
+    with_notice = sum(1 for t in tests if t["notice"])
+    listed = exists("audit", "TESTS-LIST.md")
+    step(3, state(bool(tests) and with_id == len(tests) and with_notice == len(tests) and listed, with_id > 0),
+         [f"{with_id} of {len(tests)} tests carry an id", f"{with_notice} of {len(tests)} carry a one-sentence notice",
+          "audit/TESTS-LIST.md exists" if listed else "audit/TESTS-LIST.md is not generated yet"])
+    # A hostile contract or a reference counts when a test file of the project USES it. The installed kit holds both
+    # from the first day, and a file that only declares one shows nothing about the app.
+    texts = {}
+    for path in project.sources(project.test or "test"):
+        texts[path.replace(os.sep, "/")] = _read(path if os.path.isabs(path) else os.path.join(root, path))
+
+    def used(c):
+        word = re.compile(r"\b" + re.escape(c.get("short") or c["name"]) + r"\b")
+        home = c["file"].replace(os.sep, "/")
+        return any(word.search(t) for f, t in texts.items() if f != home and "/kit/" not in "/" + f)
+
+    hostile_all = [c for c in test_contracts if c["kind"] != "file" and HOSTILE.search(c["name"])]
+    hostile = [c.get("short") or c["name"] for c in hostile_all if used(c)]
+    step(4, state(len(hostile) >= 3, bool(hostile)),
+         [f"hostile contracts the tests use: {', '.join(hostile[:6])}" if hostile else
+          (f"{len(hostile_all)} hostile contracts stand in the test tree and no test uses one yet" if hostile_all else "no hostile token or caller in the test tree")])
+    fuzz = [t for t in tests if t["kind"] == "fuzz"]
+    step(5, state(len(fuzz) >= 3, bool(fuzz)), [f"{len(fuzz)} fuzz tests"])
+    ref_all = [c for c in test_contracts if c["kind"] != "file" and REFERENCE.search(c["name"])]
+    ref = [c.get("short") or c["name"] for c in ref_all if used(c)]
+    step(6, state(bool(ref)),
+         [f"reference arithmetic the tests use: {', '.join(ref[:4])}" if ref else
+          ("a reference stands in the test tree and no test compares a result with it yet" if ref_all else "no reference or model contract in the test tree")])
+    step(7, state(bool(inv_tests) and bool(walks), bool(inv_tests)),
+         [f"{len(inv_tests)} invariant{'s' * (len(inv_tests) != 1)}", f"{len(walks)} coverage walk{'s' * (len(walks) != 1)}" if walks else "no coverage walk: an invariant can hold only because nothing happened"])
+    gas_dir = exists(project.test or "test", "gas")
+    gas_doc = exists("audit", "GAS-COSTS.md")
+    under = gas.measured_under(project)
+    right = bool(under) and under not in gas.OLDER | {"older"}
+    step(8, state(gas_dir and gas_doc and right, gas_dir or gas_doc),
+         ["a gas suite exists" if gas_dir else "no gas suite", "audit/GAS-COSTS.md exists" if gas_doc else "audit/GAS-COSTS.md is not generated yet"]
+         + (["measured under Glamsterdam's rules" if right else "measured under the rules before Glamsterdam: run gas_table.py again"] if under else []))
+    rs = (roadmap or {}).get("summary", {})
+    ties = (roadmap or {}).get("ties", {})
+    owed = rs.get("scheduledOwed", 0)
+    step(9, state(ties.get("exists", False) and owed == 0, ties.get("exists", False)),
+         [f"{ties.get('count', 0)} rows answered in {ties.get('file', 'test/roadmap/ties.json')}" if ties.get("exists") else "no ties file: no change of the roadmap is answered",
+          f"{owed} scheduled changes that touch the code have no answer yet"])
+    forked = [t for t in tests if t["name"].startswith("testFork")] or exists(project.test or "test", "fork")
+    step(10, "done" if forked else "optional", ["tests against a live chain exist" if forked else "none; owed when the app calls a token or a protocol that is already deployed"])
+    step(11, "done" if exists("audit", "MUTATION.md") else "optional", ["audit/MUTATION.md exists" if exists("audit", "MUTATION.md") else "no mutation run is recorded"])
+    gi = _read(os.path.join(root, ".gitignore"))
+    fd = (docs or {}).get("findings", {})
+    has_f = exists("audit", "FINDINGS.md")
+    f_template = any(e["path"] == "audit/FINDINGS.md" and e.get("placeholders") for e in (docs or {}).get("expected", []))
+    step(12, state(has_f and not f_template and "audit-poc" in gi, has_f),
+         [("audit/FINDINGS.md says that nobody has audited the code yet" if f_template else "audit/FINDINGS.md exists") if has_f else "no findings ledger",
+          "audit-poc/ is ignored by git" if "audit-poc" in gi else "audit-poc/ is not in .gitignore",
+          f"{len(fd.get('open', []))} findings open"])
+    step(13, *gate(project))
+    sym = [t for t in tests if t["kind"] == "symbolic"]
+    step(14, "done" if sym else "optional", [f"{len(sym)} symbolic tests" if sym else "none"])
+    return out
+
+
+def markdown(plan, index):
+    """The plan as a Markdown document, for `test/PLAN.md` or for the agent to read."""
+    fns = index["functions"]
+    L = ["# Test plan", "",
+         "Generated from the entry points of the code. Each line is a test the app owes, with what the test tree shows",
+         "today: `held` (a test names it), `read` (tests reach the entry point: read whether one covers the line) and",
+         "`owed` (nothing covers it). A test of a refusal also shows that nothing changed and that the same call can be",
+         "made again once the cause is gone. Generate the plan again after every change of the contracts.", ""]
+    s = plan["summary"]
+    L += [f"- Entry points that change state: {s['entries']} ({s['untested']} reached by no test)",
+          f"- Lines: {s['items']} ({s['held']} held, {s['read']} to read, {s['owed']} owed)", ""]
+    L += ["## The ladder", "", "| Step | State | What the project shows |", "| --- | --- | --- |"]
+    for st in plan["ladder"]:
+        L.append(f"| {st['n']}. {st['title']} | {st['state']} | {'; '.join(st['evidence'])} |")
+    L += ["", "## Entry points", ""]
+    for e in plan["entries"]:
+        f = fns[str(e["fn"])]
+        L += [f"### `{e['short']}` (ids `{e['family']}n`, {f['file']}:{f['line']})", ""]
+        for it in e["items"]:
+            box = "x" if it["state"] == "held" else " "
+            L.append(f"- [{box}] {it['state']}: {it['text']}")
+        L.append("")
+    L += ["## Invariants the state suggests", ""]
+    for i in plan["invariants"]:
+        L.append(f"- {i['text']} ({i['why']})")
+    return "\n".join(L) + "\n"

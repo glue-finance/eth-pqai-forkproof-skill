@@ -1,0 +1,1916 @@
+{
+  "refreshed": "2026-12-22",
+  "source": "The fork lists EIP-7773 (Glamsterdam) and EIP-8081 (Hegotá), the records of the calls that decide them, every listed EIP's own text, the devnet pages and the strawmap drawing of 2026-12-14; references/forks/sources.md lists each source.",
+  "levels": {
+    "scheduled": "Scheduled for Inclusion (SFI) in a fork's meta EIP or by a core developers' call, or live on a public testnet. Even scheduled is soft: design against the number and measure it again, never write it into bytecode.",
+    "considered": "Considered (CFI) for a named fork by its meta EIP. On the firmness scale this is a candidate.",
+    "proposed": "Proposed (PFI) for a named fork by its meta EIP or on a core developers' call. On the firmness scale this is a candidate.",
+    "declined": "Declined (DFI) for the named fork, by its meta EIP or by a core developers' call. Declined for that fork only: a later fork can take it.",
+    "networking": "Listed by the fork's meta EIP beside the scheduled ones: a change of the peer-to-peer protocols.",
+    "informational": "Listed by the fork's meta EIP beside the scheduled ones, as information.",
+    "candidate": "Considered or proposed for a named fork, a box drawn in a fork column of the strawmap, or a draft EIP aimed at a fork. An EIP that runs on a devnet only is still a candidate.",
+    "research direction": "A strawmap \"longer term\" box, a box in the strawmap's hidden side section, a research post with no EIP, or a draft EIP that names no fork and has no strawmap box (written \"draft EIP, no fork\").",
+    "speculation": "One person's stated expectation, with no EIP or box behind it.",
+    "live": "In force today: no coming fork is needed for it."
+  },
+  "kinds": {
+    "BEHAVIOUR": "A test on today's engine can put the contract in the EIP's condition, by the engine's own rules or by an imitation, and compare what the contract does.",
+    "MODEL": "A test applies the EIP's own prices or limits to what the engine measured.",
+    "STRUCTURE": "A test reads the built code of every shipped runtime, and of every contract it deploys, and shows that it holds, or does not hold, what the EIP concerns.",
+    "NOT OBSERVABLE": "The EIP changes a layer no contract can read. A structural test can show that the code holds none of the instructions through which a contract observes that layer.",
+    "DECLINED": "Declined for that upgrade by its meta EIP or by a recorded call: no test is owed."
+  },
+  "rows": [
+    {
+      "fork": "Glamsterdam",
+      "eip": 2780,
+      "title": "Resource-Based Intrinsic Transaction Gas",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "For a zero-value call to an existing, distinct recipient, the draft charges 12,000 base plus 3,000 for the recipient. [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780), [Amsterdam gas constants](https://github.com/ethereum/execution-specs/blob/forks/amsterdam/src/ethereum/forks/amsterdam/vm/gas.py), [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773)",
+      "test": "The engine applies the EIP: it measures 15,000 for a call to an existing account and 21,000 with value. In an isolated test the gas a call is sent with is the gas its execution may use: the engine does not take the intrinsic gas out of it, so add the intrinsic gas to a measured edge before you call it a transaction's gas limit."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7495,
+      "title": "SSZ ProgressiveContainer",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a merkleization type of the consensus layer's data structures.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7688,
+      "title": "Forward Compatible Consensus Data Structures",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: the consensus layer's data structures change their merkleization only.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7708,
+      "title": "ETH Transfers Emit a Log",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract can read: every non-zero ETH transfer emits a LOG3 from 0xff..fe, and no instruction reads a log.",
+      "test": "The engine emits the log for a call that carries coin, and a reverted call leaves none: compare the stream with the balances the engine measured for every call that carries value."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7732,
+      "title": "Enshrined Proposer-Builder Separation",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "An execution payload can be absent from a slot. A contract observes the timestamp and number of an included execution block. [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732), [Gloas consensus specification, payload_present](https://github.com/ethereum/consensus-specs/blob/master/specs/gloas/beacon-chain.md), [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773)",
+      "test": "The engine has no slots: number blocks at 12, 10, 6 and 1 seconds apart, leave runs of slots empty, and compare payouts and deadlines across the gaps."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7778,
+      "title": "Block Gas Accounting without Refunds",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "Block capacity only: a block counts a transaction's gas before its refund; the sender still gets the refund.",
+      "test": "The engine reports each transaction's regular and state gas before its refund, and its EIP-8038 refund; no block is built, so compute the block's count from those figures."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7843,
+      "title": "SLOTNUM Opcode",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new instruction SLOTNUM at 0x4b, which only new code can hold.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7916,
+      "title": "SSZ ProgressiveList",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a merkle tree shape of the consensus layer's lists.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7928,
+      "title": "Block-Level Access Lists",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: the block carries the accounts and slots it touched; no instruction reads that list.",
+      "test": "The engine builds no access list."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7954,
+      "title": "Increase Maximum Contract Size",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Deployment only: runtimes up to 65,536 bytes and initcode up to 131,072. A creation transaction near the new maximum is above the 128 KiB that the four major clients' transaction pools accept, so it \"cannot propagate through public mempools\" (pull request #12900, open since 2026-12-10).",
+      "test": "Check both limits on the built artifacts: an engine configured with a larger code limit (2,097,152 bytes, for example, so that a project's own test contracts deploy) accepts a runtime that a chain refuses. Check that each deploy transaction fits the pools' 128 KiB with room left for the envelope (1,024 bytes, for example)."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7976,
+      "title": "Increase Calldata Floor Cost",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "The floor charges 64 gas for each calldata byte, including zeros. [EIP-7976](https://eips.ethereum.org/EIPS/eip-7976), [Independent execution specification, uniform floor tokens](https://github.com/ethereum/execution-specs/blob/forks/amsterdam/src/ethereum/forks/amsterdam/transactions.py), [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773)",
+      "test": "The engine applies the floor: it measures 21,400 for 100 zero bytes. Compare each entry point's regular gas with its floor, and check that padded and ordinary calldata give the same outcome. At the exact admission floor an isolated call reports a frame figure, not a transaction receipt."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7981,
+      "title": "Increase Access List Cost",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Transaction cost only: an access list adds 64 gas a byte (1,280 an address, 2,048 a key).",
+      "test": "The engine charges EIP-7981 and EIP-8038's list prices to the unit for a call sent with an access list: the call must do exactly the same with and without one."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7997,
+      "title": "Deterministic Factory Contract",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "The CREATE2 factory at 0x4e59..956C with the EIP's runtime becomes part of every chain's state.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8024,
+      "title": "Backward Compatible SWAPN, DUPN, EXCHANGE",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "New instructions DUPN 0xe6, SWAPN 0xe7, EXCHANGE 0xe8 for new code; JUMPDEST analysis unchanged.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8037,
+      "title": "State Creation Gas Cost Increase",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "A second gas dimension: state creation at 1,530 gas a byte, a reservoir above 2^24 passed whole to every child call, GAS not showing it.",
+      "test": "The engine bills state gas to the unit. Under a default profile it enforces no 2^24 cap and forms no reservoir (a control: a callee forwarded 60,000 gas cannot create a slot in a transaction of 40,000,000 gas), so send gas limits under 2^24 there, where the EIP forms none either. Under a Foundry profile with enable_tx_gas_limit = true, gas_limit = 4294967295 and isolate = true it forms the reservoir: each test is a transaction of 2^32 - 1 gas whose regular gas, its calls' included, stays under 2^24, and every call the test makes before its first cheatcode call is a transaction given the regular gas it is sent with and the test's whole reservoir beside it, as the EIP passes the reservoir to a child call. What that run cannot show: a reservoir of a chosen size (no setting per call or per test changes it); a call with the reservoir after a cheatcode call (so no pranked sender: a sender is an address that holds a relay's code); the creation of a contract whose code costs more than 2^24 of state gas, so build the state and write it to a file under the default profile, and load it under the reservoir profile."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8038,
+      "title": "State-Access Gas Cost Update",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "The first change of a slot in a transaction costs 10,000 on top of the access (about 2,800 before): 10,100 for a warm slot and 12,100 for a cold one, against 2,900 and 5,000 today. A cold account access costs 3,000 (2,600 today), a call that sends value 11,300 with its stipend, and a cleared slot refunds 11,616 (4,800 today). Cold SLOAD stays 2,100; TLOAD and TSTORE are not repriced.",
+      "test": "The engine applies the EIP: each repriced term and the refunds can be measured to the unit."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8045,
+      "title": "Exclude Slashed Validators from Proposing",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: proposer selection of the consensus layer.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8061,
+      "title": "Increase Exit and Consolidation Churn",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: validator exit and consolidation churn of the consensus layer.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8246,
+      "title": "Remove SELFDESTRUCT Burn",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A contract that self-destructs in its creation transaction keeps its balance.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8282,
+      "title": "Builder Execution Requests",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing, unless a contract calls them: builder deposit and exit requests go through predeploys.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7975,
+      "title": "eth/70 - Partial Block Receipt Lists",
+      "level": "networking",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer protocol change (eth/70 partial receipt lists).",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8070,
+      "title": "eth/72 - Sparse Blobpool",
+      "level": "networking",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer protocol change (eth/72 sparse blobpool).",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8136,
+      "title": "Cell-Level Deltas for Data Column Broadcast",
+      "level": "networking",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer protocol change (cell-level deltas of data columns).",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8159,
+      "title": "eth/71 - Block Access List Exchange",
+      "level": "networking",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer protocol change (eth/71 access list exchange).",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8189,
+      "title": "snap/2 - BAL-Based State Healing",
+      "level": "networking",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer protocol change (snap/2 state healing).",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 7904,
+      "title": "Compute Gas Cost Analysis",
+      "level": "informational",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: an analysis that recommends no change to the gas schedule.",
+      "test": ""
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8261,
+      "title": "Gas Limit Schedule",
+      "level": "informational",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "Nothing in the EVM: a recommended block gas limit schedule for validators (the text's example entries 60M, 75M, 90M), which decides whether a deploy's state gas fits a block.",
+      "test": "No chain's actual limit: validators set it."
+    },
+    {
+      "fork": "Glamsterdam",
+      "eip": 8560,
+      "title": "Temporarily Disable Attester Slashings",
+      "level": "scheduled (ACDC #194, 2026-12-22; its text a Draft of 2026-12-16)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a rule of the beacon chain about validators, until the fork after Hegota. [EIP-8560](https://eips.ethereum.org/EIPS/eip-8560)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8483,
+      "title": "Post-Quantum Material Registration",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Two system contracts queue registrations of validators' and builders' post-quantum keys. Both addresses are TBD in the EIP and provisional on the devnet. [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483), [devnet specification](https://notes.ethereum.org/@ethpandaops/hegota-devnet-0), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": "Record every account a run of the entry points touches and find neither address among them, with a control call to each. The addresses are devnet fixtures. No registration, proof verification or consensus processing runs in such a test."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7805,
+      "title": "Fork-choice enforced Inclusion Lists (FOCIL)",
+      "level": "declined for Hegota (EIP-8081); a box of J* on the strawmap drawing of 2026-12-14",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Nothing in code: inclusion, never position. A listed valid transaction must be included; the builder still orders the block. [EIP text](https://eips.ethereum.org/EIPS/eip-7805), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": "The engine has no inclusion lists: run both orders of two callers in one second."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8141,
+      "title": "Frame Transaction",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Up to 64 frames per transaction, each a top-level call. A DEFAULT, VERIFY or PROOF frame calls as ENTRY_POINT = 0xaa, an address everybody can act as; value rides only a SENDER frame; ORIGIN returns the frame's caller; GASPRICE is a lower bound; transient storage is discarded between frames; a failed frame leaves nothing. The signer writes two gas budgets per frame, execution and state: there is no reservoir, and a state charge the state budget cannot cover halts that callframe alone, so its caller goes on. Two protocol verifier addresses (0x81a1 and 0x81a3, provisional) halt a contract's own call and eat the gas it forwards. An account can keep its address and carry 23 bytes of code (0xef0101 followed by 0x8141) that run nothing. [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)",
+      "test": "The engine runs no frame transaction. Imitate the frames as several top-level calls of one test, with transient storage kept (one call) and discarded (Foundry's isolate). Prank the shared caller, and check that the contract refuses it as an owner, a payee and a role. Stand a single INVALID byte in for a verifier. Compute a frame's state budget from the engine's recording."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 3298,
+      "title": "Remove storage-clear refund and refund cap",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "The storage-clear refund (11,616) and the one-fifth cap disappear; the STORAGE_WRITE reversal stays.",
+      "test": "The engine grants refunds: price the outcome without them."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 4758,
+      "title": "Deactivate SELFDESTRUCT",
+      "level": "scheduled (ACDC #194, 2026-12-22, to be taken back if an application is found that it breaks and that cannot be helped; the meta EIP, last changed 2026-12-11, not yet updated); on hegota-devnet-1",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "SELFDESTRUCT becomes SENDALL: it only moves the balance and destroys nothing.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 5920,
+      "title": "PAY opcode",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new instruction PAY 0xfc sends wei without running the recipient's code.",
+      "test": "The engine has no PAY: force the coin onto the contract with SELFDESTRUCT."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7668,
+      "title": "Remove bloom filters",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract reads: blocks and receipts carry empty bloom filters.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7709,
+      "title": "Read BLOCKHASH from Storage and Update Cost",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "BLOCKHASH reads the EIP-2935 system contract and costs a storage read more.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7906,
+      "title": "Transaction Assertions via State Diff Opcode",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "New instructions TXTRACE 0xb6 and EVENTDATACOPY 0xb7, valid only inside an ASSERT frame of the transaction's own sender.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7979,
+      "title": "Call and Return Opcodes for the EVM",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "New instructions CALLDEST 0xbb, CALLSUB 0xbc, RETURNSUB 0xbf for new code.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8015,
+      "title": "Remove `deposit` and `eth1data` fields",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: legacy deposit fields of the consensus layer removed. [EIP text](https://eips.ethereum.org/EIPS/eip-8015), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8077,
+      "title": "eth/XX - announce transactions with nonce",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a peer-to-peer announcement of transactions with their nonce.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8116,
+      "title": "Replace cumulative receipt fields",
+      "level": "proposed (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract reads: receipts record gas per transaction.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8131,
+      "title": "Unified Transaction Content Floor",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "Transaction cost only: one floor of 64 gas a byte for all user-controlled content.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8151,
+      "title": "Account Code Restricted ecRecover",
+      "level": "scheduled (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered); on hegota-devnet-0",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "ecrecover returns empty output with success for a signer whose account holds code (a contract, or an EIP-7851 0xef0101 account), unless that account vouched for that one signature (EIP-8565); it reads state and costs 5,900 gas for a cold signer and 3,000 for a warm one, so a fixed 3,000 works only for a warm signer. [EIP-8151](https://eips.ethereum.org/EIPS/eip-8151)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8163,
+      "title": "Reserve `EXTENSION (0xae)` opcode",
+      "level": "scheduled, informational (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "0xae is reserved and behaves exactly like INVALID.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8198,
+      "title": "Quick Slots",
+      "level": "declined for Hegota",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "The proposal schedules a 12 s to 10 s transition. A rule that counts elapsed seconds of block.timestamp keeps its length; a rule that counts blocks ends sooner. Hegotá's meta-EIP declines quick slots. The strawmap drawing of 2026-12-14 places it at K* (this registry's K* row). [EIP-8198](https://eips.ethereum.org/EIPS/eip-8198), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081), [Roadmap change log](https://github.com/ethereum/strawmap/issues/6), [Independent validator analysis of the 12 s and 10 s schedules](https://everstake.com/resources/blog/ethereum-block-time-eip-8198-quick-slots), [ACDC #191 decision](https://forkcast.org/api/eips/8198.json)",
+      "test": "The engine has no slots: number blocks at several spacings. Change the slot spacing with a position open, and compare an exit, a deadline and any call that becomes due after a fixed time at the same execution height with different elapsed times."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8250,
+      "title": "Keyed Nonces for Frame Transactions",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered); a box of I* on the strawmap drawing of 2026-12-14",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a called contract reads: frame transactions get keyed nonces, checked before any frame runs.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8253,
+      "title": "Bump nonce of zero-nonce storage accounts",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a one-time nonce bump of listed storage accounts with no code.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8272,
+      "title": "Recent Roots for Frame Transactions",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered); a box of I* on the strawmap drawing of 2026-12-14",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a called contract reads: a VERIFY frame checks recent roots against a system contract.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8279,
+      "title": "Block Access List Byte Floor",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "Transaction cost only: the bytes execution adds to the block access list join the 64-gas-a-byte floor.",
+      "test": "The engine builds no access list: count the bytes from a recorded state diff, an estimate."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8298,
+      "title": "SETCODEFROM Code Reuse Instruction",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "A new instruction SETCODEFROM 0xa7: an address's code can appear or change.",
+      "test": "The engine cannot run SETCODEFROM: place the code by deploying at the address."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8360,
+      "title": "TCREATE Opcode",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new instruction TCREATE deploys a contract whose code is discarded at the transaction's end.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7907,
+      "title": "Meter Contract Code Size",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as proposed)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "A cold code load above 24,576 bytes costs 2,100 plus 2 gas a word of the excess.",
+      "test": "The engine does not meter code size: price each entry point's loads by the EIP's formula."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8142,
+      "title": "Block-in-Blobs (BiB)",
+      "level": "declined for Hegota",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: execution payload data published in blobs. [Decision records](https://xone.sh/ethereum/upgrades/hegota/), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8148,
+      "title": "Custom sweep threshold for validators",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as considered)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a validator's sweep threshold. [EIP text](https://eips.ethereum.org/EIPS/eip-8148), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8173,
+      "title": "Foundations of EVM Control Flow",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as proposed)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "No instruction of its own: the case for static control flow (calls and returns) in new code.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8205,
+      "title": "Withdrawal credentials preregistration",
+      "level": "declined for Hegota",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: withdrawal credentials preregistered on the consensus layer. [Decision records](https://xone.sh/ethereum/upgrades/hegota/), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8365,
+      "title": "Disallow new 0x00 validators",
+      "level": "scheduled",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: no new validators with 0x00 credentials. [EIP text](https://eips.ethereum.org/EIPS/eip-8365), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8368,
+      "title": "CPSB Recalibration for New Gas Limit",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as proposed)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "CPSB may be re-derived for a new reference block gas limit (TBD).",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8369,
+      "title": "VOPS Profiles for FOCIL Eligibility",
+      "level": "proposed",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract reads: which transactions FOCIL must include.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8372,
+      "title": "Normalized state gas limit",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as proposed)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "CPSB and a scaled state-gas limit set once at activation (TBD).",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8383,
+      "title": "Reduce CL Block Retention Window",
+      "level": "declined for Hegota",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: the consensus layer serves blocks for a shorter window. [EIP text](https://eips.ethereum.org/EIPS/eip-8383), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt), [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 2488,
+      "title": "Deprecate the CALLCODE opcode",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "CALLCODE would always fail.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7645,
+      "title": "Alias ORIGIN to SENDER",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "ORIGIN would return the transaction's sender.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7666,
+      "title": "EVM-ify the identity precompile",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7716,
+      "title": "Anti-Correlation Attestation Penalties",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7807,
+      "title": "SSZ execution blocks",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7819,
+      "title": "SETDELEGATE instruction",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7851,
+      "title": "Code-Controlled EOA Delegation",
+      "level": "scheduled (ACDE #251, 2026-12-17; the meta EIP, last changed 2026-12-11, not yet updated, lists it as declined); on hegota-devnet-0",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "An account's delegated code can write 0xef0101 followed by a delegate as the account's code and switch its ECDSA key off; the address stays the same. In a regular deployed contract the instruction (0xA7) halts; in initcode it works, so an account born from CREATE2 can start with a delegation that changes later. [EIP-7851](https://eips.ethereum.org/EIPS/eip-7851)",
+      "test": "Place ordinary code at an address that acted without code, then run every entry point again: with wallet code, with code that refuses the coin, and with the same code at two addresses. That models the resulting caller address. The test engine does not execute SETSELFDELEGATE, change a delegation prefix, or verify the candidate's ECDSA rules. A structural pin: no shipped runtime executes 0xA7."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7862,
+      "title": "Delayed State Root",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 7923,
+      "title": "Linear, Page-Based Memory Costing",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8025,
+      "title": "Optional Execution Proofs",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8094,
+      "title": "eth/vhash - Blob-Aware Mempool",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8115,
+      "title": "Batch priority fees at end of block",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8146,
+      "title": "Block Access List Sidecars",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8182,
+      "title": "Private ETH and ERC-20 Transfers",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8188,
+      "title": "Last-Written Block for Accounts and Slots",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8200,
+      "title": "EVMification",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8219,
+      "title": "Checked Arithmetic Opcodes",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8237,
+      "title": "Independent CL/EL Sync",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8243,
+      "title": "Batching Attestations at Source",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8304,
+      "title": "Trustless log and transaction index",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8321,
+      "title": "Hash-Chain RANDAO",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8333,
+      "title": "Align Checkpoint with Epoch Boundary Block",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8355,
+      "title": "Precompiles for ML-DSA Verification",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8363,
+      "title": "Tapered Issuance Burn",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8371,
+      "title": "RowDAS - Distributed Blob Reconstruction",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8379,
+      "title": "Top-up Sync",
+      "level": "declined",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "Declined for Hegota: nothing of it reaches a contract in that fork.",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8565,
+      "title": "VOUCH Instruction for ecRecover",
+      "level": "candidate (on hegota-devnet-1, ACDT #108 of 2026-12-21; on no fork list)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "An account with code can make ecrecover return its address for one signature, with a new instruction (0xa5) that writes a store of its own; the vouch lasts the whole transaction, across frames. [EIP-8565](https://eips.ethereum.org/EIPS/eip-8565)",
+      "test": "The engine runs neither the instruction nor the vouch store."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8563,
+      "title": "Keccak-f[1600] Permutation Opcode",
+      "level": "proposed (ACDE #251, 2026-12-17; open pull request #12961)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new instruction: only new code can hold it, and KECCAK256 does not change. [Pull request #12961](https://github.com/ethereum/EIPs/pull/12961)",
+      "test": "The engine runs no such instruction."
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8455,
+      "title": "RESERVOIR Opcode",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; to be looked at again for the next fork)",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "A new instruction that shows the state-gas reservoir to the code that runs it. [EIP-8455](https://eips.ethereum.org/EIPS/eip-8455)",
+      "test": ""
+    },
+    {
+      "fork": "Hegota",
+      "eip": 8456,
+      "title": "CALLSTATUS Instruction",
+      "level": "declined for Hegota (ACDE #251, 2026-12-17; to be looked at again for the next fork)",
+      "read": "2026-12-22",
+      "kind": "DECLINED",
+      "sees": "A new instruction that says how the last call ended (success, revert, halt). [EIP-8456](https://eips.ethereum.org/EIPS/eip-8456)",
+      "test": ""
+    },
+    {
+      "fork": "Prague (live)",
+      "eip": 7702,
+      "title": "Set Code for EOAs",
+      "level": "live",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "An EOA can carry a delegation: an address that had no code can have code.",
+      "test": "Place code at an address that acted without code, by deploying at the address or by etching it: the engine's own delegation is not needed for what a contract sees."
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Any gas mechanics",
+      "level": "scheduled (EIP-8037, EIP-8038); the end of capped child calls: speculation",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "No fixed gas, stipend or gasleft() reading survives; a call that forwards all gas and the 63/64 rule for execution gas stay.",
+      "test": "",
+      "feature": 1
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "State tree and block hashing",
+      "level": "candidate (EIP-8297); Keccak as its hash: speculation",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Proofs of state, receipts and headers verified in the EVM break; storage semantics, EXTCODEHASH and CREATE2 addresses stay.",
+      "test": "",
+      "feature": 2
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "The field used for blob point-evaluation",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "A contract that calls the point-evaluation precompile 0x0a breaks; one that never touches blobs is unaffected.",
+      "test": "",
+      "feature": 3
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Other changes to blob structure",
+      "level": "research direction; type-3 and blob transactions removed: candidate",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "BLOBHASH, BLOBBASEFEE and type-3 transactions may change or go; calldata stays.",
+      "test": "",
+      "feature": 4
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "ECRECOVER",
+      "level": "scheduled (EIP-8151, ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "ecrecover becomes stateful; msg.sender authorisation is untouched.",
+      "test": "",
+      "feature": 5
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Anything consensus layer",
+      "level": "scheduled (ePBS only). FOCIL declined for Hegota. Other designs remain research or candidates.",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Any reliance on consensus internals, or on PREVRANDAO, the EIP-4788 beacon roots or the reorg depth keeping their meaning, breaks. [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt)",
+      "test": "Compare the contract's accounting under different block inputs.",
+      "feature": 6
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Slot time",
+      "level": "candidate (EIP-8198); shorter slots: speculation",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Block counts stop measuring time; block.timestamp stays whole seconds and strictly increasing.",
+      "test": "",
+      "feature": 7
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Feasibility of distributed block building strategies",
+      "level": "scheduled (ePBS only). FOCIL declined for Hegota. Other designs remain research or candidates.",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "No position in a block is promised, and a transaction cannot be assumed to stay out for many blocks. A contract must work under either order of two callers. [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt)",
+      "test": "Compare both orders of two claims.",
+      "feature": 8
+    },
+    {
+      "fork": "Shortlist (post of 2026-11-16)",
+      "eip": 0,
+      "title": "Transaction formats",
+      "level": "scheduled (EIP-8141); EIP-8141 the only type: speculation",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "tx.origin, GASPRICE and one call per transaction stop meaning what they did; msg.sender and msg.value stay.",
+      "test": "",
+      "feature": 9
+    },
+    {
+      "fork": "J*",
+      "eip": null,
+      "title": "decoupled consensus",
+      "level": "candidate (draft EIP-8453, pull request #12566, not merged)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing in the execution layer is named: 'This change requires a consensus-layer hard fork.'",
+      "test": "PREVRANDAO, block.timestamp, the beacon root and the depth of a reorg under it: no text says."
+    },
+    {
+      "fork": "I*",
+      "eip": null,
+      "title": "leanXMSS attestations",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Validator signatures are consensus data; no instruction reads them. EIP-8292 and EIP-8450 (related drafts) change no contract-facing rule.",
+      "test": "Whether the EIP-4788 beacon root changes hash or shape: not said."
+    },
+    {
+      "fork": "I*",
+      "eip": 8479,
+      "title": "leanDA sampling (Post-Quantum PeerDAS)",
+      "level": "candidate (draft, pull request #12604, not merged)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "The draft proposes BLOBHASH prefix 0x02 and excludes type-3 KZG transactions under its rules. The independent planning drawing places leanDA at I*; the exact byte comes from the draft. [Draft specification](https://github.com/frisitano/EIPs/blob/eip-post-quantum-peerdas/EIPS/eip-8479.md), [Roadmap change log](https://github.com/ethereum/strawmap/issues/6), [Variable-size blob specification distinguishing the 0x02 and 0x03 proposals](https://eip.tools/eip/8521#length-bound-commitments-and-versioned-hashes)",
+      "test": "Supply the opcode-visible hashes and check that an exit moves the same amounts under each. Transaction admission and data-availability proofs require client support. The draft leaves point evaluation at 0x0a unspecified."
+    },
+    {
+      "fork": "I*",
+      "eip": 8288,
+      "title": "mempool aggregation of leanSPHINCS proofs (In-mempool signature and proof aggregation)",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new frame mode and two block header fields; 'It does not modify the behavior of existing transactions.'",
+      "test": "The engine runs no frame transaction; the text has no sentence on ecrecover."
+    },
+    {
+      "fork": "K*",
+      "eip": 8198,
+      "title": "quick slots",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Slots go from 12 s to 10 s. A rule that counts elapsed seconds keeps its length; a rule that counts blocks ends sooner. [EIP-8198](https://eips.ethereum.org/EIPS/eip-8198), [the drawing's change log](https://github.com/ethereum/strawmap/issues/6)",
+      "test": "The slot values after 10 s: no figure. Change the slot spacing with a position open, and compare an exit, a deadline and any call that becomes due after a fixed time at the same execution height with different elapsed times."
+    },
+    {
+      "fork": "K*",
+      "eip": 8363,
+      "title": "tapered issuance burn",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "'No changes are required to the execution layer or to existing on-chain contracts.'",
+      "test": ""
+    },
+    {
+      "fork": "J*",
+      "eip": 8371,
+      "title": "distributed blob reconstruction (RowDAS)",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a networking change.",
+      "test": ""
+    },
+    {
+      "fork": "K*",
+      "eip": 8142,
+      "title": "payload sampling (Block-in-Blobs)",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "The value BLOBBASEFEE returns moves with the size of blocks.",
+      "test": ""
+    },
+    {
+      "fork": "I*",
+      "eip": null,
+      "title": "leanPCS frame",
+      "level": "candidate (a draft outside the EIPs repository)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A new instruction MULFIELD at 0x1f; contracts read declared claims through frame introspection.",
+      "test": "'Gas pricing is not finalized'."
+    },
+    {
+      "fork": "I*",
+      "eip": 8250,
+      "title": "keyed nonces",
+      "level": "candidate (declined for Hegota at ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract sees: a frame transaction's nonce gains a key; no instruction reads a transaction's nonce.",
+      "test": ""
+    },
+    {
+      "fork": "I*",
+      "eip": 8272,
+      "title": "recent roots",
+      "level": "candidate (declined for Hegota at ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract sees: frame transactions can name recent state roots.",
+      "test": ""
+    },
+    {
+      "fork": "J*",
+      "eip": 7919,
+      "title": "pureth purges (Pureth Meta)",
+      "level": "candidate (meta EIP, status Stagnant)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "SSZ transactions, receipts and blocks replace the MPT roots and the header format; bloom filters removed.",
+      "test": "Which of the listed EIPs J* carries: not said."
+    },
+    {
+      "fork": "J*",
+      "eip": 8297,
+      "title": "partitioned binary tree (with its migration EIP-8347)",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "'This EIP does not change the gas schedule'; contracts never see tree keys; slots 0 to 63 sit in the account header's stem; in-EVM MPT proofs break.",
+      "test": "The price of storage and code access under the tree: the repricing EIP is planned and not published. Charge each entry point a price per code chunk it loads, and name the slots a tree would group."
+    },
+    {
+      "fork": "J*",
+      "eip": null,
+      "title": "validity-only partial state",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: which state a node keeps.",
+      "test": "The linked post was not read in full."
+    },
+    {
+      "fork": "J*",
+      "eip": 7805,
+      "title": "FOCIL",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Inclusion lists guarantee that a listed transaction is included, never its position: two callers of one public entry point in one second can land in either order.",
+      "test": "The engine builds no inclusion list; run both orders inside one second."
+    },
+    {
+      "fork": "J*",
+      "eip": null,
+      "title": "data repricing",
+      "level": "candidate (the box names no EIP number)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "The box names no text. Read as a higher price of transaction data, it binds a call only when the call's calldata floor is above its regular gas.",
+      "test": "The engine charges today's floor; apply higher prices per byte."
+    },
+    {
+      "fork": "K*",
+      "eip": 7999,
+      "title": "multidimensional pricing (Unified multidimensional fee market)",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Old transactions have calldata gas subtracted from their gas limit; CALLDATABASEFEE at 0x4b; header gas and fee fields removed.",
+      "test": "What BASEFEE, GASLIMIT, GASPRICE and BLOBBASEFEE then return: not specified."
+    },
+    {
+      "fork": "K*",
+      "eip": null,
+      "title": "leanCL STF in Lean 4",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: a specification written in a proof language.",
+      "test": ""
+    },
+    {
+      "fork": "K*",
+      "eip": null,
+      "title": "remove blob transactions",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Type-3 transactions and blob gas removed; calldata priced per byte.",
+      "test": "BLOBHASH, BLOBBASEFEE and 0x0a are not named; no price per byte."
+    },
+    {
+      "fork": "K*",
+      "eip": 8200,
+      "title": "EVMify long-tail precompiles (EVMification)",
+      "level": "candidate (declined for Hegota in EIP-8081)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "0x03, 0x05 and 0x09 become EVM bytecode; 'Contracts that pass a fixed gas amount to these addresses may revert'.",
+      "test": "The bytecode is not specified; the engine still runs the precompiles."
+    },
+    {
+      "fork": "K*",
+      "eip": null,
+      "title": "decentralized state",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing by its one line of text.",
+      "test": "No text beyond one line."
+    },
+    {
+      "fork": "K*",
+      "eip": null,
+      "title": "mandatory 1-of-1 proofs",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing is stated; the EVM is what the proof proves.",
+      "test": "Whether prices move toward the cost of proving: no text in K*."
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "slot duration decreases (a bar of the drawing, not a box)",
+      "level": "candidate (a bar that starts at L*; no figure on the drawing)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Shorter slots again: more blocks per second of time; nothing in code beyond what a block count measures.",
+      "test": "No block time is named: run 8, 6, 4, 2 and 1 seconds a block."
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "1-round finality",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing about the execution layer.",
+      "test": "PREVRANDAO, the beacon root, block.timestamp and the depth of a reorg: not said."
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "attester-proposer separation",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Not read: the source is a video.",
+      "test": "Everything."
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "tech debt reset",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "'Remove the deposit contract'; the sync committee removed (EIP-8390); RANDAO and SHA2 replaced in the consensus layer.",
+      "test": "Whether the EIP-4788 beacon root keeps SHA-256 and its shape: not said."
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "real-time cl-asm proofs",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "A contract that verifies sync-committee signatures stops working when the committee is removed.",
+      "test": ""
+    },
+    {
+      "fork": "L*",
+      "eip": null,
+      "title": "p2p unification",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: networking.",
+      "test": ""
+    },
+    {
+      "fork": "L*",
+      "eip": 8079,
+      "title": "native rollups",
+      "level": "candidate",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A precompile at an address TBD, a header field burned_fees, a proof transaction type; on such a rollup no blob transactions and no custom precompiles.",
+      "test": "The precompile's address, interface and gas are TBD."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "return to 1M attesters",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "distributed block building",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Who orders transactions may change; no text.",
+      "test": "Everything about ordering."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "51% attack auto-recovery",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": "The linked post was not read."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "secret proposers",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": "The linked paper was not read."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "CL-enshrined shielded pool",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing for the execution layer is stated.",
+      "test": "The linked post was not read in full."
+    },
+    {
+      "fork": "longer term",
+      "eip": 8256,
+      "title": "blob streaming",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Header blob fields removed; 'Existing contracts that use BLOBHASH (0x49) or BLOBBASEFEE (0x4A) continue to function without modification.'",
+      "test": "TICKET_CONTRACT_ADDRESS is TBD."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "proofs of custody",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": "Not read."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "short-dated blob futures",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing stated for a contract.",
+      "test": "Not read."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "sharded mempool",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "longer term",
+      "eip": 8184,
+      "title": "encrypted mempool (LUCID)",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "Decrypted transactions run against the header of the block that committed their ticket: two headers in one block.",
+      "test": "A decrypted transaction executes against the header of the block in which its ticket was committed: by that reading it sees the previous block's second, never an earlier one. The engine cannot show two headers in one block."
+    },
+    {
+      "fork": "longer term",
+      "eip": 7503,
+      "title": "wormholes (Zero-Knowledge Wormholes)",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "A call made from one fixed address with minted value; the caller a contract sees is that address.",
+      "test": "The address is TBD."
+    },
+    {
+      "fork": "longer term",
+      "eip": null,
+      "title": "endgame state",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "Existing state may become relatively more expensive; new state kinds.",
+      "test": "No price and no EIP."
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "cryptography specs in Lean 4",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "1 ETH includers",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "128K attester cap",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "VDF randomness",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "PREVRANDAO's source may change.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "decrease sample size",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "ephemeral keys",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": 8077,
+      "title": "announce nonce",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing: 'does not require a hard fork'.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": 7938,
+      "title": "3x/year gas limit",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "A larger value of GASLIMIT; 'The change is non-consensus and backward compatible.'",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "long-dated gas futures",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": null,
+      "title": "state-asm",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing stated.",
+      "test": ""
+    },
+    {
+      "fork": "side section",
+      "eip": 7906,
+      "title": "transaction assertions",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "New instructions TXTRACE 0xb6 and EVENTDATACOPY 0xb7, valid only inside an ASSERT frame.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "Lean consensus (4-second slots)",
+      "level": "research direction",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "SECONDS_PER_SLOT 4 in the lean specification; no execution payload in it.",
+      "test": "What PREVRANDAO, block.timestamp and the beacon root become: the specification has no rule."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8450,
+      "title": "Hash-based signatures for validators: leanXMSS",
+      "level": "research direction (the scheme); candidate (the two boxes)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing for a contract: 'every message is still authenticated with BLS' until a later fork.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8504,
+      "title": "Hash-based signatures for accounts: leanSPHINCS",
+      "level": "research direction (PR #12672) and candidate (the boxes)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "An account opts in through its own validation; a called contract sees what EIP-8141 gives it.",
+      "test": "Neither text has a sentence on ecrecover."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8425,
+      "title": "The freeze of ECDSA (secp256k1 Retirement and Account Recovery)",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "'removes the ecRecover precompile'; 'Contracts relying on ecRecover must handle empty return data'. The freeze also covers PROOF frames that use the secp256k1 verifier. A recovered account keeps its address and gets 23 bytes of code.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8526,
+      "title": "The hash function of SSZ (SSZ SHAKE256/320 Merkleization)",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "'Merkle proof verifiers require updates where they compute a node with the new hash function.' SSZ roots use SHAKE256 with a 320-bit output; KECCAK256 does not change.",
+      "test": "Which trees change and when: not said."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8355,
+      "title": "Post-quantum signature verification precompiles",
+      "level": "research direction (draft EIPs; declined for Hegota, protocol verifiers for frames declined by default at ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "New precompiles at 'previously unassigned addresses, so no existing behavior changes'.",
+      "test": "Which, where, at what price: no source fixes it."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "A new virtual machine",
+      "level": "research direction (the Foundation's post); speculation (the forum post)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "'Old-style EVM contracts will continue to work' in every published option.",
+      "test": "Relative gas: the price of each EVM instruction under any option is not stated. For a contract that reads no gas, only its callers' cost moves."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "leanVM and the proof systems",
+      "level": "candidate (each box); research direction (leanVM)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Only through frames (EIP-8288, leanPCS) and MULFIELD 0x1f.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8521,
+      "title": "Lean data (Variable-Size Blobs)",
+      "level": "candidate (I* leanDA sampling); research direction (variable sizes)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Blob sizes and commitments change; nothing for a contract that reads no blob.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "Specifications in Lean 4 (EthLib)",
+      "level": "candidate (K* box); research direction (side box)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 7667,
+      "title": "Prices that follow the cost of proving (Raise gas costs of hash functions)",
+      "level": "research direction (draft EIP, no fork; status Stagnant)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "KECCAK256 30 + 6 per word becomes 300 + 60 per word; SHA-256, BLAKE2, GLOGBYTE rise.",
+      "test": "Foundry records executed instructions only with -vvv; a plain run can count the static sites only."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8488,
+      "title": "Prices of old and new code kept apart (Versioned Opcodes for Gas Repricing)",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Legacy code keeps the old schedule; new runtime code holding a repriced legacy instruction or GAS is refused at deployment.",
+      "test": "How the gate's scan treats bytes that are data: not stated."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8295,
+      "title": "Writes to old state cost more (EIP-8188, EIP-8295, EIP-8296, EIP-8435)",
+      "level": "research direction (draft EIPs, no fork)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "'Writing to Inactive state is more expensive than writing to Active state. Read costs are unchanged.'",
+      "test": "The surcharge's size and fork."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8222,
+      "title": "The beacon chain's cleanups (Lean Staking)",
+      "level": "research direction (draft EIP, no fork); candidate (L* tech debt reset)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "EIP-8222 changes the staking contract.",
+      "test": ""
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "BN254 insecure against classical attackers (the Foundation's warning)",
+      "level": "live (the Foundation's announcement of 2026-12-06; no EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "No instruction changes; a BN254 proof checked through 0x06, 0x07 or 0x08 no longer protects value. What becomes of those precompiles: no text (GAP).",
+      "test": "Nothing to run: pin that no source names a BN254 check and that no recorded run of the entry points calls 0x06 to 0x08."
+    },
+    {
+      "fork": "PQAI",
+      "eip": null,
+      "title": "PQAI L1 / hash-based (north star) and the three PQAI rows",
+      "level": "candidate (the boxes in fork columns); research direction (the longer-term boxes)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "'contracts that assume pre-quantum cryptography will need updates' (the Foundation's post PQAI #0).",
+      "test": ""
+    },
+    {
+      "fork": "PQAI",
+      "eip": null,
+      "title": "Longer addresses",
+      "level": "speculation (no text defines them; a forum post of 2026-12-14 tentatively keeps 20-byte addresses)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "Nothing: no text of I* to L* changes how an address is derived or its width.",
+      "test": "No text defines longer addresses; nothing can be tested against them."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": null,
+      "title": "Remove the P256VERIFY precompile",
+      "level": "research direction (draft, open pull request #12811, no number, no fork)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "'From activation, 0x100 is no longer a precompile'; deployed callers 'keep reading empty return data as an invalid signature'.",
+      "test": "The engine keeps 0x100: pin that no runtime you ship names or reaches it."
+    },
+    {
+      "fork": "Lean Ethereum",
+      "eip": 8538,
+      "title": "Precompiles for SLH-DSA Verification",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "The draft adds three signature verification precompiles at new addresses. [EIP-8538](https://eips.ethereum.org/EIPS/eip-8538)",
+      "test": "Nothing to run: the change adds addresses that only a contract written for them calls."
+    },
+    {
+      "fork": "PQAI",
+      "eip": 8530,
+      "title": "PQ-Gasper consensus signatures",
+      "level": "research direction (draft EIP, no fork); the fork after Hegota takes PQ-Orbit (ACDC #194, 2026-12-22)",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Validator and builder signatures and RANDAO reveals change on the beacon chain. Existing EL requests retain their interfaces. [EIP-8530](https://eips.ethereum.org/EIPS/eip-8530), [EF PQ plan](https://pq.ethereum.org/plan/), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt)",
+      "test": "Vary the EVM randomness input and compare the books. From one snapshot, run two histories in which a position goes to two different holders: each must pay the holder of the state it runs on. Fork choice, a reorg, finality and the validators' signatures are not simulated."
+    },
+    {
+      "fork": "PQAI",
+      "eip": 8558,
+      "title": "PQ-Orbit consensus transition",
+      "level": "scheduled for Izar, the fork after Hegota (ACDC #194, 2026-12-22); its text a Draft whose details are open",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "Nothing a contract sees: [EIP-8558](https://eips.ethereum.org/EIPS/eip-8558) moves validators' voluntary exits to a system contract of the execution layer with XMSS signatures.",
+      "test": "From one snapshot, run two histories in which a position goes to two different holders: each must pay the holder of the state it runs on. Fork choice, a reorg, finality and the validators' signatures are not simulated."
+    },
+    {
+      "fork": "PQAI",
+      "eip": null,
+      "title": "PQ-DC consensus transition",
+      "level": "research direction for the first transition (Ethlabs and ACDC #193, 2026-12-10); a candidate as the J* box \"decoupled consensus\" of the drawing of 2026-12-14",
+      "read": "2026-12-22",
+      "kind": "NOT OBSERVABLE",
+      "sees": "[Draft EIP-8453](https://github.com/ethereum/EIPs/pull/12566) separates available-chain and finality votes. Decoupled consensus changes beacon fork choice and finality. [Ethlabs comparison](https://ethereum-magicians.org/t/pq-orbit-the-fastest-path-to-pqai-consensus/30718), [EF PQ plan](https://pq.ethereum.org/plan/), [ACDC #193](https://github.com/ethereum/pm/blob/master/.github/ACDbot/artifacts/acdc/2026-12-10_193/transcript_corrected.vtt)",
+      "test": "From one snapshot, run two histories in which a position goes to two different holders: each must pay the holder of the state it runs on. Fork choice, a reorg, finality and the validators' signatures are not simulated."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 7782,
+      "title": "Reduce Block Latency",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "[EIP-7782](https://eips.ethereum.org/EIPS/eip-7782) proposes configurable slot length. The [six-second prototype](https://notes.ethereum.org/@miloss/Prototyping_EIP-7782) exercises the shorter interval. More blocks then fit inside one waiting period; a rule that counts elapsed seconds keeps its length.",
+      "test": "The engine cannot run consensus, resize execution budgets or measure propagation. Set timestamps and heights on two grids, six and twelve seconds, and compare a waiting rule on both."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 8358,
+      "title": "Net Gas Metering for Account Changes",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "[EIP-8358](https://eips.ethereum.org/EIPS/eip-8358) reprices value calls and changes stipend handling. [Independent review](https://ethereum-magicians.org/t/eip-8358-net-gas-metering-for-account-changes/29304/4) examines repeated transfers and unused stipend.",
+      "test": "The engine cannot apply the proposed gas, refund or stipend rules. Let the receiver explicitly refuse a transfer and check the books; infer no gas threshold from it."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 8311,
+      "title": "Increase Calldata Floor Cost to 96",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "[EIP-8311](https://eips.ethereum.org/EIPS/eip-8311) raises the calldata floor from 64 to 96 gas a byte. The floor binds a call only when it is above the call's regular gas.",
+      "test": "The engine charges today's floor of 64; apply 96 and find the first price that would bind, and for which call."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 7971,
+      "title": "Hard Limits for Transient Storage",
+      "level": "research direction (draft EIP, no fork; declined for Glamsterdam's repricing in EIP-8007)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "[EIP-7971](https://eips.ethereum.org/EIPS/eip-7971) allows 131,072 distinct transient slots in one transaction.",
+      "test": "Count the distinct transient slots of the longest call from the engine's debug trace (`-vvv`); the engine enforces no limit. The same walk counts the memory pages of EIP-7923 (16,384 at most), a proposal declined for Hegotá."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 8555,
+      "title": "State Gas Refill on SELFDESTRUCT",
+      "level": "research direction (draft, open pull request #12892; declined for Hegota at ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "[Pull request #12892](https://github.com/ethereum/EIPs/pull/12892) refills the state gas of contracts created and destroyed by SELFDESTRUCT in one transaction: \"No opcode changes its behavior, and no contract observes the refill during execution.\" Nothing a contract sees.",
+      "test": "The engine applies no refill; read the built code: no runtime you ship or deploy holds SELFDESTRUCT."
+    },
+    {
+      "fork": "EIP watchlist",
+      "eip": 1930,
+      "title": "CALLs with strict gas semantic",
+      "level": "research direction (Draft; declined for Hegota at ACDE #251, 2026-12-17)",
+      "read": "2026-12-22",
+      "kind": "STRUCTURE",
+      "sees": "[EIP-1930](https://github.com/ethereum/EIPs/blob/master/EIPS/eip-1930.md) adds call instructions (0xe0 to 0xe2) that \"guarantee the requested gas or fail the calling frame\" and \"cannot change the behaviour of contracts that are already deployed\". Nothing a deployed contract sees: only new code can hold the instructions.",
+      "test": "The engine runs none of the new instructions; read the built code: no runtime you ship executes a byte that today's instruction set leaves undefined."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": null,
+      "title": "The least gas a transaction must be allowed for every entry point of a contract to land (against EIP-7825's 2^24)",
+      "level": "speculation",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "EIP-7825 (Final) lets a transaction use at most 16,777,216 regular gas; state gas is not counted in it. Under a lower cap, an entry point whose regular gas is above the cap could not be called. No EIP proposes a number under 2^24; one researcher's post of 2025-07-31 on the EIP-7825 thread calls pushing the cap down 'one of the key variables' for proving latency. [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825), [the thread, post #21](https://ethereum-magicians.org/t/eip-7987-transaction-gas-limit-cap-at-2-24/24746?page=2), [capping data](https://ethresear.ch/t/capping-transaction-gas-data-impact-and-rationale/22738)",
+      "test": "Compare a lower cap with each entry point's engine-measured regular gas, in the widest shape the contract's bounds allow, busy and after a long silence; the engine does not enforce a lower cap. For a list the caller sizes, find the longest list at each cap. The method is in references/forks/unsafe-if-adopted.md, U1.",
+      "risk": "liveness",
+      "breaks": "A contract relies on every entry point that reaches money already in it fitting one transaction. Under a lower cap, a claim, an exit or a public maintenance call whose work its caller cannot split (a settlement over many pools, a catch-up after a long silence, a list of payees) could no longer be called, and the money it reaches would stay where it is."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": 4762,
+      "title": "Statelessness gas cost changes (the witness charges of the binary tree, whose own repricing EIP is not yet published)",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "1,900 per branch, 200 per leaf (every 31-byte code chunk executed, every storage slot), 3,000 per subtree and 500 per leaf written, 6,200 per leaf filled; slots 256 to a stem; EIP-2929's cold charges dropped. EIP-8347 says the binary tree's state access is repriced in 'a separate gas-repricing EIP, planned but not yet published'. [EIP-4762](https://eips.ethereum.org/EIPS/eip-4762), [EIP-8347](https://eips.ethereum.org/EIPS/eip-8347), [binary trie benchmark](https://ethresear.ch/t/the-path-towards-binary-tries-2-how-fast-is-the-binary-trie-today-mpt-vs-btree/24564)",
+      "test": "Add the charges to each entry point's measured regular gas: for the chunks a call executes, from the engine's step trace, or as an upper bound for every chunk of every code loaded. No engine runs the binary tree, and its own repricing is not published.",
+      "risk": "limits",
+      "breaks": "Bounds that were measured without these charges. An entry point that runs much code reached by DELEGATECALL, or that keeps each record under its own hashed key (one storage stem each), costs more with every chunk executed and every stem touched."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": 8032,
+      "title": "Size-Based Storage Gas Pricing",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "MODEL",
+      "sees": "An SSTORE pays a surcharge that grows with its account's count of non-zero slots, once past a threshold of about 8 GB; factor and threshold TBD; declined for Glamsterdam's repricing (EIP-8007). [EIP-8032](https://eips.ethereum.org/EIPS/eip-8032), [EIP-8007](https://eips.ethereum.org/EIPS/eip-8007)",
+      "test": "Count the SSTOREs of each entry point from the engine's recording, per account written; the surcharge per SSTORE that would push a call past 2^24 is derived, not run (EIP-8038's write is 10,000).",
+      "risk": "limits",
+      "breaks": "The cost of a write in a contract that keeps every user's records, or in a singleton it writes into: their storage counts grow with all users, so every user's call would pay the surcharge."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": 7736,
+      "title": "Leaf-level state expiry in verkle trees: a position's own words",
+      "level": "research direction (draft EIP, no fork; Stagnant)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "[EIP-7736](https://eips.ethereum.org/EIPS/eip-7736): a read or a write of a leaf two epochs older than the current epoch must revert until a resurrection transaction brings it back. [One year of active state](https://ethresear.ch/t/what-if-we-only-kept-1-year-of-active-state/23980) measures a one-year window and gives no rule for reads. A call that reads one of its own words nobody touched for two epochs reverts.",
+      "test": "The engine has no expiry. Record which words of the contract a year of other parties' calls touches, then list the words an owner's exit reads that none of them touched. The epoch length and who sends a resurrection are not in the text (GAP).",
+      "risk": "liveness",
+      "breaks": "A contract relies on every word it wrote staying readable for ever, however long nobody touches it: the exit of a dormant position reads words that only its owner's calls touch."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": 7736,
+      "title": "Leaf-level state expiry in verkle trees: the words a stranger's call writes in a contract",
+      "level": "research direction (draft EIP, no fork; Stagnant)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "[EIP-7736](https://eips.ethereum.org/EIPS/eip-7736): a stranger's call (a swap that runs a hook, for example) that writes a word nobody touched for two epochs reverts until it is resurrected.",
+      "test": "The engine has no expiry. After a year of calls near one state, make one call that moves far from it, and list the words of the contract it touches that the year left untouched; an empty list is the good result. The engine cannot show the revert or a resurrection.",
+      "risk": "liveness",
+      "breaks": "A contract relies on a stranger's call being able to write what the contract keeps, however far the call moves the state. A contract that keeps one word per price, per day or per bucket is exposed; one that keeps a running total in a fixed place, written by every such call, is not."
+    },
+    {
+      "fork": "Unsafe if adopted",
+      "eip": 8425,
+      "title": "secp256k1 Retirement and Account Recovery: an owner that must use a new address",
+      "level": "research direction (draft EIP, no fork)",
+      "read": "2026-12-22",
+      "kind": "BEHAVIOUR",
+      "sees": "[EIP-8425](https://eips.ethereum.org/EIPS/eip-8425): transactions with a protocol-validated secp256k1 signature are rejected; recovery keeps the address. [Migration strategies](https://ethresear.ch/t/migration-strategies-for-eoas-under-the-quantum-threat-breakages-and-open-questions/23864) (2026-01-16): the delegation paths keep the address. An owner that cannot recover acts only from a new address.",
+      "test": "The engine cannot freeze a key. Move every kind of position and role from one address to another, as an owner would before a freeze, and list the ones that refuse to move and that only the first address can act on.",
+      "risk": "liveness",
+      "breaks": "A contract gives authority to the owner's address, and a position or a role that can never be transferred stays with an address that may no longer sign."
+    }
+  ]
+}

@@ -1,0 +1,1776 @@
+{
+ "at": "2026-12-25",
+ "forge": "forge 1.10.1",
+ "ran": 226,
+ "red": [],
+ "flags": [],
+ "about": "Written by mutate.py: the result of each bug of audit/mutants.json, and the code it was measured on.",
+ "results": {
+  "P5": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD28_aSignedDepositAnnouncesWhatWasBooked"
+   ],
+   "why": "",
+   "code": "843ae3a9899de86a",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P4": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD28_aSignedDepositAnnouncesWhatWasBooked"
+   ],
+   "why": "",
+   "code": "ac4b99d78a4f46ea",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P6": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR18_sharesOfTheSharedCallerBelongToTheReceiverItNames"
+   ],
+   "why": "",
+   "code": "da5095ee479074dd",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P3": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "f7a7160c316e9e3d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P2": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR14_theOrderOfTwoCallsChangesNobodysMoney"
+   ],
+   "why": "",
+   "code": "36d8acf205adfe93",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P1": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX32_theCapCountsWhatArrived"
+   ],
+   "why": "",
+   "code": "f68359d11729a342",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P7": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG13_takingACredit"
+   ],
+   "why": "",
+   "code": "c328040181721f48",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P9": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG13_takingACredit"
+   ],
+   "why": "",
+   "code": "3dc9f335742429e0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P8": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG14_theOwnersEntryPoints"
+   ],
+   "why": "",
+   "code": "598622e4d997f09c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P11": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR18_sharesOfTheSharedCallerBelongToTheReceiverItNames"
+   ],
+   "why": "",
+   "code": "3141377e7e8119d6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P12": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS10_aLifeAtEighteenDecimals",
+    "testFuzz_VH3_everyUnitOfYieldLandsInOnePlace"
+   ],
+   "why": "",
+   "code": "441df57f8a8109ba",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P10": {
+   "verdict": "EQUIVALENT",
+   "by": [],
+   "why": "`_pull` has one caller, `deposit`, which hands it `msg.sender`: the two are one address",
+   "code": "99f86182e10ce3fc"
+  },
+  "P13": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VM6_aDivisorOfZeroIsRefused"
+   ],
+   "why": "",
+   "code": "6dbbfa1fc983b2fc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P14": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VM7_aCeilingThatDoesNotFitIsRefused"
+   ],
+   "why": "",
+   "code": "d86a6186a76a53cc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P15": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "a5b1bb097e4b57d0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P16": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO10_aRenouncedVaultHasNoOwnerEver"
+   ],
+   "why": "",
+   "code": "8a7f01291686e62b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P17": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX17_aDepositInsideADepositIsNotCounted"
+   ],
+   "why": "",
+   "code": "405799aa4b520ebd",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P18": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD20_theRefusalsSpeakInTheirOrder"
+   ],
+   "why": "",
+   "code": "ece77e414149af4c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P20": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH9_withNoSourceThereIsNothingToPress"
+   ],
+   "why": "",
+   "code": "bdf35cbdb9e5bc55",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P21": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR19_everyPairOfCallsMayShareOneTransaction",
+    "test_VX28_theKitsCounterpartsMisbehaveAsTheySay"
+   ],
+   "why": "",
+   "code": "3108414d09682039",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P19": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS14_anyOtherReceiverIsTheCallersChoice"
+   ],
+   "why": "",
+   "code": "a69939e82e2a0d01",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P22": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO9_theVaultCannotOwnItself"
+   ],
+   "why": "",
+   "code": "250da567d7f0b178",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P23": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO10_aRenouncedVaultHasNoOwnerEver"
+   ],
+   "why": "",
+   "code": "4b28d0bc58c7a101",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P24": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "5849a8080f010ea6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P25": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "c58019969a18c400",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P26": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD13_aPaymentThatNeverArrivesIsRefused"
+   ],
+   "why": "",
+   "code": "5fec8a6cb463f10c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P28": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "fb7ab6453945a6a0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P27": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX10_aTokenWithNoCodeIsNeverTakenAsPaid"
+   ],
+   "why": "",
+   "code": "1a67b072efb9295e",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P29": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD10_aDepositOfNothingIsRefused"
+   ],
+   "why": "",
+   "code": "837d4bbe9b72fdba",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P30": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VW11_aWithdrawalOfNothingIsRefused"
+   ],
+   "why": "",
+   "code": "8156ddb7a88ee7a9",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P31": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "da819809e9c1fbe1",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P32": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO4_theFeeStopsAtAFifth"
+   ],
+   "why": "",
+   "code": "6eaaea63e8aa106b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P34": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX17_aDepositInsideADepositIsNotCounted"
+   ],
+   "why": "",
+   "code": "09b579cef2544dd5",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P33": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX29_anyOtherAnswerIsARefusal"
+   ],
+   "why": "",
+   "code": "9f2148ed80753763",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P35": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX19_aPayeeThatCallsBackDuringAWithdrawalIsPaidOnce"
+   ],
+   "why": "",
+   "code": "b496100a36e8eb88",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P36": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX19_aPayeeThatCallsBackDuringAWithdrawalIsPaidOnce"
+   ],
+   "why": "",
+   "code": "8b87db875bd01e03",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P38": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO1_onlyTheOwnerActsAsTheOwner"
+   ],
+   "why": "",
+   "code": "a6455e13fff6216a",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P37": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX19_aPayeeThatCallsBackDuringAWithdrawalIsPaidOnce"
+   ],
+   "why": "",
+   "code": "a8bd7301583d8878",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P39": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO10_aRenouncedVaultHasNoOwnerEver"
+   ],
+   "why": "",
+   "code": "6a1be873398eb7e5",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P40": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO15_aRenouncedOwnershipIsAnnounced"
+   ],
+   "why": "",
+   "code": "4266b612513b304d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P41": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VM1_mulDivIsTheReferenceRoundedDown"
+   ],
+   "why": "",
+   "code": "c71cbd2e4cbf33e5",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P44": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG19_creatingTheVault"
+   ],
+   "why": "",
+   "code": "3d5800d922e37d8b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P45": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "e121499528edfe96",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P48": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "22b0012344792070",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P47": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX14_aBlockedPayeeNeverStopsAHarvest"
+   ],
+   "why": "",
+   "code": "749a7884873d806c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P49": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "0064516d03561a52",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P46": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "942bdb7ada8d196b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P50": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "1aac62d13f34f2f7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P51": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultBlocksTest",
+    "setUp of VaultDepositTest",
+    "setUp of VaultGasTest",
+    "setUp of VaultHarvestTest",
+    "setUp of VaultHostileTest",
+    "setUp of VaultInvariantTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultOwnerTest",
+    "setUp of VaultRoadmapTest",
+    "setUp of VaultSweepTest",
+    "setUp of VaultTouchTest",
+    "setUp of VaultWithdrawTest"
+   ],
+   "why": "",
+   "code": "0c78766d97954280",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P52": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "4b7b35d53f11ec7b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P53": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "7d15a3c5962a1f5f",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P55": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR19_everyPairOfCallsMayShareOneTransaction"
+   ],
+   "why": "",
+   "code": "c372c73d27231333",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P54": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "36974ec5c85cce81",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P56": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG14_theOwnersEntryPoints"
+   ],
+   "why": "",
+   "code": "d069f91ebabd55ec",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P57": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG14_theOwnersEntryPoints"
+   ],
+   "why": "",
+   "code": "44c5e4ffdcc9aecf",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P58": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO10_aRenouncedVaultHasNoOwnerEver"
+   ],
+   "why": "",
+   "code": "3e263259108705d6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P59": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "82295ec2b05ab4dd",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P60": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG11_aPressersFirstHarvestIsTheDearest"
+   ],
+   "why": "",
+   "code": "60598b0c86b9cc05",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P63": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD28_aSignedDepositAnnouncesWhatWasBooked"
+   ],
+   "why": "",
+   "code": "6fcf04c1693a5707",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P64": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX13_aBlockedHolderIsPaidElsewhere"
+   ],
+   "why": "",
+   "code": "1e5da7c22851e221",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P62": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VM3_mulDivUpIsTheReferenceRoundedUp"
+   ],
+   "why": "",
+   "code": "b3e86ba6cfd8e920",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P61": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VM1_mulDivIsTheReferenceRoundedDown"
+   ],
+   "why": "",
+   "code": "d6cdf0f89ab8e30b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P66": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "076a60021ac146b0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P65": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "f4f8b8d1ecfcab1e",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P67": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG11_aPressersFirstHarvestIsTheDearest"
+   ],
+   "why": "",
+   "code": "c997c8cbef657250",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P69": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX4_aTokenThatAnswersNothingIsServedTheSame"
+   ],
+   "why": "",
+   "code": "061bafcc0db9c036",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P70": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VM5_theLimitOfTheQuotientIsExact"
+   ],
+   "why": "",
+   "code": "7be4087e8bed0658",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P71": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultBlocksTest",
+    "setUp of VaultDepositTest",
+    "setUp of VaultGasTest",
+    "setUp of VaultHarvestTest",
+    "setUp of VaultHostileTest",
+    "setUp of VaultInvariantTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultOwnerTest",
+    "setUp of VaultRoadmapTest",
+    "setUp of VaultSweepTest",
+    "setUp of VaultTouchTest",
+    "setUp of VaultWithdrawTest"
+   ],
+   "why": "",
+   "code": "f23f2d9f36c24367",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P68": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "d4c4a624b9beeba2",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P72": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD16_theCapHoldsToTheUnit"
+   ],
+   "why": "",
+   "code": "9e8731cace7139dc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P73": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK1_theRecordingChangesNoFigure"
+   ],
+   "why": "",
+   "code": "0da40c0e7e2f3620",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P74": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK1_theRecordingChangesNoFigure"
+   ],
+   "why": "",
+   "code": "33ae99051928f899",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P75": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "24e20a41897b63ee",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P76": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG14_theOwnersEntryPoints"
+   ],
+   "why": "",
+   "code": "cab5aaa561a193ba",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P77": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG16_theReleaseCostsOneReading"
+   ],
+   "why": "",
+   "code": "c45e9f764bfa7c41",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P78": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "705706f1b283b8d0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P79": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS13_everyChangeOfTheOwnerIsAnnounced"
+   ],
+   "why": "",
+   "code": "b0f888f32d3d7e3e",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P80": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD1_theFirstDepositMintsOneSharePerUnitLessTheDeadOnes"
+   ],
+   "why": "",
+   "code": "103e4fed9c17738b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P81": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "4c3862a501181ea8",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P82": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "6ec9d4bb86b45d45",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P83": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "5790bae128d75520",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P84": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS13_everyChangeOfTheOwnerIsAnnounced"
+   ],
+   "why": "",
+   "code": "07ecc7483f11a58c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P85": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO6_theOwnershipMovesInTwoSteps"
+   ],
+   "why": "",
+   "code": "d913bd5a2dee6e32",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P86": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO15_aRenouncedOwnershipIsAnnounced"
+   ],
+   "why": "",
+   "code": "75f3a4bad8ff19b5",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P87": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO3_theSettingsAreWrittenAsGiven"
+   ],
+   "why": "",
+   "code": "13b980fb249e4c30",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P88": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG20_theFiguresTheExposureFileQuotes"
+   ],
+   "why": "",
+   "code": "b3eb221595810c84",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P89": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX1_aTaxedDepositBooksWhatArrived"
+   ],
+   "why": "",
+   "code": "f9636a7e645d6511",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P90": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR17_aHolderWhoseAddressGetsCodeIsServedTheSame"
+   ],
+   "why": "",
+   "code": "4a11fba1c22f4023",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P91": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG13_takingACredit"
+   ],
+   "why": "",
+   "code": "3111c4f83663acfd",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P93": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO14_theAssetsDecimalsHaveLimits"
+   ],
+   "why": "",
+   "code": "40d1285641000f3c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P94": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD10_aDepositOfNothingIsRefused"
+   ],
+   "why": "",
+   "code": "6b82ccebb6b88c83",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P95": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR18_sharesOfTheSharedCallerBelongToTheReceiverItNames"
+   ],
+   "why": "",
+   "code": "a01c1d4bdd36ff92",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P96": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG15_aRefusedCallCostsLessThanTheOneThatLands"
+   ],
+   "why": "",
+   "code": "9aae7bc631a785c7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P92": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VM1_mulDivIsTheReferenceRoundedDown"
+   ],
+   "why": "",
+   "code": "15791a573f45af27",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P97": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS12_theVaultIsNotItsOwnSource"
+   ],
+   "why": "",
+   "code": "7fc916669eaf16e7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P98": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VR7_oneFailedCallIsToleratedAndItIsWrittenDown"
+   ],
+   "why": "",
+   "code": "051d1a89a9135b97",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P99": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "d56551a022031d6d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P100": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD11_theVaultIsNoReceiverOfItsOwnShares"
+   ],
+   "why": "",
+   "code": "19136aed4071cfc7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P101": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS14_anyOtherReceiverIsTheCallersChoice"
+   ],
+   "why": "",
+   "code": "6774bbe140bde140",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P102": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS6_aPriceFromTheFutureIsRefused"
+   ],
+   "why": "",
+   "code": "4db9902798c17336",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P103": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "8b7f35fc8738ec8f",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P104": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX29_anyOtherAnswerIsARefusal"
+   ],
+   "why": "",
+   "code": "432974a32f0e834b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P106": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK1_theRecordingChangesNoFigure",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "f1920539ebfe0667",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P105": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG11_aPressersFirstHarvestIsTheDearest"
+   ],
+   "why": "",
+   "code": "d8d4aace17321c14",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P107": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "b5eb8488f53b2dfc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P109": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO6_theOwnershipMovesInTwoSteps"
+   ],
+   "why": "",
+   "code": "88c38b8ad6d5c9ad",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P108": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "01b84420a8158876",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P110": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO10_aRenouncedVaultHasNoOwnerEver"
+   ],
+   "why": "",
+   "code": "eb86fad356b18dbc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P111": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG13_takingACredit"
+   ],
+   "why": "",
+   "code": "9ba784db94505ea6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P113": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule",
+    "testFuzz_VM3_mulDivUpIsTheReferenceRoundedUp"
+   ],
+   "why": "",
+   "code": "9ea2de7c4c7650c5",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P114": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK1_theRecordingChangesNoFigure",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "77df79f393fc1777",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P112": {
+   "verdict": "EQUIVALENT",
+   "by": [],
+   "why": "the branch is a shortcut: with a high half of zero the long way below it gives the same quotient, for more gas (`VM1` runs both ways against the reference)",
+   "code": "a4f3871ec9be9469"
+  },
+  "P115": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "51807e9e9b8ffb90",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P116": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "cb6ac0737fdd2cac",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P117": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VW6_thePreviewOfAnEmptyVaultIsZero",
+    "invariant_VI1_everyTokenIsInOneBook"
+   ],
+   "why": "",
+   "code": "5f80aff4575ea43b",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P118": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH22_aCreditOfNothingIsNotAnnounced"
+   ],
+   "why": "",
+   "code": "2fba2692074a3727",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P119": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest"
+   ],
+   "why": "",
+   "code": "640239aaacadee06",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P121": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO14_theAssetsDecimalsHaveLimits"
+   ],
+   "why": "",
+   "code": "d087e777ef203900",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P120": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX29_anyOtherAnswerIsARefusal"
+   ],
+   "why": "",
+   "code": "3beb8104c0316d96",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P122": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "84d2492878ab67d6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P123": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS13_everyChangeOfTheOwnerIsAnnounced"
+   ],
+   "why": "",
+   "code": "2910231cf91fdd90",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P124": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD1_theFirstDepositMintsOneSharePerUnitLessTheDeadOnes"
+   ],
+   "why": "",
+   "code": "6a7a2cf1113b4513",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P125": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "55710bdbd01c0418",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P126": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "811205438ec9f9d8",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P127": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "7d1f875529016bbf",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P128": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS13_everyChangeOfTheOwnerIsAnnounced"
+   ],
+   "why": "",
+   "code": "0a975b9c4099d5b3",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P129": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO6_theOwnershipMovesInTwoSteps"
+   ],
+   "why": "",
+   "code": "effdae3a1286afd7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P130": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO15_aRenouncedOwnershipIsAnnounced"
+   ],
+   "why": "",
+   "code": "40371fe1a006187d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P131": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO3_theSettingsAreWrittenAsGiven"
+   ],
+   "why": "",
+   "code": "07482821dfce68dc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P132": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "fc67924b34244f7f",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P133": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX11_aRebaseUpIsInNoBook"
+   ],
+   "why": "",
+   "code": "19fe1ac2837297b0",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P134": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "e96022118d7687ad",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P135": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VX29_anyOtherAnswerIsARefusal"
+   ],
+   "why": "",
+   "code": "acaeccb3214aa4bc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P136": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO14_theAssetsDecimalsHaveLimits"
+   ],
+   "why": "",
+   "code": "8a74f1690802cf35",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P137": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "f06b70337a93e3af",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P138": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD15_aPriceOlderThanAnHourIsRefused"
+   ],
+   "why": "",
+   "code": "4127aad8d280fb34",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P139": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO13_theCreationRefusesMissingAddresses"
+   ],
+   "why": "",
+   "code": "b763e1612cfdb33a",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P140": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG13_takingACredit"
+   ],
+   "why": "",
+   "code": "a904ece516dd6aca",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P141": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "4101067e8f51ff84",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P142": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "5199ac743a121f74",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P143": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "dab2817bc979a61a",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P144": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VK2_theCountsAreTheOnesWorkedByHand"
+   ],
+   "why": "",
+   "code": "dcfef8217cb74835",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P145": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD15_aPriceOlderThanAnHourIsRefused"
+   ],
+   "why": "",
+   "code": "40cc6bebf5d36b48",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P146": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD1_theFirstDepositMintsOneSharePerUnitLessTheDeadOnes"
+   ],
+   "why": "",
+   "code": "b9ee054823b8627e",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P147": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VW1_aWithdrawalPaysItsPartOfAllAssets"
+   ],
+   "why": "",
+   "code": "5bba38bb6f9a1430",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P148": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "33242f531ee053fe",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P149": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "d6bbd94c88f08841",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P150": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO3_theSettingsAreWrittenAsGiven"
+   ],
+   "why": "",
+   "code": "78058a6c9d8f2fec",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P151": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "2e4cda54b5fe2eb7",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P152": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD18_aFirstDepositMustLeaveAShare"
+   ],
+   "why": "",
+   "code": "fe79e4127145a58c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P153": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO14_theAssetsDecimalsHaveLimits"
+   ],
+   "why": "",
+   "code": "a65960df977aa19f",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P154": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD14_aPriceThatIsNotPositiveIsRefused"
+   ],
+   "why": "",
+   "code": "03830cdec0b32a0c",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P155": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD20_theRefusalsSpeakInTheirOrder"
+   ],
+   "why": "",
+   "code": "9fd9787702917222",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P157": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD1_theFirstDepositMintsOneSharePerUnitLessTheDeadOnes"
+   ],
+   "why": "",
+   "code": "9a2eedf7450da3d6",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P156": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "10af4af1b4a4c17d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P158": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "1174742c3122b874",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P159": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "550e07ce968c6151",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P160": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VG17_noEntryPointPaysTheCalldataFloor"
+   ],
+   "why": "",
+   "code": "9ee794a218f97f3e",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P161": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH1_theYieldIsSplitAsWritten"
+   ],
+   "why": "",
+   "code": "49407e75eccf2745",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P162": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "008a79ccfcd6cabc",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P163": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD1_theFirstDepositMintsOneSharePerUnitLessTheDeadOnes"
+   ],
+   "why": "",
+   "code": "ee8be82a3002d19d",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P164": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VS25_theEventsAddUpToTheBooks"
+   ],
+   "why": "",
+   "code": "4f431932cf1b6a23",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P165": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO3_theSettingsAreWrittenAsGiven"
+   ],
+   "why": "",
+   "code": "006ce4b0d30e2ff2",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P166": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VO3_theSettingsAreWrittenAsGiven"
+   ],
+   "why": "",
+   "code": "5120b4c485358f1f",
+   "tests": "2462f86d684819d7",
+   "at": "2026-12-25"
+  },
+  "P42": {
+   "verdict": "KILLED",
+   "by": [
+    "setUp of VaultGasTest",
+    "setUp of VaultMeterTest",
+    "setUp of VaultTouchTest",
+    "testFuzz_VM3_mulDivUpIsTheReferenceRoundedUp"
+   ],
+   "why": "",
+   "code": "326c02d34dc3a123",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P169": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VD32_theUsdValueRoundsDown"
+   ],
+   "why": "",
+   "code": "917d195f1bcefe22",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P168": {
+   "verdict": "KILLED",
+   "by": [
+    "test_VH14_theYieldIsReleasedSecondBySecond"
+   ],
+   "why": "",
+   "code": "9ef67d372561e5b4",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P167": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "f19c02f1963a4a77",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P43": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "55511693de507a71",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P170": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VH17_theReleaseIsAStraightLine"
+   ],
+   "why": "",
+   "code": "b81b5c47c25c7e85",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P172": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VD29_aSignedDepositMintsByTheRule"
+   ],
+   "why": "",
+   "code": "2a1f788b4c389c99",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  },
+  "P171": {
+   "verdict": "KILLED",
+   "by": [
+    "testFuzz_VH3_everyUnitOfYieldLandsInOnePlace"
+   ],
+   "why": "",
+   "code": "018730f67b2493af",
+   "tests": "9215ccb6bad86761",
+   "at": "2026-12-25"
+  }
+ }
+}

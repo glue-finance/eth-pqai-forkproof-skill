@@ -1,0 +1,52 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "forkproof",
+  "version": "1.0.0",
+  "description": "Forkproof: Building on Ethereum post PQAI. Design, test, audit and review DeFi contracts for Ethereum, today and after the coming forks, up to post-quantum and lean Ethereum: design lessons, a test framework built step by step, the audit method, a dated registry of Ethereum's coming changes, and a local review app.",
+  "author": {
+    "name": "lalilulel0x and Glue Finance",
+    "url": "https://www.glue.finance"
+  },
+  "homepage": "https://github.com/glue-finance/eth-pqai-forkproof-skill",
+  "repository": "https://github.com/glue-finance/eth-pqai-forkproof-skill",
+  "license": "MIT",
+  "keywords": [
+    "ethereum",
+    "solidity",
+    "defi",
+    "security",
+    "audit",
+    "testing",
+    "foundry",
+    "smart-contracts",
+    "post-quantum",
+    "pqai",
+    "lean-ethereum"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Forkproof",
+        "shortDescription": "DeFi built for coming forks",
+        "longDescription": "For people who build DeFi on Ethereum with an AI. Forkproof helps to design, test, audit and review Solidity contracts that hold value, today and after Ethereum's coming forks, up to post-quantum and lean Ethereum. It holds 276 design lessons, a test framework built step by step, an audit method with 56 automatic checks, a dated registry of 187 coming changes, and a local review app that shows the project's own code, what it needs off-chain, and its CROPS level from 0 to 4. The scripts need Python 3.9 or newer and Foundry or another Solidity compiler. It prepares an independent audit and does not replace one.",
+        "developerName": "lalilulel0x and Glue Finance",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/glue-finance/eth-pqai-forkproof-skill",
+        "supportURL": "https://github.com/glue-finance/eth-pqai-forkproof-skill/issues",
+        "defaultPrompt": [
+          "I want to build a vault where people deposit USDC. Start with what will not be on-chain.",
+          "Audit these contracts. Do not change them. The worst problem first.",
+          "Will these contracts still work after Ethereum's next forks?"
+        ],
+        "brandColor": "#3F8F12",
+        "brandColorDark": "#9DE444",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

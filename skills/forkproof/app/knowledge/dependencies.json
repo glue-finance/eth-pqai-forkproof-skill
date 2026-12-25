@@ -1,0 +1,242 @@
+{
+ "about": "The kinds of thing an app can depend on, for the on-chain / off-chain map. `class` places a kind on the ladder: `chain` = another contract's code on the same chain; `offchain` = data or work that comes from outside the chain; `key` = a private key or a vote held outside the chain decides; `declared` = a part of the app outside the contracts, which no scan of the contracts can see and the builder writes down in .forkproof/dependencies.json. Each kind says what it means, what stops when it stops, what it can do to users, and how to harden or remove it. The detection of each kind is in server/depend.py.",
+ "classes": [
+  {
+   "id": "self",
+   "title": "Self-contained",
+   "text": "Runs from its own state and what the caller sends. Nothing outside the contract has to exist, answer or act."
+  },
+  {
+   "id": "chain",
+   "title": "Other contracts on the chain",
+   "text": "Runs fully on-chain, but calls code somebody else wrote. That code's rules (a pause, a blocklist, an upgrade) become part of this app."
+  },
+  {
+   "id": "offchain",
+   "title": "Off-chain data or work",
+   "text": "Something outside the chain must bring a fact in or press a step: a price, a signature, a proof, a message from another chain, a bot."
+  },
+  {
+   "id": "key",
+   "title": "Off-chain keys",
+   "text": "Somebody holding a key (a person, a multisig, a vote) can change the rules, stop the app or change its code."
+  },
+  {
+   "id": "declared",
+   "title": "Outside the contracts",
+   "text": "Parts of the app that are not contracts at all: a website, an indexer, a server, files on IPFS. The contracts run without them; people may not be able to use the contracts without them."
+  }
+ ],
+ "kinds": [
+  {
+   "id": "token",
+   "class": "chain",
+   "title": "Tokens it holds or moves",
+   "means": "The app calls a token's own code. A token is a program: it can keep a part of a transfer, refuse an address, pause, change its balances, or be upgraded by its issuer.",
+   "stops": "A token that refuses or pauses stops every path that moves it. It should stop only its own paths, never somebody else's.",
+   "power": "The token's issuer can freeze or seize what the app holds of that token, when the token has those powers.",
+   "harden": "Book what arrived, measured. Read a balance strictly where value is priced. Aim the hostile tokens of the test kit at every entry point that moves value. Say in the documents which token behaviours are supported.",
+   "ref": "references/design/tokens.md"
+  },
+  {
+   "id": "protocol",
+   "class": "chain",
+   "title": "Another protocol's contracts",
+   "means": "The app calls a contract it does not control: a pool, a lending market, a vault, a router, a registry.",
+   "stops": "If that contract is paused, upgraded, drained or out of liquidity, the paths that call it fail or return less.",
+   "power": "Whoever governs that protocol inherits a say over this app's funds that pass through it.",
+   "harden": "Check what comes back, measured. Decide before the call whether to make it. Keep exits independent of it where possible. Write the trust assumption down.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "ammprice",
+   "class": "chain",
+   "title": "A price read from a pool",
+   "means": "The app reads a price or a reserve from an AMM in the same transaction that uses it.",
+   "stops": "Nothing stops: the read always answers. That is the problem.",
+   "power": "Anyone with enough capital for one transaction (a flash loan) can move the pool, call the app at the false price, and move the pool back.",
+   "harden": "Do not price value on a spot read. Use a time-weighted figure the app keeps itself, bound what one call can move, or take the price from what the caller is willing to pay (a minimum the caller sets).",
+   "ref": "references/audit/bug-classes/08-oracles-flash-loans-amm.md"
+  },
+  {
+   "id": "oracle",
+   "class": "offchain",
+   "title": "A price or data feed (an oracle)",
+   "means": "A fact from outside the chain is written on-chain by an oracle network or a signer, and the app reads it.",
+   "stops": "Three different things can happen, and the reader decides each. The feed stops updating: it goes on answering its last price, so a reader that checks the age refuses and the paths that need the price stop, and a reader that does not check goes on at an old price. The feed's call reverts: every path that reads it stops. The feed answers zero or a negative number: a reader that casts it unchecked prices everything at nothing for a zero; for a negative answer the cast gives a number near 2^256, a checked multiplication by it reverts for all but the smallest amounts, and the smallest amounts are priced at an enormous value.",
+   "power": "Whoever controls the feed's answer decides what the app believes: a false price moves money.",
+   "harden": "Check the answer is positive and fresh, and decide what the app does when it is not (refuse, never guess). Keep exits that do not need the price. Bound how much a single price can move. Name the feed and its operator in the trust assumptions.",
+   "ref": "references/audit/bug-classes/08-oracles-flash-loans-amm.md"
+  },
+  {
+   "id": "press",
+   "class": "offchain",
+   "title": "A step somebody has to press",
+   "means": "A function anyone may call that the app needs called from time to time: a harvest, a settlement, a liquidation, a rebalance.",
+   "stops": "If nobody presses it, whatever waits on it waits: rewards are not shared, a position is not liquidated, a price is not updated.",
+   "power": "Whoever presses chooses the moment, and can choose it to its own advantage.",
+   "harden": "Make every user path work without it (settle lazily inside the user's own call). If it must exist, pay the presser from the step itself, bound what choosing the moment is worth, and say how long anything can wait.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "automation",
+   "class": "offchain",
+   "title": "An automation network",
+   "means": "The contracts carry the hooks of a keeper service (check and perform functions): a paid off-chain network calls them.",
+   "stops": "When the subscription runs dry or the network stops serving the chain, the step stops being pressed.",
+   "power": "The network chooses when the step runs, inside the conditions the contract checks.",
+   "harden": "Let anyone press the same step. Never let a user's exit depend on it.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "signature",
+   "class": "offchain",
+   "title": "A signature made off-chain",
+   "means": "Somebody signs a message outside the chain and the contract checks it: a permit, an order, a voucher, an allow-list entry.",
+   "stops": "If the signer (a person, or a server of the project) stops signing, the paths that need a signature stop.",
+   "power": "The signer authorises whatever the message says. A message without a nonce, a deadline, the chain id and the contract's address can be used again, or elsewhere.",
+   "harden": "Sign with EIP-712: chain id, contract, nonce, deadline. Treat an empty recovery as a failure. Support accounts with code (ERC-1271). Prefer msg.sender where a signature is not needed.",
+   "ref": "references/audit/bug-classes/13-signatures-and-replay.md"
+  },
+  {
+   "id": "merkle",
+   "class": "offchain",
+   "title": "A tree computed off-chain",
+   "means": "A list (an airdrop, an allow-list, rewards) is computed outside the chain; only its root is stored, and each user proves its own line.",
+   "stops": "Without the published list nobody can build a proof, although the root is on-chain.",
+   "power": "Whoever writes the root decides who gets what, and can write a wrong one.",
+   "harden": "Publish the list and the script that builds it. Say who can write a root and whether an old one can be replaced. Mark each leaf as claimed.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "bridge",
+   "class": "offchain",
+   "title": "Messages from another chain",
+   "means": "The app acts on a message a bridge or a messaging network delivers from another chain.",
+   "stops": "When the relayers stop, messages stop arriving; value sent from the other side waits.",
+   "power": "Whoever can forge or reorder a message can mint, release or misdirect what the message controls.",
+   "harden": "Check the sender and the source chain of every message. Make delivery repeatable without double spending. Say what happens to value in flight when the bridge is paused.",
+   "ref": "references/audit/bug-classes/14-cross-chain.md"
+  },
+  {
+   "id": "random",
+   "class": "offchain",
+   "title": "Randomness",
+   "means": "The app needs a number nobody can predict or choose.",
+   "stops": "A randomness service that does not answer leaves the draw pending.",
+   "power": "A block's own values (its hash, the beacon randomness) can be influenced by whoever builds the block, and seen by a contract in the same block.",
+   "harden": "Use a commit and a later reveal, or a randomness service with a callback, and give the pending state a way out.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "liquidity",
+   "class": "offchain",
+   "title": "Funds somebody else must supply",
+   "means": "The app pays out of money other people bring by their own choice: lenders, liquidity providers, market makers, whoever funds a reward.",
+   "stops": "When they leave or stop coming, the paths that pay out of their money have nothing to pay with: a loan cannot be taken, a withdrawal waits for a repayment, a reward ends.",
+   "power": "A large supplier that leaves at once can leave everyone else waiting.",
+   "harden": "Say which entry points need somebody else's funds and what a user sees when there are none. Never count money as available before it arrived. Keep a holder's way to its own principal independent of new money coming in.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "role",
+   "class": "key",
+   "title": "A privileged role",
+   "means": "Some entry points only answer one address: an owner, an admin, a guardian. That address is a key held outside the chain.",
+   "stops": "If the key is lost, those settings can never change again. If the role was meant to act in an emergency, nobody can.",
+   "power": "Exactly what the gated entry points can do. Read each one and write the worst case down.",
+   "harden": "Give the role the least it needs. Bound every setting in code. Decide whether the role can move, and if it can, hand it over in two steps (offer, accept). Keep users' exits out of its reach. Say in the documents what it can and cannot do.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md"
+  },
+  {
+   "id": "upgrade",
+   "class": "key",
+   "title": "Code that can be changed",
+   "means": "The contract runs code from an address that can be replaced (a proxy, a beacon, a diamond, a delegatecall to a stored address).",
+   "stops": "Nothing stops by itself.",
+   "power": "Whoever can change the code can do anything with everything the contract holds. The audit of today's code says nothing about tomorrow's.",
+   "harden": "Decide whether the app should be immutable. If it stays upgradeable: a timelock users can react to, a multisig, a published process, storage layout checks, and initialisers that run once.",
+   "ref": "references/audit/bug-classes/12-clones-proxies-storage.md"
+  },
+  {
+   "id": "pause",
+   "class": "key",
+   "title": "A pause or a freeze",
+   "means": "A key can stop some entry points.",
+   "stops": "Whatever is behind the pause, for as long as the key holder decides.",
+   "power": "The key holder can hold whatever leaves through an entry point behind the pause. If a user's way out is behind it, that is the user's funds.",
+   "harden": "Never pause the way out. Bound the pause in time or let it expire. Say which entry points it covers.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md"
+  },
+  {
+   "id": "clock",
+   "class": "self",
+   "title": "The block's clock",
+   "means": "The app reads block.timestamp: a deadline, a vesting schedule, a rate over time.",
+   "stops": "Nothing: every block carries a time.",
+   "power": "The block's proposer chooses the time inside a small window. A rule that turns on one exact second can be played by a few seconds.",
+   "harden": "Use seconds, never block counts. Do not let a few seconds decide a large value.",
+   "ref": "references/forks/forkproof-rules.md"
+  },
+  {
+   "id": "frontend",
+   "class": "declared",
+   "title": "A website or app",
+   "means": "People reach the contracts through an interface somebody hosts.",
+   "stops": "If the site is down or taken over, people who cannot call the contracts by hand are locked out or misled.",
+   "power": "The interface builds the transaction the user signs.",
+   "harden": "Publish the interface's source and a way to run it locally. Document the direct calls for every exit.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "indexer",
+   "class": "declared",
+   "title": "An indexer or a database",
+   "means": "The interface, a bot or a tree builder reads the chain's history through an indexing service.",
+   "stops": "Views that need history go stale or blank; a proof or a list that is built from it cannot be built.",
+   "power": "It can show wrong figures.",
+   "harden": "Emit every state change as an event from one address, so that anyone can rebuild the same index. Give every answer a contract needs as a read on the contract itself.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "server",
+   "class": "declared",
+   "title": "A server or a bot of the project",
+   "means": "A program the project runs signs, relays, prices, matches or presses.",
+   "stops": "Whatever only it can do.",
+   "power": "Whatever its key can do on-chain.",
+   "harden": "Make its on-chain power as small as a stranger's. Let anyone run it. Say what happens in each entry point while it is down.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "rpc",
+   "class": "declared",
+   "title": "A node provider (RPC)",
+   "means": "The interface, the bots and most wallets reach the chain through a node somebody else runs.",
+   "stops": "While it is down or refuses the app's requests, the interface shows nothing and sends nothing, although the contracts run.",
+   "power": "It can censor a request, answer with old state, and see every address and call that goes through it.",
+   "harden": "Let the user choose the node. Do not build the interface on one provider's private API. Document how to make each exit call through any node.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "sequencer",
+   "class": "declared",
+   "title": "The operator of the chain itself (a rollup's sequencer and its keys)",
+   "means": "On a rollup one operator usually orders the transactions, and a set of keys can upgrade the rollup's own contracts.",
+   "stops": "While the sequencer is down nobody transacts in the usual way; a feed's price stops moving, and time-based rules keep running against users who cannot act.",
+   "power": "It can delay or reorder transactions. The upgrade keys can change the rules of the chain under the app.",
+   "harden": "Say which chain the app runs on and who operates it. Where a price feed reports the sequencer's state, read it and give users time after a restart. Do not let a short outage cost a user a deadline.",
+   "ref": "references/design/onchain-offchain.md"
+  },
+  {
+   "id": "storage",
+   "class": "declared",
+   "title": "Files kept off-chain",
+   "means": "Metadata, images or documents the contracts point to (IPFS, a web server).",
+   "stops": "What the pointer shows, when the file is gone.",
+   "power": "A mutable pointer can be changed by its owner.",
+   "harden": "Content-address what must not change, or build it on-chain.",
+   "ref": "references/design/onchain-offchain.md"
+  }
+ ]
+}

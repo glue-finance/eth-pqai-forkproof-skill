@@ -1,0 +1,350 @@
+{
+ "about": "Written by gas_table.py --functions. For each function: how many calls the tests make, then the least, the middle and the most gas of one, refused calls included, before any refund. A function is written by its signature and by its selector.",
+ "rules": {
+  "amsterdam": {
+   "measured": {
+    "at": "2026-12-25",
+    "code": "347cb1bfdf7ffe68",
+    "with": "forge 1.10.1; hardfork `amsterdam`; solc 0.8.28; optimizer true, 200 runs; via_ir false"
+   },
+   "functions": {
+    "Vault.acceptOwnership()": [
+     15,
+     17433,
+     17433,
+     40999
+    ],
+    "Vault.asset()": [
+     2,
+     261,
+     261,
+     261
+    ],
+    "Vault.capUsd()": [
+     6,
+     2374,
+     2374,
+     2374
+    ],
+    "Vault.creditOf(address)": [
+     7533,
+     2589,
+     2589,
+     2589
+    ],
+    "Vault.deposit(uint256,address)": [
+     5326,
+     3000,
+     196802,
+     613862
+    ],
+    "Vault.depositWithPermit(uint256,address,uint256,uint8,bytes32,bytes32)": [
+     515,
+     3000,
+     329036,
+     619861
+    ],
+    "Vault.depositsPaused()": [
+     15,
+     2393,
+     2393,
+     2393
+    ],
+    "Vault.fee()": [
+     10,
+     2379,
+     2379,
+     2379
+    ],
+    "Vault.feed()": [
+     2,
+     305,
+     305,
+     305
+    ],
+    "Vault.harvest()": [
+     2111,
+     17762,
+     447873,
+     4125357
+    ],
+    "Vault.lastHarvest()": [
+     1139,
+     2417,
+     2417,
+     2417
+    ],
+    "Vault.liveAssets()": [
+     554,
+     2700,
+     7232,
+     7232
+    ],
+    "Vault.lockedYield()": [
+     1137,
+     2351,
+     2351,
+     2351
+    ],
+    "Vault.offerOwnership(address)": [
+     26,
+     14995,
+     18015,
+     129321
+    ],
+    "Vault.owner()": [
+     10,
+     2402,
+     2402,
+     2402
+    ],
+    "Vault.pendingOwner()": [
+     4,
+     2425,
+     2425,
+     2425
+    ],
+    "Vault.previewDeposit(uint256)": [
+     282,
+     2500,
+     9627,
+     9627
+    ],
+    "Vault.previewWithdraw(uint256)": [
+     1337,
+     2446,
+     9764,
+     9764
+    ],
+    "Vault.renounceOwnership()": [
+     19,
+     14455,
+     17455,
+     41010
+    ],
+    "Vault.setSettings(uint64,address,uint256,bool,address)": [
+     595,
+     22496,
+     40278,
+     246106
+    ],
+    "Vault.sharesOf(address)": [
+     7487,
+     2608,
+     2609,
+     18041
+    ],
+    "Vault.takeCredit()": [
+     291,
+     3000,
+     158748,
+     323111
+    ],
+    "Vault.totalAssets()": [
+     2339,
+     352,
+     2352,
+     2352
+    ],
+    "Vault.totalShares()": [
+     1217,
+     351,
+     2351,
+     2351
+    ],
+    "Vault.treasury()": [
+     6,
+     2425,
+     2425,
+     2425
+    ],
+    "Vault.usdOf(uint256)": [
+     10,
+     10907,
+     10972,
+     10972
+    ],
+    "Vault.withdraw(uint256,address)": [
+     2783,
+     3000,
+     92284,
+     4189646
+    ],
+    "Vault.yieldSource()": [
+     3,
+     2447,
+     2447,
+     2447
+    ],
+    "Vault|00f714ce": [
+     2783,
+     3000,
+     92284,
+     4189646
+    ],
+    "Vault|01e1d114": [
+     2339,
+     352,
+     2352,
+     2352
+    ],
+    "Vault|04659819": [
+     6,
+     2374,
+     2374,
+     2374
+    ],
+    "Vault|0a28a477": [
+     1337,
+     2446,
+     9764,
+     9764
+    ],
+    "Vault|1bf3368b": [
+     1137,
+     2351,
+     2351,
+     2351
+    ],
+    "Vault|37a7b7d8": [
+     2,
+     305,
+     305,
+     305
+    ],
+    "Vault|380c49f9": [
+     291,
+     3000,
+     158748,
+     323111
+    ],
+    "Vault|38d52e0f": [
+     2,
+     261,
+     261,
+     261
+    ],
+    "Vault|3a98ef39": [
+     1217,
+     351,
+     2351,
+     2351
+    ],
+    "Vault|4641257d": [
+     2111,
+     17762,
+     447873,
+     4125357
+    ],
+    "Vault|50921b23": [
+     515,
+     3000,
+     329036,
+     619861
+    ],
+    "Vault|60da3e83": [
+     15,
+     2393,
+     2393,
+     2393
+    ],
+    "Vault|61d027b3": [
+     6,
+     2425,
+     2425,
+     2425
+    ],
+    "Vault|6e553f65": [
+     5326,
+     3000,
+     196802,
+     613862
+    ],
+    "Vault|6f807443": [
+     10,
+     10907,
+     10972,
+     10972
+    ],
+    "Vault|715018a6": [
+     19,
+     14455,
+     17455,
+     41010
+    ],
+    "Vault|75807250": [
+     7533,
+     2589,
+     2589,
+     2589
+    ],
+    "Vault|79ba5097": [
+     15,
+     17433,
+     17433,
+     40999
+    ],
+    "Vault|8da5cb5b": [
+     10,
+     2402,
+     2402,
+     2402
+    ],
+    "Vault|8e3e92f2": [
+     26,
+     14995,
+     18015,
+     129321
+    ],
+    "Vault|b2470e5c": [
+     3,
+     2447,
+     2447,
+     2447
+    ],
+    "Vault|c45964f6": [
+     595,
+     22496,
+     40278,
+     246106
+    ],
+    "Vault|ddca3f43": [
+     10,
+     2379,
+     2379,
+     2379
+    ],
+    "Vault|e30c3978": [
+     4,
+     2425,
+     2425,
+     2425
+    ],
+    "Vault|eba750e8": [
+     554,
+     2700,
+     7232,
+     7232
+    ],
+    "Vault|ef8b30f7": [
+     282,
+     2500,
+     9627,
+     9627
+    ],
+    "Vault|f1a392da": [
+     1139,
+     2417,
+     2417,
+     2417
+    ],
+    "Vault|f5eb42dc": [
+     7487,
+     2608,
+     2609,
+     18041
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,1382 @@
+{
+ "mutants": [
+  {
+   "id": "P1",
+   "file": "src/Vault.sol",
+   "find": "        if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "replace": "        if (capUsd != 0 && usdOf(totalAssets + assets) > capUsd) revert BadState();",
+   "what": "Vault.deposit: `if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState()` uses `assets` in place of `arrived`",
+   "kind": "asked"
+  },
+  {
+   "id": "P2",
+   "file": "src/Vault.sol",
+   "find": "        totalAssets -= assets;",
+   "replace": "        totalAssets -= shares;",
+   "what": "Vault.withdraw: `totalAssets -= assets` uses `shares` in place of `assets`",
+   "kind": "asked"
+  },
+  {
+   "id": "P3",
+   "file": "src/Vault.sol",
+   "find": "        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "replace": "        _write(0, msg.sender, 0, false, IYieldSource(address(0)));",
+   "what": "Vault.constructor: `_write(0, treasury_, 0, false, IYieldSource(address(0)))` uses `msg.sender` in place of `treasury_`",
+   "kind": "payee"
+  },
+  {
+   "id": "P4",
+   "file": "src/Vault.sol",
+   "find": "        sharesOf[receiver] += shares;",
+   "replace": "        sharesOf[msg.sender] += shares;",
+   "what": "Vault.deposit: `sharesOf[receiver] += shares` uses `msg.sender` in place of `receiver`",
+   "kind": "payee"
+  },
+  {
+   "id": "P5",
+   "file": "src/Vault.sol",
+   "find": "        return deposit(assets, receiver);",
+   "replace": "        return deposit(assets, msg.sender);",
+   "what": "Vault.depositWithPermit: `return deposit(assets, receiver)` uses `msg.sender` in place of `receiver`",
+   "kind": "payee"
+  },
+  {
+   "id": "P6",
+   "file": "src/Vault.sol",
+   "find": "        _push(receiver, assets);",
+   "replace": "        _push(msg.sender, assets);",
+   "what": "Vault.withdraw: `_push(receiver, assets)` uses `msg.sender` in place of `receiver`",
+   "kind": "payee"
+  },
+  {
+   "id": "P7",
+   "file": "src/Vault.sol",
+   "find": "        _write(fee_, treasury_, capUsd_, depositsPaused_, yieldSource_);",
+   "replace": "        _write(fee_, msg.sender, capUsd_, depositsPaused_, yieldSource_);",
+   "what": "Vault.setSettings: `_write(fee_, treasury_, capUsd_, depositsPaused_, yieldSource_)` uses `msg.sender` in place of `treasury_`",
+   "kind": "payee"
+  },
+  {
+   "id": "P8",
+   "file": "src/Vault.sol",
+   "find": "        pendingOwner = next;",
+   "replace": "        pendingOwner = msg.sender;",
+   "what": "Vault.offerOwnership: `pendingOwner = next` uses `msg.sender` in place of `next`",
+   "kind": "payee"
+  },
+  {
+   "id": "P9",
+   "file": "src/Vault.sol",
+   "find": "        treasury = treasury_;",
+   "replace": "        treasury = msg.sender;",
+   "what": "Vault._write: `treasury = treasury_` uses `msg.sender` in place of `treasury_`",
+   "kind": "payee"
+  },
+  {
+   "id": "P10",
+   "file": "src/Vault.sol",
+   "find": "        _call(abi.encodeCall(IERC20.transferFrom, (from, address(this), amount)));",
+   "replace": "        _call(abi.encodeCall(IERC20.transferFrom, (msg.sender, address(this), amount)));",
+   "what": "Vault._pull: `_call(abi.encodeCall(IERC20.transferFrom, (from, address(this), amount)))` uses `msg.sender` in place of `from`",
+   "kind": "payee",
+   "equivalent": "`_pull` has one caller, `deposit`, which hands it `msg.sender`: the two are one address"
+  },
+  {
+   "id": "P11",
+   "file": "src/Vault.sol",
+   "find": "        _call(abi.encodeCall(IERC20.transfer, (to, amount)));",
+   "replace": "        _call(abi.encodeCall(IERC20.transfer, (msg.sender, amount)));",
+   "what": "Vault._push: `_call(abi.encodeCall(IERC20.transfer, (to, amount)))` uses `msg.sender` in place of `to`",
+   "kind": "payee"
+  },
+  {
+   "id": "P12",
+   "file": "src/Vault.sol",
+   "find": "        uint256 balance = creditOf[payee] + amount;",
+   "replace": "        uint256 balance = creditOf[msg.sender] + amount;",
+   "what": "Vault._credit: `uint256 balance = creditOf[payee] + amount` uses `msg.sender` in place of `payee`",
+   "kind": "payee"
+  },
+  {
+   "id": "P13",
+   "file": "src/Math512.sol",
+   "find": "        if (d == 0) revert DivisionByZero();",
+   "replace": "        ",
+   "what": "Math512.mulDiv: the check `d == 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P14",
+   "file": "src/Math512.sol",
+   "find": "            if (r == type(uint256).max) revert Overflow512();",
+   "replace": "            ",
+   "what": "Math512.mulDivUp: the check `r == type(uint256).max` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P15",
+   "file": "src/Vault.sol",
+   "find": "        if (address(asset_) == address(0) || address(feed_) == address(0)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault.constructor: the check `address(asset_) == address(0) || address(feed_) == address(0)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P16",
+   "file": "src/Vault.sol",
+   "find": "        if (msg.sender != owner) revert Unauthorized();",
+   "replace": "        ",
+   "what": "Vault.onlyOwner: the check `msg.sender != owner` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P17",
+   "file": "src/Vault.sol",
+   "find": "        if (held != 0) revert Reentrancy();",
+   "replace": "        ",
+   "what": "Vault.lock: the check `held != 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P18",
+   "file": "src/Vault.sol",
+   "find": "        if (depositsPaused) revert BadState();",
+   "replace": "        ",
+   "what": "Vault.deposit: the check `depositsPaused` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P19",
+   "file": "src/Vault.sol",
+   "find": "        if (shares == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault.withdraw: the check `shares == 0 || receiver == address(this)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P20",
+   "file": "src/Vault.sol",
+   "find": "        if (address(yieldSource) == address(0)) revert BadState();",
+   "replace": "        ",
+   "what": "Vault.harvest: the check `address(yieldSource) == address(0)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P21",
+   "file": "src/Vault.sol",
+   "find": "        if (amount == 0) revert NoFunds();",
+   "replace": "        ",
+   "what": "Vault.takeCredit: the check `amount == 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P22",
+   "file": "src/Vault.sol",
+   "find": "        if (next == address(this)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault.offerOwnership: the check `next == address(this)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P23",
+   "file": "src/Vault.sol",
+   "find": "        if (msg.sender != pendingOwner) revert Unauthorized();",
+   "replace": "        ",
+   "what": "Vault.acceptOwnership: the check `msg.sender != pendingOwner` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P24",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (false) {",
+   "what": "Vault.usdOf: the check `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P25",
+   "file": "src/Vault.sol",
+   "find": "        if (fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault._write: the check `fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P26",
+   "file": "src/Vault.sol",
+   "find": "        if (arrived == 0) revert NoFunds();",
+   "replace": "        ",
+   "what": "Vault._pull: the check `arrived == 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P27",
+   "file": "src/Vault.sol",
+   "find": "        if (address(asset).code.length == 0) revert BadAsset();",
+   "replace": "        ",
+   "what": "Vault._call: the check `address(asset).code.length == 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P28",
+   "file": "src/Vault.sol",
+   "find": "        if (address(asset_) == address(0) || address(feed_) == address(0)) revert BadInput();",
+   "replace": "        if (address(feed_) == address(0)) revert BadInput();",
+   "what": "Vault.constructor: the check `address(asset_) == address(0) || address(feed_) == address(0)` lost `address(asset_) == address(0)`",
+   "kind": "half"
+  },
+  {
+   "id": "P29",
+   "file": "src/Vault.sol",
+   "find": "        if (assets == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        if (receiver == address(this)) revert BadInput();",
+   "what": "Vault.deposit: the check `assets == 0 || receiver == address(this)` lost `assets == 0`",
+   "kind": "half"
+  },
+  {
+   "id": "P30",
+   "file": "src/Vault.sol",
+   "find": "        if (shares == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        if (receiver == address(this)) revert BadInput();",
+   "what": "Vault.withdraw: the check `shares == 0 || receiver == address(this)` lost `shares == 0`",
+   "kind": "half"
+  },
+  {
+   "id": "P31",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "what": "Vault.usdOf: the check `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE` lost `price <= 0`",
+   "kind": "half"
+  },
+  {
+   "id": "P32",
+   "file": "src/Vault.sol",
+   "find": "        if (fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "replace": "        if (treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "what": "Vault._write: the check `fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)` lost `fee_ > MAX_FEE`",
+   "kind": "half"
+  },
+  {
+   "id": "P33",
+   "file": "src/Vault.sol",
+   "find": "            if (ret.length < 32 || word != 1) revert BadAsset();",
+   "replace": "            if (word != 1) revert BadAsset();",
+   "what": "Vault._call: the check `ret.length < 32 || word != 1` lost `ret.length < 32`",
+   "kind": "half"
+  },
+  {
+   "id": "P34",
+   "file": "src/Vault.sol",
+   "find": "    function deposit(uint256 assets, address receiver) public lock returns (uint256 shares) {",
+   "replace": "    function deposit(uint256 assets, address receiver) public  returns (uint256 shares) {",
+   "what": "Vault.deposit: `lock` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P35",
+   "file": "src/Vault.sol",
+   "find": "    function withdraw(uint256 shares, address receiver) external lock returns (uint256 assets) {",
+   "replace": "    function withdraw(uint256 shares, address receiver) external  returns (uint256 assets) {",
+   "what": "Vault.withdraw: `lock` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P36",
+   "file": "src/Vault.sol",
+   "find": "    function harvest() external lock returns (uint256 gained) {",
+   "replace": "    function harvest() external  returns (uint256 gained) {",
+   "what": "Vault.harvest: `lock` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P37",
+   "file": "src/Vault.sol",
+   "find": "    function takeCredit() external lock returns (uint256 amount) {",
+   "replace": "    function takeCredit() external  returns (uint256 amount) {",
+   "what": "Vault.takeCredit: `lock` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P38",
+   "file": "src/Vault.sol",
+   "find": "    ) external onlyOwner {",
+   "replace": "    ) external  {",
+   "what": "Vault.setSettings: `onlyOwner` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P39",
+   "file": "src/Vault.sol",
+   "find": "    function offerOwnership(address next) external onlyOwner {",
+   "replace": "    function offerOwnership(address next) external  {",
+   "what": "Vault.offerOwnership: `onlyOwner` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P40",
+   "file": "src/Vault.sol",
+   "find": "    function renounceOwnership() external onlyOwner {",
+   "replace": "    function renounceOwnership() external  {",
+   "what": "Vault.renounceOwnership: `onlyOwner` is gone from it",
+   "kind": "lock"
+  },
+  {
+   "id": "P41",
+   "file": "src/Math512.sol",
+   "find": "            if (hi == 0) return lo / d;",
+   "replace": "            if (hi == 0) return lo / d + 1;",
+   "what": "Math512.mulDiv: `if (hi == 0) return lo / d`: one unit more after the division",
+   "kind": "round"
+  },
+  {
+   "id": "P44",
+   "file": "src/Vault.sol",
+   "find": "        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "replace": "        ",
+   "what": "Vault.constructor: `_write(0, treasury_, 0, false, IYieldSource(address(0)))` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P45",
+   "file": "src/Vault.sol",
+   "find": "        _push(receiver, assets);",
+   "replace": "        ",
+   "what": "Vault.withdraw: `_push(receiver, assets)` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P46",
+   "file": "src/Vault.sol",
+   "find": "        yieldSource.harvest();",
+   "replace": "        ",
+   "what": "Vault.harvest: `yieldSource.harvest()` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P47",
+   "file": "src/Vault.sol",
+   "find": "        _push(msg.sender, amount);",
+   "replace": "        ",
+   "what": "Vault.takeCredit: `_push(msg.sender, amount)` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P48",
+   "file": "src/Vault.sol",
+   "find": "        _write(fee_, treasury_, capUsd_, depositsPaused_, yieldSource_);",
+   "replace": "        ",
+   "what": "Vault.setSettings: `_write(fee_, treasury_, capUsd_, depositsPaused_, yieldSource_)` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P49",
+   "file": "src/Vault.sol",
+   "find": "        _call(abi.encodeCall(IERC20.transferFrom, (from, address(this), amount)));",
+   "replace": "        ",
+   "what": "Vault._pull: `_call(abi.encodeCall(IERC20.transferFrom, (from, address(this), amount)))` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P50",
+   "file": "src/Vault.sol",
+   "find": "        _call(abi.encodeCall(IERC20.transfer, (to, amount)));",
+   "replace": "        ",
+   "what": "Vault._push: `_call(abi.encodeCall(IERC20.transfer, (to, amount)))` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P51",
+   "file": "src/Vault.sol",
+   "find": "        owner = msg.sender;\n        emit OwnerChanged(msg.sender);",
+   "replace": "        \n        emit OwnerChanged(msg.sender);",
+   "what": "Vault.constructor: `owner = msg.sender` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P52",
+   "file": "src/Vault.sol",
+   "find": "        totalAssets += arrived;",
+   "replace": "        ",
+   "what": "Vault.deposit: `totalAssets += arrived` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P53",
+   "file": "src/Vault.sol",
+   "find": "        sharesOf[msg.sender] -= shares;",
+   "replace": "        ",
+   "what": "Vault.withdraw: `sharesOf[msg.sender] -= shares` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P54",
+   "file": "src/Vault.sol",
+   "find": "        lastHarvest = uint64(block.timestamp);",
+   "replace": "        ",
+   "what": "Vault.harvest: `lastHarvest = uint64(block.timestamp)` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P55",
+   "file": "src/Vault.sol",
+   "find": "        creditOf[msg.sender] = 0;",
+   "replace": "        ",
+   "what": "Vault.takeCredit: `creditOf[msg.sender] = 0` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P56",
+   "file": "src/Vault.sol",
+   "find": "        pendingOwner = next;",
+   "replace": "        ",
+   "what": "Vault.offerOwnership: `pendingOwner = next` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P57",
+   "file": "src/Vault.sol",
+   "find": "        owner = msg.sender;\n        pendingOwner = address(0);",
+   "replace": "        \n        pendingOwner = address(0);",
+   "what": "Vault.acceptOwnership: `owner = msg.sender` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P58",
+   "file": "src/Vault.sol",
+   "find": "        owner = address(0);",
+   "replace": "        ",
+   "what": "Vault.renounceOwnership: `owner = address(0)` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P59",
+   "file": "src/Vault.sol",
+   "find": "        fee = fee_;",
+   "replace": "        ",
+   "what": "Vault._write: `fee = fee_` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P60",
+   "file": "src/Vault.sol",
+   "find": "        creditOf[payee] = balance;",
+   "replace": "        ",
+   "what": "Vault._credit: `creditOf[payee] = balance` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P61",
+   "file": "src/Math512.sol",
+   "find": "            if (hi == 0) return lo / d;",
+   "replace": "            if (true) return lo / d;",
+   "what": "Math512.mulDiv: `hi == 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P62",
+   "file": "src/Math512.sol",
+   "find": "        if (mulmod(a, b, d) != 0) {",
+   "replace": "        if (true) {",
+   "what": "Math512.mulDivUp: `mulmod(a, b, d) != 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P63",
+   "file": "src/Vault.sol",
+   "find": "        if (assets == 0 || receiver == address(this)) revert BadInput();\n        if (receiver == address(0)) receiver = msg.sender;\n",
+   "replace": "        if (assets == 0 || receiver == address(this)) revert BadInput();\n        if (true) receiver = msg.sender;\n",
+   "what": "Vault.deposit: `receiver == address(0)` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P64",
+   "file": "src/Vault.sol",
+   "find": "        if (receiver == address(0)) receiver = msg.sender;\n        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "replace": "        if (true) receiver = msg.sender;\n        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "what": "Vault.withdraw: `receiver == address(0)` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P65",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) return assets > DEAD_SHARES ? assets - DEAD_SHARES : 0;",
+   "replace": "        if (true) return assets > DEAD_SHARES ? assets - DEAD_SHARES : 0;",
+   "what": "Vault.previewDeposit: `totalShares == 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P66",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) return 0;",
+   "replace": "        if (true) return 0;",
+   "what": "Vault.previewWithdraw: `totalShares == 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P67",
+   "file": "src/Vault.sol",
+   "find": "        if (amount == 0) return;",
+   "replace": "        if (true) return;",
+   "what": "Vault._credit: `amount == 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P68",
+   "file": "src/Vault.sol",
+   "find": "        if (elapsed >= HARVEST_EVERY) return 0;",
+   "replace": "        if (true) return 0;",
+   "what": "Vault._locked: `elapsed >= HARVEST_EVERY` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P69",
+   "file": "src/Vault.sol",
+   "find": "        if (ret.length != 0) {",
+   "replace": "        if (true) {",
+   "what": "Vault._call: `ret.length != 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P70",
+   "file": "src/Math512.sol",
+   "find": "            if (d <= hi) revert Overflow512();",
+   "replace": "            if (d < hi) revert Overflow512();",
+   "what": "Math512.mulDiv: `d <= hi`: `<=` became `<`",
+   "kind": "edge"
+  },
+  {
+   "id": "P71",
+   "file": "src/Vault.sol",
+   "find": "        if (d < 6 || d > 18) revert BadAsset();",
+   "replace": "        if (d <= 6 || d > 18) revert BadAsset();",
+   "what": "Vault.constructor: `d < 6 || d > 18`: `<` became `<=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P72",
+   "file": "src/Vault.sol",
+   "find": "        if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "replace": "        if (capUsd != 0 && usdOf(totalAssets + arrived) >= capUsd) revert BadState();",
+   "what": "Vault.deposit: `capUsd != 0 && usdOf(totalAssets + arrived) > capUsd`: `>` became `>=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P73",
+   "file": "src/Vault.sol",
+   "find": "        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "replace": "        if (sharesOf[msg.sender] <= shares) revert NoFunds();",
+   "what": "Vault.withdraw: `sharesOf[msg.sender] < shares`: `<` became `<=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P74",
+   "file": "src/Vault.sol",
+   "find": "        if (block.timestamp < uint256(lastHarvest) + HARVEST_EVERY) revert BadState();",
+   "replace": "        if (block.timestamp <= uint256(lastHarvest) + HARVEST_EVERY) revert BadState();",
+   "what": "Vault.harvest: `block.timestamp < uint256(lastHarvest) + HARVEST_EVERY`: `<` became `<=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P75",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (price < 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "what": "Vault.usdOf: `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE`: `<=` became `<`",
+   "kind": "edge"
+  },
+  {
+   "id": "P76",
+   "file": "src/Vault.sol",
+   "find": "        if (fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "replace": "        if (fee_ >= MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "what": "Vault._write: `fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)`: `>` became `>=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P77",
+   "file": "src/Vault.sol",
+   "find": "        if (elapsed >= HARVEST_EVERY) return 0;",
+   "replace": "        if (elapsed > HARVEST_EVERY) return 0;",
+   "what": "Vault._locked: `elapsed >= HARVEST_EVERY`: `>=` became `>`",
+   "kind": "edge"
+  },
+  {
+   "id": "P78",
+   "file": "src/Vault.sol",
+   "find": "            if (ret.length < 32 || word != 1) revert BadAsset();",
+   "replace": "            if (ret.length <= 32 || word != 1) revert BadAsset();",
+   "what": "Vault._call: `ret.length < 32 || word != 1`: `<` became `<=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P79",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(msg.sender);\n        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "replace": "        \n        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "what": "Vault.constructor: OwnerChanged is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P80",
+   "file": "src/Vault.sol",
+   "find": "        emit Deposited(msg.sender, receiver, arrived, shares);",
+   "replace": "        ",
+   "what": "Vault.deposit: Deposited is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P81",
+   "file": "src/Vault.sol",
+   "find": "        emit Withdrawn(msg.sender, receiver, assets, shares);",
+   "replace": "        ",
+   "what": "Vault.withdraw: Withdrawn is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P82",
+   "file": "src/Vault.sol",
+   "find": "        emit Harvested(msg.sender, gained, feeTaken);",
+   "replace": "        ",
+   "what": "Vault.harvest: Harvested is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P83",
+   "file": "src/Vault.sol",
+   "find": "        emit CreditTaken(msg.sender, amount);",
+   "replace": "        ",
+   "what": "Vault.takeCredit: CreditTaken is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P84",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnershipOffered(next);",
+   "replace": "        ",
+   "what": "Vault.offerOwnership: OwnershipOffered is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P85",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(msg.sender);\n    }",
+   "replace": "        \n    }",
+   "what": "Vault.acceptOwnership: OwnerChanged is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P86",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(address(0));",
+   "replace": "        ",
+   "what": "Vault.renounceOwnership: OwnerChanged is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P87",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        ",
+   "what": "Vault._write: SettingsChanged is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P88",
+   "file": "src/Vault.sol",
+   "find": "        emit Credited(payee, amount, balance);",
+   "replace": "        ",
+   "what": "Vault._credit: Credited is not announced",
+   "kind": "event"
+  },
+  {
+   "id": "P89",
+   "file": "src/Vault.sol",
+   "find": "        shares = previewDeposit(arrived);",
+   "replace": "        shares = previewDeposit(assets);",
+   "what": "Vault.deposit: `shares = previewDeposit(arrived)` uses `assets` in place of `arrived`",
+   "kind": "asked"
+  },
+  {
+   "id": "P90",
+   "file": "src/Vault.sol",
+   "find": "        _push(receiver, assets);",
+   "replace": "        _push(receiver, shares);",
+   "what": "Vault.withdraw: `_push(receiver, assets)` uses `shares` in place of `assets`",
+   "kind": "asked"
+  },
+  {
+   "id": "P91",
+   "file": "src/Vault.sol",
+   "find": "        creditOf[payee] = balance;",
+   "replace": "        creditOf[msg.sender] = balance;",
+   "what": "Vault._credit: `creditOf[payee] = balance` uses `msg.sender` in place of `payee`",
+   "kind": "payee"
+  },
+  {
+   "id": "P92",
+   "file": "src/Math512.sol",
+   "find": "            if (d <= hi) revert Overflow512();",
+   "replace": "            ",
+   "what": "Math512.mulDiv: the check `d <= hi` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P93",
+   "file": "src/Vault.sol",
+   "find": "        if (d < 6 || d > 18) revert BadAsset();",
+   "replace": "        ",
+   "what": "Vault.constructor: the check `d < 6 || d > 18` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P94",
+   "file": "src/Vault.sol",
+   "find": "        if (assets == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault.deposit: the check `assets == 0 || receiver == address(this)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P95",
+   "file": "src/Vault.sol",
+   "find": "        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "replace": "        ",
+   "what": "Vault.withdraw: the check `sharesOf[msg.sender] < shares` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P96",
+   "file": "src/Vault.sol",
+   "find": "        if (block.timestamp < uint256(lastHarvest) + HARVEST_EVERY) revert BadState();",
+   "replace": "        ",
+   "what": "Vault.harvest: the check `block.timestamp < uint256(lastHarvest) + HARVEST_EVERY` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P97",
+   "file": "src/Vault.sol",
+   "find": "        if (address(yieldSource_) == address(this)) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault._write: the check `address(yieldSource_) == address(this)` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P98",
+   "file": "src/Vault.sol",
+   "find": "        if (!ok) revert BadAsset();",
+   "replace": "        ",
+   "what": "Vault._call: the check `!ok` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P99",
+   "file": "src/Vault.sol",
+   "find": "        if (address(asset_) == address(0) || address(feed_) == address(0)) revert BadInput();",
+   "replace": "        if (address(asset_) == address(0)) revert BadInput();",
+   "what": "Vault.constructor: the check `address(asset_) == address(0) || address(feed_) == address(0)` lost `address(feed_) == address(0)`",
+   "kind": "half"
+  },
+  {
+   "id": "P100",
+   "file": "src/Vault.sol",
+   "find": "        if (assets == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        if (assets == 0) revert BadInput();",
+   "what": "Vault.deposit: the check `assets == 0 || receiver == address(this)` lost `receiver == address(this)`",
+   "kind": "half"
+  },
+  {
+   "id": "P101",
+   "file": "src/Vault.sol",
+   "find": "        if (shares == 0 || receiver == address(this)) revert BadInput();",
+   "replace": "        if (shares == 0) revert BadInput();",
+   "what": "Vault.withdraw: the check `shares == 0 || receiver == address(this)` lost `receiver == address(this)`",
+   "kind": "half"
+  },
+  {
+   "id": "P102",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (price <= 0 || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "what": "Vault.usdOf: the check `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE` lost `updatedAt > block.timestamp`",
+   "kind": "half"
+  },
+  {
+   "id": "P103",
+   "file": "src/Vault.sol",
+   "find": "        if (fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "replace": "        if (fee_ > MAX_FEE || treasury_ == address(this)) revert BadInput();",
+   "what": "Vault._write: the check `fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)` lost `treasury_ == address(0)`",
+   "kind": "half"
+  },
+  {
+   "id": "P104",
+   "file": "src/Vault.sol",
+   "find": "            if (ret.length < 32 || word != 1) revert BadAsset();",
+   "replace": "            if (ret.length < 32) revert BadAsset();",
+   "what": "Vault._call: the check `ret.length < 32 || word != 1` lost `word != 1`",
+   "kind": "half"
+  },
+  {
+   "id": "P105",
+   "file": "src/Vault.sol",
+   "find": "        _credit(msg.sender, toPresser);",
+   "replace": "        ",
+   "what": "Vault.harvest: `_credit(msg.sender, toPresser)` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P106",
+   "file": "src/Vault.sol",
+   "find": "        sharesOf[receiver] += shares;",
+   "replace": "        ",
+   "what": "Vault.deposit: `sharesOf[receiver] += shares` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P107",
+   "file": "src/Vault.sol",
+   "find": "        totalShares -= shares;",
+   "replace": "        ",
+   "what": "Vault.withdraw: `totalShares -= shares` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P108",
+   "file": "src/Vault.sol",
+   "find": "        lockedYield = gained - feeTaken;",
+   "replace": "        ",
+   "what": "Vault.harvest: `lockedYield = gained - feeTaken` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P109",
+   "file": "src/Vault.sol",
+   "find": "        pendingOwner = address(0);\n        emit OwnerChanged(msg.sender);",
+   "replace": "        \n        emit OwnerChanged(msg.sender);",
+   "what": "Vault.acceptOwnership: `pendingOwner = address(0)` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P110",
+   "file": "src/Vault.sol",
+   "find": "        pendingOwner = address(0);\n        emit OwnerChanged(address(0));",
+   "replace": "        \n        emit OwnerChanged(address(0));",
+   "what": "Vault.renounceOwnership: `pendingOwner = address(0)` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P111",
+   "file": "src/Vault.sol",
+   "find": "        treasury = treasury_;",
+   "replace": "        ",
+   "what": "Vault._write: `treasury = treasury_` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P112",
+   "file": "src/Math512.sol",
+   "find": "            if (hi == 0) return lo / d;",
+   "replace": "            if (false) return lo / d;",
+   "what": "Math512.mulDiv: `hi == 0` counts as false every time",
+   "kind": "branch",
+   "equivalent": "the branch is a shortcut: with a high half of zero the long way below it gives the same quotient, for more gas (`VM1` runs both ways against the reference)"
+  },
+  {
+   "id": "P113",
+   "file": "src/Math512.sol",
+   "find": "        if (mulmod(a, b, d) != 0) {",
+   "replace": "        if (false) {",
+   "what": "Math512.mulDivUp: `mulmod(a, b, d) != 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P114",
+   "file": "src/Vault.sol",
+   "find": "        if (assets == 0 || receiver == address(this)) revert BadInput();\n        if (receiver == address(0)) receiver = msg.sender;\n",
+   "replace": "        if (assets == 0 || receiver == address(this)) revert BadInput();\n        if (false) receiver = msg.sender;\n",
+   "what": "Vault.deposit: `receiver == address(0)` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P115",
+   "file": "src/Vault.sol",
+   "find": "        if (receiver == address(0)) receiver = msg.sender;\n        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "replace": "        if (false) receiver = msg.sender;\n        if (sharesOf[msg.sender] < shares) revert NoFunds();",
+   "what": "Vault.withdraw: `receiver == address(0)` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P116",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) return assets > DEAD_SHARES ? assets - DEAD_SHARES : 0;",
+   "replace": "        if (false) return assets > DEAD_SHARES ? assets - DEAD_SHARES : 0;",
+   "what": "Vault.previewDeposit: `totalShares == 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P117",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) return 0;",
+   "replace": "        if (false) return 0;",
+   "what": "Vault.previewWithdraw: `totalShares == 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P118",
+   "file": "src/Vault.sol",
+   "find": "        if (amount == 0) return;",
+   "replace": "        if (false) return;",
+   "what": "Vault._credit: `amount == 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P119",
+   "file": "src/Vault.sol",
+   "find": "        if (elapsed >= HARVEST_EVERY) return 0;",
+   "replace": "        if (false) return 0;",
+   "what": "Vault._locked: `elapsed >= HARVEST_EVERY` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P120",
+   "file": "src/Vault.sol",
+   "find": "        if (ret.length != 0) {",
+   "replace": "        if (false) {",
+   "what": "Vault._call: `ret.length != 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P121",
+   "file": "src/Vault.sol",
+   "find": "        if (d < 6 || d > 18) revert BadAsset();",
+   "replace": "        if (d < 6 || d >= 18) revert BadAsset();",
+   "what": "Vault.constructor: `d < 6 || d > 18`: `>` became `>=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P122",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (price <= 0 || updatedAt >= block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "what": "Vault.usdOf: `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE`: `>` became `>=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P123",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(msg.sender);\n        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "replace": "        emit OwnerChanged(address(0xdead));\n        _write(0, treasury_, 0, false, IYieldSource(address(0)));",
+   "what": "Vault.constructor: OwnerChanged says another `owner`",
+   "kind": "event"
+  },
+  {
+   "id": "P124",
+   "file": "src/Vault.sol",
+   "find": "        emit Deposited(msg.sender, receiver, arrived, shares);",
+   "replace": "        emit Deposited(address(0xdead), receiver, arrived, shares);",
+   "what": "Vault.deposit: Deposited says another `from`",
+   "kind": "event"
+  },
+  {
+   "id": "P125",
+   "file": "src/Vault.sol",
+   "find": "        emit Withdrawn(msg.sender, receiver, assets, shares);",
+   "replace": "        emit Withdrawn(address(0xdead), receiver, assets, shares);",
+   "what": "Vault.withdraw: Withdrawn says another `from`",
+   "kind": "event"
+  },
+  {
+   "id": "P126",
+   "file": "src/Vault.sol",
+   "find": "        emit Harvested(msg.sender, gained, feeTaken);",
+   "replace": "        emit Harvested(address(0xdead), gained, feeTaken);",
+   "what": "Vault.harvest: Harvested says another `presser`",
+   "kind": "event"
+  },
+  {
+   "id": "P127",
+   "file": "src/Vault.sol",
+   "find": "        emit CreditTaken(msg.sender, amount);",
+   "replace": "        emit CreditTaken(address(0xdead), amount);",
+   "what": "Vault.takeCredit: CreditTaken says another `payee`",
+   "kind": "event"
+  },
+  {
+   "id": "P128",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnershipOffered(next);",
+   "replace": "        emit OwnershipOffered(address(0xdead));",
+   "what": "Vault.offerOwnership: OwnershipOffered says another `next`",
+   "kind": "event"
+  },
+  {
+   "id": "P129",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(msg.sender);\n    }",
+   "replace": "        emit OwnerChanged(address(0xdead));\n    }",
+   "what": "Vault.acceptOwnership: OwnerChanged says another `owner`",
+   "kind": "event"
+  },
+  {
+   "id": "P130",
+   "file": "src/Vault.sol",
+   "find": "        emit OwnerChanged(address(0));",
+   "replace": "        emit OwnerChanged(address(0xdead));",
+   "what": "Vault.renounceOwnership: OwnerChanged says another `owner`",
+   "kind": "event"
+  },
+  {
+   "id": "P131",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        emit SettingsChanged((fee_) + 1, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "what": "Vault._write: SettingsChanged says another `fee`",
+   "kind": "event"
+  },
+  {
+   "id": "P132",
+   "file": "src/Vault.sol",
+   "find": "        emit Credited(payee, amount, balance);",
+   "replace": "        emit Credited(address(0xdead), amount, balance);",
+   "what": "Vault._credit: Credited says another `payee`",
+   "kind": "event"
+  },
+  {
+   "id": "P133",
+   "file": "src/Vault.sol",
+   "find": "        totalAssets += arrived;",
+   "replace": "        totalAssets += assets;",
+   "what": "Vault.deposit: `totalAssets += arrived` uses `assets` in place of `arrived`",
+   "kind": "asked"
+  },
+  {
+   "id": "P134",
+   "file": "src/Vault.sol",
+   "find": "        if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "replace": "        ",
+   "what": "Vault.deposit: the check `capUsd != 0 && usdOf(totalAssets + arrived) > capUsd` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P135",
+   "file": "src/Vault.sol",
+   "find": "            if (ret.length < 32 || word != 1) revert BadAsset();",
+   "replace": "            ",
+   "what": "Vault._call: the check `ret.length < 32 || word != 1` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P136",
+   "file": "src/Vault.sol",
+   "find": "        if (d < 6 || d > 18) revert BadAsset();",
+   "replace": "        if (d > 18) revert BadAsset();",
+   "what": "Vault.constructor: the check `d < 6 || d > 18` lost `d < 6`",
+   "kind": "half"
+  },
+  {
+   "id": "P137",
+   "file": "src/Vault.sol",
+   "find": "        if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "replace": "        if (usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "what": "Vault.deposit: the check `capUsd != 0 && usdOf(totalAssets + arrived) > capUsd` lost `capUsd != 0`",
+   "kind": "half"
+  },
+  {
+   "id": "P138",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (price <= 0 || updatedAt > block.timestamp) {",
+   "what": "Vault.usdOf: the check `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE` lost `block.timestamp - updatedAt > MAX_PRICE_AGE`",
+   "kind": "half"
+  },
+  {
+   "id": "P139",
+   "file": "src/Vault.sol",
+   "find": "        if (fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)) revert BadInput();",
+   "replace": "        if (fee_ > MAX_FEE || treasury_ == address(0)) revert BadInput();",
+   "what": "Vault._write: the check `fee_ > MAX_FEE || treasury_ == address(0) || treasury_ == address(this)` lost `treasury_ == address(this)`",
+   "kind": "half"
+  },
+  {
+   "id": "P140",
+   "file": "src/Vault.sol",
+   "find": "        _credit(treasury, feeTaken - toPresser);",
+   "replace": "        ",
+   "what": "Vault.harvest: `_credit(treasury, feeTaken - toPresser)` is skipped",
+   "kind": "step"
+  },
+  {
+   "id": "P141",
+   "file": "src/Vault.sol",
+   "find": "        totalAssets -= assets;",
+   "replace": "        ",
+   "what": "Vault.withdraw: `totalAssets -= assets` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P142",
+   "file": "src/Vault.sol",
+   "find": "        totalAssets += gained - feeTaken;",
+   "replace": "        ",
+   "what": "Vault.harvest: `totalAssets += gained - feeTaken` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P143",
+   "file": "src/Vault.sol",
+   "find": "        capUsd = capUsd_;",
+   "replace": "        ",
+   "what": "Vault._write: `capUsd = capUsd_` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P144",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) totalShares = DEAD_SHARES;",
+   "replace": "        if (true) totalShares = DEAD_SHARES;",
+   "what": "Vault.deposit: `totalShares == 0` counts as true every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P145",
+   "file": "src/Vault.sol",
+   "find": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE) {",
+   "replace": "        if (price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt >= MAX_PRICE_AGE) {",
+   "what": "Vault.usdOf: `price <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_PRICE_AGE`: `>` became `>=`",
+   "kind": "edge"
+  },
+  {
+   "id": "P146",
+   "file": "src/Vault.sol",
+   "find": "        emit Deposited(msg.sender, receiver, arrived, shares);",
+   "replace": "        emit Deposited(msg.sender, address(0xdead), arrived, shares);",
+   "what": "Vault.deposit: Deposited says another `receiver`",
+   "kind": "event"
+  },
+  {
+   "id": "P147",
+   "file": "src/Vault.sol",
+   "find": "        emit Withdrawn(msg.sender, receiver, assets, shares);",
+   "replace": "        emit Withdrawn(msg.sender, address(0xdead), assets, shares);",
+   "what": "Vault.withdraw: Withdrawn says another `receiver`",
+   "kind": "event"
+  },
+  {
+   "id": "P148",
+   "file": "src/Vault.sol",
+   "find": "        emit Harvested(msg.sender, gained, feeTaken);",
+   "replace": "        emit Harvested(msg.sender, (gained) + 1, feeTaken);",
+   "what": "Vault.harvest: Harvested says another `gained`",
+   "kind": "event"
+  },
+  {
+   "id": "P149",
+   "file": "src/Vault.sol",
+   "find": "        emit CreditTaken(msg.sender, amount);",
+   "replace": "        emit CreditTaken(msg.sender, (amount) + 1);",
+   "what": "Vault.takeCredit: CreditTaken says another `amount`",
+   "kind": "event"
+  },
+  {
+   "id": "P150",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        emit SettingsChanged(fee_, address(0xdead), capUsd_, depositsPaused_, address(yieldSource_));",
+   "what": "Vault._write: SettingsChanged says another `treasury`",
+   "kind": "event"
+  },
+  {
+   "id": "P151",
+   "file": "src/Vault.sol",
+   "find": "        emit Credited(payee, amount, balance);",
+   "replace": "        emit Credited(payee, (amount) + 1, balance);",
+   "what": "Vault._credit: Credited says another `amount`",
+   "kind": "event"
+  },
+  {
+   "id": "P152",
+   "file": "src/Vault.sol",
+   "find": "        if (shares == 0) revert BadInput();",
+   "replace": "        ",
+   "what": "Vault.deposit: the check `shares == 0` is gone",
+   "kind": "guard"
+  },
+  {
+   "id": "P153",
+   "file": "src/Vault.sol",
+   "find": "        if (d < 6 || d > 18) revert BadAsset();",
+   "replace": "        if (d < 6) revert BadAsset();",
+   "what": "Vault.constructor: the check `d < 6 || d > 18` lost `d > 18`",
+   "kind": "half"
+  },
+  {
+   "id": "P154",
+   "file": "src/Vault.sol",
+   "find": "        if (capUsd != 0 && usdOf(totalAssets + arrived) > capUsd) revert BadState();",
+   "replace": "        if (capUsd != 0) revert BadState();",
+   "what": "Vault.deposit: the check `capUsd != 0 && usdOf(totalAssets + arrived) > capUsd` lost `usdOf(totalAssets + arrived) > capUsd`",
+   "kind": "half"
+  },
+  {
+   "id": "P155",
+   "file": "src/Vault.sol",
+   "find": "        depositsPaused = depositsPaused_;",
+   "replace": "        ",
+   "what": "Vault._write: `depositsPaused = depositsPaused_` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P156",
+   "file": "src/Vault.sol",
+   "find": "        if (totalShares == 0) totalShares = DEAD_SHARES;",
+   "replace": "        if (false) totalShares = DEAD_SHARES;",
+   "what": "Vault.deposit: `totalShares == 0` counts as false every time",
+   "kind": "branch"
+  },
+  {
+   "id": "P157",
+   "file": "src/Vault.sol",
+   "find": "        emit Deposited(msg.sender, receiver, arrived, shares);",
+   "replace": "        emit Deposited(msg.sender, receiver, (arrived) + 1, shares);",
+   "what": "Vault.deposit: Deposited says another `assets`",
+   "kind": "event"
+  },
+  {
+   "id": "P158",
+   "file": "src/Vault.sol",
+   "find": "        emit Withdrawn(msg.sender, receiver, assets, shares);",
+   "replace": "        emit Withdrawn(msg.sender, receiver, (assets) + 1, shares);",
+   "what": "Vault.withdraw: Withdrawn says another `assets`",
+   "kind": "event"
+  },
+  {
+   "id": "P159",
+   "file": "src/Vault.sol",
+   "find": "        emit Harvested(msg.sender, gained, feeTaken);",
+   "replace": "        emit Harvested(msg.sender, gained, (feeTaken) + 1);",
+   "what": "Vault.harvest: Harvested says another `feeTaken`",
+   "kind": "event"
+  },
+  {
+   "id": "P160",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        emit SettingsChanged(fee_, treasury_, (capUsd_) + 1, depositsPaused_, address(yieldSource_));",
+   "what": "Vault._write: SettingsChanged says another `capUsd`",
+   "kind": "event"
+  },
+  {
+   "id": "P161",
+   "file": "src/Vault.sol",
+   "find": "        emit Credited(payee, amount, balance);",
+   "replace": "        emit Credited(payee, amount, (balance) + 1);",
+   "what": "Vault._credit: Credited says another `balance`",
+   "kind": "event"
+  },
+  {
+   "id": "P162",
+   "file": "src/Vault.sol",
+   "find": "        yieldSource = yieldSource_;",
+   "replace": "        ",
+   "what": "Vault._write: `yieldSource = yieldSource_` is not written",
+   "kind": "write"
+  },
+  {
+   "id": "P163",
+   "file": "src/Vault.sol",
+   "find": "        emit Deposited(msg.sender, receiver, arrived, shares);",
+   "replace": "        emit Deposited(msg.sender, receiver, arrived, (shares) + 1);",
+   "what": "Vault.deposit: Deposited says another `shares`",
+   "kind": "event"
+  },
+  {
+   "id": "P164",
+   "file": "src/Vault.sol",
+   "find": "        emit Withdrawn(msg.sender, receiver, assets, shares);",
+   "replace": "        emit Withdrawn(msg.sender, receiver, assets, (shares) + 1);",
+   "what": "Vault.withdraw: Withdrawn says another `shares`",
+   "kind": "event"
+  },
+  {
+   "id": "P165",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        emit SettingsChanged(fee_, treasury_, capUsd_, !(depositsPaused_), address(yieldSource_));",
+   "what": "Vault._write: SettingsChanged says another `depositsPaused`",
+   "kind": "event"
+  },
+  {
+   "id": "P166",
+   "file": "src/Vault.sol",
+   "find": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(yieldSource_));",
+   "replace": "        emit SettingsChanged(fee_, treasury_, capUsd_, depositsPaused_, address(0xdead));",
+   "what": "Vault._write: SettingsChanged says another `yieldSource`",
+   "kind": "event"
+  },
+  {
+   "id": "P42",
+   "file": "src/Math512.sol",
+   "find": "        r = mulDiv(a, b, d);",
+   "replace": "        r = mulDivUp(a, b, d);",
+   "what": "Math512.mulDivUp: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  },
+  {
+   "id": "P43",
+   "file": "src/Vault.sol",
+   "find": "        uint256 feeTaken = Math512.mulDivUp(gained, fee, 1e18);",
+   "replace": "        uint256 feeTaken = Math512.mulDiv(gained, fee, 1e18);",
+   "what": "Vault.harvest: `mulDivUp` became `mulDiv`",
+   "kind": "round"
+  },
+  {
+   "id": "P167",
+   "file": "src/Vault.sol",
+   "find": "        return Math512.mulDiv(assets, totalShares, totalAssets - _locked(false));",
+   "replace": "        return Math512.mulDivUp(assets, totalShares, totalAssets - _locked(false));",
+   "what": "Vault.previewDeposit: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  },
+  {
+   "id": "P168",
+   "file": "src/Vault.sol",
+   "find": "        return Math512.mulDiv(shares, liveAssets(), totalShares);",
+   "replace": "        return Math512.mulDivUp(shares, liveAssets(), totalShares);",
+   "what": "Vault.previewWithdraw: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  },
+  {
+   "id": "P169",
+   "file": "src/Vault.sol",
+   "find": "        return Math512.mulDiv(assets, uint256(price), ONE_ASSET);",
+   "replace": "        return Math512.mulDivUp(assets, uint256(price), ONE_ASSET);",
+   "what": "Vault.usdOf: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  },
+  {
+   "id": "P170",
+   "file": "src/Vault.sol",
+   "find": "            up ? Math512.mulDivUp(lockedYield, left, HARVEST_EVERY) : Math512.mulDiv(lockedYield, left, HARVEST_EVERY);",
+   "replace": "            up ? Math512.mulDiv(lockedYield, left, HARVEST_EVERY) : Math512.mulDiv(lockedYield, left, HARVEST_EVERY);",
+   "what": "Vault._locked: `mulDivUp` became `mulDiv`",
+   "kind": "round"
+  },
+  {
+   "id": "P171",
+   "file": "src/Vault.sol",
+   "find": "        uint256 toPresser = Math512.mulDiv(feeTaken, PRESSER_SHARE, 1e18);",
+   "replace": "        uint256 toPresser = Math512.mulDivUp(feeTaken, PRESSER_SHARE, 1e18);",
+   "what": "Vault.harvest: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  },
+  {
+   "id": "P172",
+   "file": "src/Vault.sol",
+   "find": "            up ? Math512.mulDivUp(lockedYield, left, HARVEST_EVERY) : Math512.mulDiv(lockedYield, left, HARVEST_EVERY);",
+   "replace": "            up ? Math512.mulDivUp(lockedYield, left, HARVEST_EVERY) : Math512.mulDivUp(lockedYield, left, HARVEST_EVERY);",
+   "what": "Vault._locked: `mulDiv` became `mulDivUp`",
+   "kind": "round"
+  }
+ ]
+}

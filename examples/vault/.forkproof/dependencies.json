@@ -1,0 +1,41 @@
+{
+  "about": "What the vault needs in order to run that no contract shows. There is no website, no indexer, no server and no file kept off-chain: people call the vault directly, and every event and every read they need is on the chain. The three entries are the people behind parts the contracts do show: the feed, the harvest and the owner. See references/design/onchain-offchain.md of the forkproof skill.",
+  "dependencies": [
+    {
+      "kind": "oracle",
+      "name": "The operator of the price feed",
+      "what": "Writes the asset's price in USD into the feed that the constructor was given. A deposit reads it while the owner has set a cap.",
+      "stops": "While a cap is set, the vault refuses deposits once the last price is more than an hour old. With no cap nothing stops. Withdrawals, harvests and credits never read the feed.",
+      "power": "A false price lets deposits pass the cap, or has the vault refuse them. It moves no funds and changes no share.",
+      "harden": "The vault takes only a positive price that is at most an hour old, and uses it for the cap and for nothing else.",
+      "operator": "Whoever runs the feed named at the vault's creation",
+      "used": ["Vault.deposit", "Vault.depositWithPermit", "Vault.usdOf"]
+    },
+    {
+      "kind": "press",
+      "name": "Somebody who presses harvest",
+      "what": "Sends the transaction that asks the yield source for its yield, once an hour at most.",
+      "stops": "New yield stays in the source until somebody presses. Deposits, withdrawals and credits do not wait for it.",
+      "power": "It chooses the second. A press while the source is empty takes the hour, so later yield waits for the next press; none of it is lost.",
+      "harden": "Anyone may press and is credited a tenth of the fee. The yield is released over the hour after the harvest, so choosing the second gives the presser nothing of the holders' yield.",
+      "operator": "Anyone",
+      "used": ["Vault.harvest"]
+    },
+    {
+      "kind": "role",
+      "name": "The holder of the owner's key",
+      "what": "Writes the five settings: the fee, the treasury, the cap, whether deposits are open, and the yield source.",
+      "stops": "The settings stay as they are for good. Nothing a holder of shares needs stops.",
+      "power": "It can set the fee up to 20% of later yield, name itself as the treasury, close deposits and name a source that sends nothing. It cannot touch a share, a payment, a credit or a withdrawal.",
+      "harden": "The fee is bounded in the code, a withdrawal reads no setting, the ownership moves only to an account that accepts it, and it can be given up.",
+      "operator": "Whoever created the vault, or the account that accepted the ownership",
+      "used": ["Vault.setSettings", "Vault.offerOwnership", "Vault.acceptOwnership", "Vault.renounceOwnership"]
+    }
+  ],
+  "crops": {
+    "C-KEY": { "answer": "yes", "why": "The owner writes five settings, all bounded in the code and the same for everybody: a fee of at most 20% of later yield, its treasury, a deposit cap, whether deposits are open, and the yield source. It cannot touch a share, a payment, a credit or a withdrawal, and the role can be given up." },
+    "C-UPGRADE": { "answer": "yes", "why": "The vault's own code is fixed for good. The owner can name another yield source, which only sends yield in: it holds no deposit and gets no allowance, and a withdrawal never calls it." },
+    "O-PUBLIC": { "answer": "yes", "why": "The source is public, in the skill's own repository. The vault is an example and is live at no address, so there is no deployed code to verify." },
+    "S-OUTSIDE": { "answer": "yes", "why": "The price feed is read for the deposit cap only. It prices no share, a withdrawal never reads it, and a false price moves no funds. No role can mint a share or send value out." }
+  }
+}

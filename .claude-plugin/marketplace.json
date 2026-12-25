@@ -1,0 +1,16 @@
+{
+  "name": "eth-pqai-forkproof-skill",
+  "owner": {
+    "name": "lalilulel0x and Glue Finance"
+  },
+  "metadata": {
+    "description": "Forkproof: Building on Ethereum post PQAI. One plugin, the forkproof skill, for DeFi contracts that stay right from today's Ethereum to the post-quantum, lean one."
+  },
+  "plugins": [
+    {
+      "name": "forkproof",
+      "source": "./",
+      "description": "Design, test, audit and review DeFi contracts for Ethereum, today and after the coming forks, up to post-quantum (PQAI) and lean Ethereum."
+    }
+  ]
+}

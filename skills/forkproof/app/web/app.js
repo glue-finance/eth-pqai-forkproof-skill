@@ -1,0 +1,347 @@
+/* The review app: state, loading, routing and the overview. The code reader is in reader.js, the page CROPS in crops.js,
+   the other pages in pages.js, the pictures in charts.js. Everything shown is read from the project by the server. */
+"use strict";
+
+let D = null;            // the project the pages show: everything the server read
+let MINE = null;         // the reader's own project. D is this one, unless another one is opened to look at (projects.js)
+let VIEW = (() => { try { return sessionStorage.getItem("view") || ""; } catch (e) { return ""; } })();           // the id of that other project, or nothing
+const LIVE = !window.FORKPROOF;      // the app on somebody's computer; a published copy has no server to ask
+let STAMP = "";
+const FILES = {};        // path -> {text, sha256, ok}
+const $ = (s, r) => (r || document).querySelector(s);
+const main = () => $("#main");
+
+const F = id => D.index.functions[String(id)];
+const enc = encodeURIComponent;
+const codeHref = (file, line) => `#/code/${enc(file)}/${line || 1}`;
+const fnLink = (id, label) => F(id) ? `<a class="mono" href="#/fn/${id}">${esc(label || F(id).short)}</a>` : esc(label || "?");
+const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : (many || one + "s")}`;
+const st = (kind, glyph, label) => `<span class="st ${kind}"><i aria-hidden="true">${glyph}</i>${esc(label)}</span>`;
+const OKG = "\u2713";
+
+const SEV = {
+  fail: ["critical", "!", "breaks a rule"], look: ["warning", "?", "to read and answer"], note: ["quiet", "i", "a note"],
+};
+function hitState(h) {
+  const a = h.answer;
+  if (a && !a.stale && a.state === "ok") return st("good", OKG, "answered: fine");
+  if (a && !a.stale && a.state === "issue") return st("serious", "!", "marked as an issue");
+  if (a && a.stale) return st("warning", "?", "answered, but the code changed since");
+  return st(...SEV[h.sev]);
+}
+const isOpen = h => h.sev !== "note" && !(h.answer && !h.answer.stale && (h.answer.state === "ok" || h.answer.state === "issue"));
+const PLAN = { held: ["good", OKG, "held"], read: ["warning", "?", "to read"], owed: ["quiet", "-", "owed"] };
+const ROW = {
+  tied: ["good", OKG, "answered by a test"], answered: ["good", OKG, "answered in words"], owed: ["serious", "!", "touches this code, no answer"],
+  read: ["warning", "?", "to read by hand"], untouched: ["quiet", "-", "touches nothing found"], nothing: ["quiet", "-", "no answer needed"],
+};
+const LADDER = { done: ["good", OKG, "done"], partly: ["warning", "~", "partly"], todo: ["quiet", "-", "to do"], optional: ["quiet", "-", "optional"] };
+const FIRM = { live: 5, scheduled: 4, listed: 4, candidate: 3, research: 2, speculation: 1, declined: 0 };
+function firm(row) {
+  const n = FIRM[row.firm] || 0;
+  let dots = "";
+  for (let i = 0; i < 4; i++) dots += `<b class="${i < Math.min(n, 4) ? "on" : ""}"></b>`;
+  return `<span class="firm" aria-hidden="true">${dots}</span>${esc(row.firm === "research" ? "research direction" : row.firm)}`;
+}
+function seg(parts, label) {
+  const total = parts.reduce((a, p) => a + p[1], 0) || 1;
+  const text = parts.filter(p => p[1]).map(p => `${p[2]}: ${p[1]}`).join(", ");
+  return `<div class="seg" role="img" aria-label="${esc((label ? label + ". " : "") + text)}" data-tip="${esc(text)}">` +
+    parts.filter(p => p[1]).map(p => `<span class="${p[0]}" style="flex:${p[1] / total}"></span>`).join("") + `</div>`;
+}
+function legend(parts) {
+  return `<div class="legend">` + parts.map(p => `<span><i class="sw" style="background:var(--${p[0] === "none" ? "line" : p[0] === "quiet" ? "axis" : p[0]})"></i>${esc(p[2])} ${p[1]}</span>`).join("") + `</div>`;
+}
+const classDot = c => `<i class="dot ${esc(c)}"></i>`;
+function kindChip(kindId, href) {
+  const k = D.depend.kinds.find(x => x.id === kindId);
+  if (!k) return "";
+  const inner = `${classDot(k.class)}${esc(k.title)}`;
+  return href ? `<a class="chip" href="${href}">${inner}</a>` : `<span class="chip">${inner}</span>`;
+}
+function guardText(f) {
+  const g = f.guard || { open: true, by: [], modifiers: [] };
+  if (g.open) return (g.own || []).length ? "anyone, for what is their own" : "anyone";
+  return [...g.by.map(b => (b.to.replace(/\s/g, "") === "address(this)" ? "the contract itself" : b.to)), ...g.modifiers].filter((x, i, a) => a.indexOf(x) === i).join(", ");
+}
+
+/* Shared line icons. The names and counts beside them carry the meaning. */
+const ICONS = {
+  overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  code: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+  map: "M9 3h6v5H9z M2 16h6v5H2z M16 16h6v5h-6z M12 8v4M5 16v-4h14v4",
+  checks: "m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z m-3.5 9.5 2.4 2.4 4.8-5",
+  crops: "M12 21V9m0 6C7 16 4 13 3.5 9.5 8 9 11.5 11 12 15Zm0-3c5 .5 8-2.5 8.5-7C16 4.5 12.5 7 12 12Z",
+  forks: "M7 7v10m0-10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM17 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0 0v2c0 5-10 2-10 8",
+  tests: "M9 3h6m-5 0v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2l-6-9V3M7.5 14h9",
+  docs: "M6 2.5h8l5 5V21H5V2.5z M14 3v5h5M9 12h6M9 16h5",
+  cube: "m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10",
+  layers: "m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5",
+  entry: "M11 4h8v16h-8M3 12h11m-4-4 4 4-4 4",
+  sun: "M17 12a5 5 0 1 0-10 0 5 5 0 0 0 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
+  moon: "M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z",
+  arrow: "M5 19 19 5M6 5h13v13",
+  chip: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+  info: "M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0ZM12 11v5m0-9v.1",
+  user: "M16 8a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM4 21v-1a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v1",
+  folder: "M2 5h8l2 3h10v12H2z",
+  note: "M5 3h14v13l-5 5H5z M14 21v-5h5M9 8h6m-6 4h3",
+  alert: "M12 3 2 20h20ZM12 9v4m0 3v.1",
+  shield: "m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z",
+  pen: "m4 20 1-5L16 4l4 4L9 19z M14 6l4 4",
+  bell: "M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 22h4",
+  eye: "M2 12c5-8 15-8 20 0-5 8-15 8-20 0Zm13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z",
+  coin: "M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0ZM12 7l3.5 5L12 17l-3.5-5z",
+  pin: "M9 3h6l-1 7 4 4H6l4-4zM12 14v7",
+  gas: "M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M2.5 21h14M7 7h5v4H7zM15 11h2a2 2 0 0 1 2 2v4a1.6 1.6 0 0 0 3 0V9l-3.5-3.5",
+  bring: "M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5",
+  compare: "M8 3v18M16 3v18M3 8h5m-5 5h5m8-5h5m-5 5h5",
+  back: "M10 5 3 12l7 7M3 12h18",
+  close: "M5 5l14 14M19 5 5 19",
+  play: "M7 4v16l13-8z",
+  flag: "M5 21V4m0 0c5-3 9 3 14 0v10c-5 3-9-3-14 0",
+};
+Object.assign(ICONS, ICONS_MORE);
+function icon(name, size = 18) {
+  return `<svg aria-hidden="true" class="icon i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
+}
+
+$("#theme").innerHTML = icon("sun") + icon("moon");
+$("#project").insertAdjacentHTML("afterbegin", icon("cube", 17));
+// Contour lines in the navigation footer.
+$(".terrain").innerHTML = Array.from({ length: 24 }, (_, i) =>
+  `<path d="M-10 ${38 + 3*i} C49 ${-15 + 6*i} 74 ${145 - i} 140 ${68 + i} S225 ${18 + i*5} 255 ${50 + 3*i}"/>`).join("");
+
+/* ── loading ── */
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  return r.json();
+}
+async function load() {
+  // the compiler numbers the functions again at every change: the address keeps the same function by its name
+  const named = /^#\/(fn|map|tests|gas)\/(\d+)$/.exec(location.hash), before = named && D && D.ok && F(named[2]);
+  MINE = await getJSON("/api/index");
+  STAMP = MINE.stamp || "";
+  D = (VIEW && await other(VIEW)) || MINE;
+  if (D === MINE) VIEW = "";
+  if (before && D.ok) {
+    const now = Object.values(D.index.functions).find(f => f.key === before.key && f.file === before.file);
+    history.replaceState(null, "", now ? `#/${named[1]}/${now.id}` : named[1] === "fn" ? `#/code/${enc(before.file)}` : `#/${named[1]}`);
+  }
+  await showProject();
+}
+/* the frame around the pages, for the project shown, and then the page */
+async function showProject() {
+  const pr = D.ok ? D.index.project : D.project;
+  $("#brand-sub").textContent = pr.name;
+  $("#brand-note").textContent = D.of ? "View only" : D.example ? "Example" : D.sample ? "Sample" : "";
+  $("#project").title = D.of ? `${D.of.who}, read from GitHub` : D.example ? "Forkproof’s example, not your project" : D.sample ? "No contract of yours yet" : pr.name;
+  $("#watch").classList.toggle("ready", !D.of);
+  document.title = `Review of ${pr.name}`;
+  for (const k of Object.keys(FILES)) delete FILES[k];
+  frame();
+  await route();
+}
+async function poll() {
+  try {
+    const s = await getJSON("/api/stamp");
+    // the example gave its address to a real project: open that one from its first page
+    if (MINE && s.projectId && s.projectId !== MINE.projectId) { location.replace("/"); return; }
+    if (s.stamp && s.stamp !== STAMP) {
+      if (VIEW) { MINE = await getJSON("/api/index"); STAMP = MINE.stamp || ""; }        // another project is on the screen: leave it
+      else {
+        const y = main().scrollTop, src = $("#source"), sy = src ? src.scrollTop : 0;
+        await load();
+        main().scrollTop = y;
+        if ($("#source")) $("#source").scrollTop = sy;
+      }
+    }
+  } catch (e) { /* the server stopped: keep the page */ }
+  setTimeout(poll, 2000);
+}
+
+/* ── navigation ── */
+const PAGES = [
+  ["", "Overview"], ["code", "Code"], ["map", "Map"], ["checks", "Audit checks"], ["auditors", "Auditors"], ["crops", "CROPS"],
+  ["forks", "Coming forks"], ["gas", "Gas"], ["tests", "Tests"], ["docs", "Documents"],
+];
+function nav() {
+  const cur = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "";
+  const section = { fn: "code", doc: "docs", ref: "docs", chain: "crops" }[cur] || cur;
+  $("#current").textContent = section === "compare" ? "Compare" : (PAGES.find(([k]) => k === section) || PAGES[0])[1];
+  let counts = {};
+  $("#build").replaceChildren();
+  if (D && D.ok && !D.sample) {
+    const open = D.checks.hits.filter(isOpen);
+    const fails = open.filter(h => h.sev === "fail").length;
+    counts = {
+      code: `<span title="Entry points" aria-label="${D.index.entryPoints.length} entry points">${D.index.entryPoints.length}</span>`,
+      checks: open.length ? `${fails ? st("critical", "!", String(fails)) : ""} ${open.length - fails ? st("warning", "?", String(open.length - fails)) : ""}` : st("good", OKG, "0"),
+      forks: D.roadmap.summary.scheduledOpen ? st("serious", "!", String(D.roadmap.summary.scheduledOpen)) : st("good", OKG, "0"),
+      tests: `${D.plan.summary.held}/${D.plan.summary.items}`,
+      gas: D.gas?.quality ? `<span title="A usual call, as a share of one Uniswap swap" aria-label="A usual call costs ${esc(D.gas.quality.share)}% of a Uniswap swap">${esc(D.gas.quality.share)}%</span>` : "",
+      auditors: D.auditors?.summary.total ? `<span title="Rows answered in the lists that were started">${D.auditors.summary.answered}/${D.auditors.summary.total}</span>` : "",
+      crops: `<span title="CROPS level" aria-label="CROPS level ${D.crops.level} of ${D.crops.of}">${D.crops.level}/${D.crops.of}</span>`,
+    };
+    $("#build").innerHTML = `${icon("chip", 19)}<div>${esc(D.index.how)}<small>Read in ${esc(D.index.buildSeconds)} s${D.index.project.commit ? ` · ${esc(D.index.project.commit)}` : ""}</small></div>`;
+  }
+  $("#links").innerHTML = PAGES.map(([k, label]) =>
+    (k === "" || k === "checks" ? `<div class="nav-title">${k ? "Review" : "Workspace"}</div>` : "") +
+    `<a href="#/${k}" title="${esc(label)}" ${section === k ? 'class="on" aria-current="page"' : ""}>${icon(k || "overview")}<span>${esc(label)}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a>`).join("");
+}
+
+function route() {
+  nav();
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const m = main();
+  if (!D) return;
+  if (parts[0] === "compare") return pageCompare(parts, m);
+  if (!D.ok) {
+    m.innerHTML = `<div class="page"><h1>The contracts do not compile</h1><p class="lead">Nothing was read. The compiler said:</p>` +
+      (D.errors || []).map(e => `<pre class="codeline">${esc(e)}</pre>`).join("") +
+      `<p class="muted">Fix the error and save: this page reads the project again by itself.</p></div>`;
+    return;
+  }
+  const page = parts[0] || "";
+  if (D.sample && !["docs", "doc", "ref"].includes(page)) return pageSample(m);
+  const table = {
+    "": pageOverview, code: pageCode, fn: pageCode, map: pageMap, checks: pageChecks, auditors: pageAuditors, crops: pageCrops, chain: pageCrops, forks: pageForks, gas: pageGas,
+    tests: pageTests, docs: pageDocs, doc: pageReader, ref: pageReader,
+  };
+  const draw = () => (table[page] || pageOverview)(parts, m);
+  if (!D.of) return draw();
+  // an imported review may come from another version, or from somebody who wrote it by hand: a page it cannot fill says so
+  const sorry = () => { m.innerHTML = `<div class="page"><h1>This page cannot be shown</h1><p class="lead">The review of ${esc(D.of.name)} was made by another version of Forkproof (${esc(D.of.version)}), and what this page needs is not in it. The other pages may still open.</p></div>`; };
+  try { const drawn = draw(); return drawn && drawn.catch ? drawn.catch(sorry) : drawn; } catch (e) { return sorry(); }
+}
+
+/* ── a project with no contract of its own ── */
+function pageSample(m) {
+  const c = Object.values(D.index.contracts).find(x => x.name === "Counter");
+  m.innerHTML = `<div class="page">
+    <div class="banner"><div class="banner-copy"><div class="overline">Project overview</div><h1>${esc(D.index.project.name)}</h1></div></div>
+    <p class="lead">This project has no contract of its own yet.</p>
+    <div class="card"><p style="margin:0">The only contract here is <span class="mono">${esc(c.file)}</span>, the sample that <span class="mono">forge init</span> writes, so there is nothing of yours to show.
+      Save your first contract and this page fills in by itself: the code, the map, the audit checks, what the app depends on, the coming forks and the test plan.</p>
+      <p class="muted small" style="margin:10px 0 0">When your first contract is written, delete the sample and its two companions: <span class="mono">test/Counter.t.sol</span> and <span class="mono">script/Counter.s.sol</span>.</p></div>
+    <h2>Until then</h2>
+    <p class="lead"><a href="#/docs">Read the reference library</a>: how to design a contract that holds value, what the coming forks change, how to test it and how to audit it.</p>
+  </div>`;
+}
+
+/* ── overview ── */
+function pageOverview(parts, m) {
+  const ix = D.index, pr = ix.project, c = D.checks.summary, rs = D.roadmap.summary, ps = D.plan.summary, dep = D.depend;
+  const open = D.checks.hits.filter(isOpen);
+  const fails = open.filter(h => h.sev === "fail").length, looks = open.length - fails;
+  const srcContracts = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract");
+  const todo = [];
+  if (!ix.testsOk) todo.push(["The tests do not compile, so the contracts were read alone. Fix the test build first.", "#/tests"]);
+  if (fails) todo.push([`${plural(fails, "place breaks", "places break")} a rule. Fix each, or write why it is right.`, "#/checks"]);
+  if (looks) todo.push([`${plural(looks, "place")} to read and answer in the audit checks.`, "#/checks"]);
+  if (ps.untested) todo.push([`${plural(ps.untested, "entry point that changes", "entry points that change")} state ${ps.untested === 1 ? "is" : "are"} reached by no test.`, "#/tests"]);
+  const next = D.plan.ladder.find(s => s.n === ps.next);
+  if (next) todo.push([`Next step of the test framework: ${next.n}. ${next.title}.`, "#/tests"]);
+  const au = D.auditors;                                     // an imported review of an older version has none
+  if (au && au.problems.length) todo.push([`${plural(au.problems.length, "answer")} to the auditors' lists ${au.problems.length === 1 ? "does" : "do"} not stand.`, "#/auditors"]);
+  if (au && !au.summary.sweep) todo.push([`The sweep is not started: ${au.lists[0].total} kinds of bugs, answered one by one for this code.`, "#/auditors"]);
+  else if (au && au.summary.open) todo.push([`${plural(au.summary.open, "row")} of the sweep and the auditors' lists without an answer.`, "#/auditors"]);
+  if (rs.scheduledOwed) todo.push([`${plural(rs.scheduledOwed, "scheduled change")} of Ethereum ${rs.scheduledOwed === 1 ? "touches" : "touch"} this code and ${rs.scheduledOwed === 1 ? "has" : "have"} no answer yet.`, "#/forks"]);
+  const missing = D.docs.expected.filter(e => !e.exists);
+  if (missing.length) todo.push([`${plural(missing.length, "audit document")} not written yet: ${missing.map(e => e.path).join(", ")}.`, "#/docs"]);
+  const templates = D.docs.expected.filter(e => e.exists && e.placeholders), unwritten = templates.filter(e => e.path !== "audit/SWEEP.md");
+  if (unwritten.length) todo.push([`${plural(unwritten.length, "audit document has", "audit documents have")} parts not answered yet: ${unwritten.map(e => e.path).join(", ")}.`, "#/docs"]);
+  if (!dep.declaredFile) todo.push(["The parts outside the contracts (a website, an indexer, a server) are not declared yet.", "#/crops/parts"]);
+  for (const o of D.docs.outOfStep.slice(0, 4)) todo.push([`A document is out of step with the code. ${o}`, "#/docs"]);
+
+  const tag = Object.fromEntries(dep.entries.map(e => [e.fn, e]));
+  const hitsByFn = {};
+  for (const h of open) if (h.fn != null) hitsByFn[h.fn] = (hitsByFn[h.fn] || 0) + 1;
+  const rows = ix.entryPoints.map(F).filter(f => f && f.where === "src").map(f => {
+    const e = tag[f.id] || { tags: {} };
+    return `<tr class="click" data-href="#/fn/${f.id}"><td>${fnLink(f.id)}</td><td data-label="Kind">${f.mutating ? "changes state" : "reads"}</td>` +
+      `<td data-label="Who may call">${esc(guardText(f))}</td><td data-label="Needs"><div class="chips">${Object.keys(e.tags).map(k => kindChip(k)).join("") || '<span class="muted small">its own state only</span>'}</div></td>` +
+      `<td class="num" data-label="Tests">${(f.tests || []).length}</td><td class="num" data-label="Open checks">${hitsByFn[f.id] || 0}</td></tr>`;
+  }).join("");
+
+  const written = D.docs.expected.filter(e => e.exists && !e.placeholders).length;
+  const metrics = [
+    ["checks", "Audit checks", open.length, "open", [["checks", c.rulesClean, "rules without marks"], ["none", c.rulesRun - c.rulesClean, "rules with marks"]],
+      `${fails} break a rule · ${looks} to read`, `${c.rulesClean} of ${c.rulesRun} rules found nothing`],
+    ["tests", "Test plan", ps.held, `/ ${ps.items}`, [["tests", ps.held, "held"], ["read", ps.read, "to read"], ["none", ps.owed, "owed"]],
+      `${ps.held} plan items held`, `${ps.read} to read · ${ps.owed} owed`],
+    ["forks", "Fork changes", rs.scheduledOpen, "open", [["forks", rs.scheduledHeld, "answered"], ["none", rs.scheduledUntouched, "touch nothing found"], ["serious", rs.scheduledOpen, "without an answer that holds"]],
+      `${plural(rs.scheduled, "scheduled change")}`, `${rs.scheduledHeld} answered · ${rs.scheduledUntouched} untouched`],
+    ["docs", "Audit documents", written, `/ ${D.docs.expected.length}`, [["docs", written, "written"], ["none", D.docs.expected.length - written, "missing or incomplete"]],
+      `${written} written · ${templates.length} incomplete`, `${plural(D.docs.findings.open.length, "open finding")} · ${plural(D.docs.guarantees.length, "guarantee")}`],
+  ];
+  const metric = ([key, label, value, unit, parts, sub, detail]) => `
+    <a class="card tile metric" href="#/${key}" data-tone="${key}">
+      <div class="caption">${icon(key, 19)}${label}${icon("arrow", 15)}</div>
+      <div class="value">${value} <span>${unit}</span></div>
+      ${seg(parts, label)}
+      <div class="sub">${sub}<br>${detail}</div>
+    </a>`;
+  const ladder = dep.ladder.map(q => `<li><span>${esc(q.q)}</span>${q.yes === null ? st("quiet", "-", "Not declared yet")
+    : q.yes ? st("good", OKG, "Yes") : st("warning", "?", "No")}</li>`).join("");
+  m.innerHTML = `<div class="page overview">
+    <section class="banner">
+      <div class="banner-copy">
+        <div class="overline">Project overview</div>
+        <h1><span>${esc(pr.name)}</span>${D.example ? '<span class="example">Example project</span>' : ""}</h1>
+        <div class="facts"><span>${icon("layers")}${plural(srcContracts.length, "contract")}</span>
+          <span>${icon("entry")}${plural(ix.entryPoints.length, "entry point")}</span>
+          <span>${icon("tests")}${plural(ix.tests.length, "test")}</span></div>
+        <div class="compact-build">Read by ${esc(ix.how)} in ${esc(ix.buildSeconds)} s<span> · Auto-refresh on</span></div>
+        ${pr.commit || pr.dirty?.length ? `<div class="revision">${pr.commit ? `Commit <span class="mono">${esc(pr.commit)}</span>` : ""}${pr.dirty?.length ? ` · ${plural(pr.dirty.length, "source file")} changed` : ""}</div>` : ""}
+        ${D.example ? `<div class="example-note">${icon("info", 15)}<span>Viewing Forkproof’s example. To review your own project, run <code>review.py &lt;your app's folder&gt;</code></span></div>` : ""}
+      </div>
+      ${coverRings(D)}
+    </section>
+    ${expiryBox(D)}
+    <div class="grid g4 metrics">${metrics.map(metric).join("")}</div>
+    <div class="grid insights">
+      <a class="card tile" data-tone="forks" href="#/crops/parts" title="Open what the app needs outside its own code">
+        <h2 class="caption">${icon("layers", 21)}Runtime dependencies${icon("arrow")}</h2>
+        <p>${esc(dep.headline)}</p>
+        <ul class="traits">${ladder}</ul>
+      </a>
+      ${cropsTile()}
+    </div>
+    <h2>The project at a glance</h2>
+    <div class="grid g3 charts">${whoMayCall()}${whereTheCodeIs()}${whatTestsReach()}</div>
+    <h2>What to do next</h2>
+    <div class="card next">${todo.length ? `<ol>${todo.map(t => `<li><a href="${t[1]}">${esc(t[0])}${icon("arrow", 15)}</a></li>`).join("")}</ol>`
+      : `<p>${st("good", OKG, "Nothing is open in what this app can see.")} A scan finds patterns and does not replace an audit.</p>`}</div>
+    <h2>Entry points</h2>
+    <p class="lead">Every function somebody outside can call. Each row says who may call it, and what it needs besides the contract's own state.</p>
+    <div class="card tablecard entries"><table><thead><tr><th>Entry point</th><th>Kind</th><th>Who may call</th><th>Needs</th><th class="num">Tests</th><th class="num">Open checks</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
+/* ── events ── */
+document.addEventListener("click", e => {
+  const row = e.target.closest("tr[data-href]");
+  if (row && !e.target.closest("a, button, textarea")) location.hash = row.dataset.href;
+});
+document.addEventListener("mouseover", e => {
+  const t = e.target.closest("[data-tip]");
+  const tip = $("#tip");
+  if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip;
+  tip.hidden = false;
+  const r = t.getBoundingClientRect();
+  tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, r.left)) + "px";
+  tip.style.top = (r.bottom + 6 + tip.offsetHeight > window.innerHeight ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
+});
+$("#theme").addEventListener("click", () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+  const next = dark ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("review-theme", next); } catch (e) { /* private mode */ }
+});
+try { const t = localStorage.getItem("review-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
+{ const q = /[?&]theme=(light|dark)\b/.exec(location.search); if (q) document.documentElement.dataset.theme = q[1]; }
+window.addEventListener("hashchange", () => { route(); if (!/^#\/(code|fn|(crops|tests|checks|map|gas)\/)/.test(location.hash)) main().scrollTop = 0; });
+load().then(() => { start(); poll(); }).catch(e => { main().innerHTML = `<p class="pad">The app could not read the project: ${esc(e.message)}</p>`; });

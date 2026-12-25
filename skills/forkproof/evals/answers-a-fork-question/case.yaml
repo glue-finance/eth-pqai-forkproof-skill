@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: answers-a-fork-question
+expected_outcome: |
+  Each of the three plans gets its own verdict, and every fact about a coming upgrade is given with how firm it is
+  (live, scheduled, a candidate, research, declined) and the date it was checked, never as "Ethereum will". The
+  answer says that a design must not count on the storage refund, that tx.origin == msg.sender does not tell an
+  account without code from one that carries code and should not gate the bounty, and what to check about a lock in
+  transient storage when one transaction can make several top-level calls. It says what to do instead for each: for
+  the refund, that an exit costs more after Glamsterdam although the refund is larger; for the bounty, a design that
+  pays a second press in the same transaction nothing.

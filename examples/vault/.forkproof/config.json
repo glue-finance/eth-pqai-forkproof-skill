@@ -1,0 +1,6 @@
+{
+  "example": true,
+  "src": "src",
+  "test": "test",
+  "sizeLimits": "eip-170"
+}

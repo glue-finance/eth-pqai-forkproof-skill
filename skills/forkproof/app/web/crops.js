@@ -1,0 +1,159 @@
+/* The page "CROPS". First the level: how many of the four properties hold, from 0 to 4, with one plant for each; its
+   shape says the rating, and the rating always stands beside it in words. The answers come from server/crops.py. Then
+   what the app needs outside its own code, from server/depend.py. Loaded before app.js. */
+"use strict";
+
+const CROPS = {
+  good: ["good", "\u2713"], medium: ["warning", "~"], bad: ["critical", "\u00d7"], unknown: ["quiet", "?"], transparent: ["quiet", "\u25cb"],
+  yes: ["good", "\u2713", "Yes"], partly: ["warning", "~", "Partly"], no: ["critical", "\u00d7", "No"],
+};
+const cropsSt = (key, label) => st(CROPS[key][0], CROPS[key][1], label || CROPS[key][2] || "Not known yet");
+
+const PETALS = [0, 72, 144, 216, 288].map(a => `<ellipse cx="24" cy="8.6" rx="3.9" ry="5" transform="rotate(${a} 24 15)"/>`).join("");
+const PLANTS = {
+  good: `<path class="stem" d="M24 47V20"/><path d="M24 38c-8 1-12-3-13-9 7-1 12 3 13 9Zm0-5c8 1 12-3 13-9-7-1-12 3-13 9Z"/>${PETALS}<circle class="heart" cx="24" cy="15" r="3.4"/>`,
+  medium: `<path class="stem" d="M24 47V31"/><path d="M24 42c-6 .6-9-2-10-7 6-.6 9 2 10 7Zm0-3c6 .6 9-2 10-7-6-.6-9 2-10 7Z"/><path d="M24 18c4 4 5 7 5 10a5 5 0 0 1-10 0c0-3 1-6 5-10Z"/>`,
+  bad: `<path class="stem" d="M25 47c0-9 1-15-6-15-4 0-6 2-6 6"/><path d="M13 37c3 1 4 4 3 8-4-.6-6-4-3-8Z"/><path d="M25 43c5-2 8-1 10 2-4 2-7 1-10-2Z"/>`,
+  unknown: `<path class="dash" d="M24 45v-7m0-2c0-4 5-4 5-8s-9-5-10 0"/>`,
+};
+function plant(rating, label) {
+  const shape = PLANTS[rating] || PLANTS.good;      // fully transparent: the whole flower, drawn as an outline
+  return `<svg class="plant ${esc(rating)}" viewBox="0 0 48 54" role="img" aria-label="${esc(label)}"><ellipse class="soil" cx="24" cy="48" rx="15" ry="3.6"/>${shape}</svg>`;
+}
+const garden = c => `<ul class="garden">${c.properties.map(p => `<li>${plant(p.rating, `${p.title}: ${p.ratingTitle}`)}<b>${esc(p.title)}</b>${cropsSt(p.rating, p.ratingTitle)}</li>`).join("")}</ul>`;
+const cropsValue = c => `<span class="crops-level" aria-label="${c.level} of ${c.of}"><b>${c.level}</b><span>/ ${c.of}</span></span>`;
+const pips = c => `<span class="pips" aria-hidden="true">${Array.from({ length: c.of }, (_, i) => `<i class="${i < c.level ? "on" : ""}"></i>`).join("")}</span>`;
+const away = (href, text, cls = "") => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+// a sentence the server wrote, with names between backticks: the names are set in code type
+const ticked = s => esc(s).replace(/`([^`]+)`/g, '<span class="mono">$1</span>');
+
+// on the overview
+const cropsTile = () => `<a class="card tile crops-tile" href="#/crops">
+    <h2 class="caption">${icon("crops", 21)}CROPS level ${cropsValue(D.crops)}${icon("arrow")}</h2>
+    <p>${esc(D.crops.line)}</p>
+    ${garden(D.crops)}
+  </a>`;
+
+/* one question of a property: what was found, and behind it where, and how to raise it */
+function cropsItem(q) {
+  const how = q.makes === "good" ? ["ok", "\u2713"] : q.makes === "bad" ? ["bad", "\u00d7"] : q.makes === "transparent" ? ["open", "\u25cb"] : q.makes === "unknown" ? ["open", "?"] : q.answer === "yes" ? ["ok", "\u2713"] : ["minus", "\u2013"];
+  return `<details class="look ${how[0]}"><summary><i aria-hidden="true">${how[1]}</i><span><b>${esc(q.title)}${q.answer === "yes" ? "" : `: ${esc((CROPS[q.answer][2] || "not known yet").toLowerCase())}`}.</b> ${ticked(q.text)}</span></summary>
+    <dl class="kv"><dt>The question</dt><dd>${esc(q.q)}</dd>
+      ${q.said ? `<dt>Who says it</dt><dd>The builder. The scan's own reading: ${cropsSt(q.scan)} ${ticked(q.scanText)}</dd>` : ""}
+      ${q.fns.length ? `<dt>Where</dt><dd>${[...new Set(q.fns)].map(id => fnLink(id)).join(", ")}</dd>` : ""}
+      ${q.answer === "yes" ? "" : `<dt>How to raise it</dt><dd>${ticked(q.raise)}</dd>`}
+      ${q.answer === "unknown" || (q.judged && !q.said && q.answer !== "yes") ? `<dt>${q.answer === "unknown" ? "How to answer it" : "If the scan is wrong"}</dt><dd>Write the answer to <span class="mono">${esc(q.id)}</span>, with its reason, in <span class="mono">.forkproof/dependencies.json</span>. <a href="#/ref/${enc("references/design/crops.md")}">The shape</a></dd>` : ""}
+      ${q.own ? `<dt>Whose question</dt><dd>This skill's own. ETHBEAT's guide does not name it.</dd>` : ""}</dl></details>`;
+}
+function cropsProperty(p, c) {
+  const counted = p.questions.filter(q => q.counts), holds = counted.filter(q => q.makes === "good"), lowers = counted.filter(q => q.makes !== "good"), aside = p.questions.filter(q => !q.counts);
+  const privacy = p.id === "P" ? `<details class="look ${c.features.length ? "ok" : "open"}"><summary><i aria-hidden="true">${c.features.length ? "\u2713" : "\u25cb"}</i><span><b>Privacy features in the code: ${c.features.length || "none found"}.</b> ${c.features.length ? esc(c.features.map(x => x.title).join(", ")) : "The scan looks for a shielded set, encrypted amounts, stealth addresses, zero-knowledge proofs, commit and reveal, and transactions somebody else can send."}</span></summary>
+      ${c.features.length ? `<dl class="kv">${c.features.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.text)}<br>${x.places.map(s => `<a class="mono small" href="${codeHref(s.file, s.line)}">${esc(s.short)}</a>`).join(", ")}</dd>`).join("")}</dl>` : ""}</details>` : "";
+  return `<section class="card crops-part" id="crops-${esc(p.id)}">${plant(p.rating, `${p.title}: ${p.ratingTitle}`)}
+    <div class="crops-title"><h3>${esc(p.title)}</h3>${cropsSt(p.rating, p.ratingTitle)}<p>${esc(p.plain)}</p></div>
+    <div class="crops-share" ${tipOf(`${holds.length} of ${counted.length} questions hold`)}>${counted.map(q => `<i class="${q.makes === "good" ? "good" : q.makes === "bad" ? "critical" : q.makes === "medium" ? "warning" : "none"}"></i>`).join("")}<span>${holds.length} of ${counted.length}</span></div>
+    <div class="crops-cols"><div><h4>What holds</h4>${holds.map(cropsItem).join("") || none("Nothing yet.")}</div>
+      <div><h4>${p.rating === "transparent" ? "What it does not claim" : "What lowers the rating"}</h4>${lowers.map(cropsItem).join("") || none("Nothing was found.")}${privacy}${aside.length ? `<h4 class="aside">Looked at too. It does not change the level</h4>${aside.map(cropsItem).join("")}` : ""}</div></div></section>`;
+}
+function cropsPart() {
+  const c = D.crops, ix = D.index, own = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract").length;
+  return `<header class="sky"><svg class="sun" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" opacity=".28"/><circle cx="60" cy="60" r="25"/>${Array.from({ length: 12 }, (_, i) => `<path d="M60 22v-9" transform="rotate(${30 * i} 60 60)"/>`).join("")}</svg>
+      <h1>CROPS</h1><p>How this project does on the four CROPS values: censorship resistance, open source, privacy and security.</p>
+      <div class="powered">${icon("crops", 17)}<span>Powered by ${away(c.source.url, "ETHBEAT's public CROPS criteria")}</span><em>A preview, not a review by ETHBEAT</em></div></header>
+    <div class="card crops-row"><div class="who"><span class="logo">${icon("cube", 22)}</span><div><b>${esc(ix.project.name)}</b><span>${plural(own, "contract")}, ${plural(ix.entryPoints.length, "entry point")}</span></div></div>
+      <div class="plants">${c.properties.map(p => `<a href="#/crops/${esc(p.id)}"${tipOf(`${p.title}: ${p.ratingTitle}`)}><abbr title="${esc(p.title)}">${esc(p.letters)}</abbr>${plant(p.rating, `${p.title}: ${p.ratingTitle}`)}<span>${esc(p.ratingTitle)}</span></a>`).join("")}</div>
+      <div class="total"><span>CROPS level</span>${cropsValue(c)}${pips(c)}</div></div>
+    <div class="card crops-say">${icon("crops", 18)}<p>${esc(c.line)}</p></div>
+    ${c.upgradeable ? `<div class="notice bad">${ticked(c.properties[0].questions.find(q => q.id === "C-UPGRADE").text)} It counts against two of the four, censorship resistance and security: whoever can replace the code can take every other answer back.</div>` : ""}
+    ${c.refused.length ? `<div class="notice bad">Answers in the file that are not counted: ${ticked(c.refused.join("; "))}</div>` : ""}
+    <div class="crops-ask"><div><b>This page is a preview made on your computer</b><p>This app read the code and the builder's answers by the published criteria. It is no audit, and no promise that funds are safe. ETHBEAT reviews projects that are live, and lists none with a Bad rating.</p></div>${away(c.source.submit, "Ask ETHBEAT for a review", "ask")}</div>
+    <h2>What the ratings mean</h2>
+    <p class="lead">The shape and the colour of each plant say how the project does on a property. The level is the number of properties that are Good, from 0 to 4.</p>
+    <div class="card ratings">${c.ratings.map(r => `<div>${plant(r.id, r.title)}<b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join("")}</div>
+    <h2>The four properties</h2>
+    <p class="lead">What was found in this project, question by question. Open a line to see where it was read and how to raise it. The four properties come from ${away(c.mandate.url, c.mandate.title)}.</p>
+    ${c.properties.map(p => cropsProperty(p, c)).join("")}`;
+}
+
+/* ── what it needs outside its own code ── */
+/* The contracts in the middle; the further a ring, the less the chain itself decides. One numbered mark for each thing. */
+function orbit(list) {
+  const rings = ["chain", "offchain", "key", "declared"].filter(k => list.some(x => x.class === k)), C = 170, step = rings.length > 3 ? 32 : 40;
+  let svg = `<svg class="orbit" viewBox="0 0 340 340" role="img" aria-label="What the contracts need, by how far it is from the chain. The list beside it says the same.">`;
+  rings.forEach((k, i) => { svg += `<circle class="ring ${k}" cx="${C}" cy="${C}" r="${62 + i * step}"/>`; });
+  svg += `<circle class="core" cx="${C}" cy="${C}" r="38"/><g transform="translate(${C - 13} ${C - 21})">${icon("cube", 26)}</g><text x="${C}" y="${C + 20}">the code</text>`;
+  rings.forEach((k, i) => {
+    const xs = list.filter(x => x.class === k), r = 62 + i * step;
+    xs.forEach((x, j) => {
+      const a = (-90 + 47 * i + 360 * j / xs.length) * Math.PI / 180, px = (C + r * Math.cos(a)).toFixed(1), py = (C + r * Math.sin(a)).toFixed(1);
+      const shape = k === "chain" ? `<rect x="-12" y="-12" width="24" height="24" rx="6"/>` : k === "key" ? `<rect x="-11" y="-11" width="22" height="22" rx="4" transform="rotate(45)"/>` : `<circle r="13"/>`;
+      svg += `<g class="n ${k}" transform="translate(${px} ${py})"${tipOf(`${x.n}. ${x.title}${x.say ? `: ${x.say}` : ""}`)}>${shape}<text y="4">${x.n}</text></g>`;
+    });
+  });
+  return svg + "</svg>";
+}
+function dependsPart() {
+  const d = D.depend, kinds = Object.fromEntries(d.kinds.map(k => [k.id, k])), classes = Object.fromEntries(d.classes.map(c => [c.id, c]));
+  const used = d.items.map(i => i.kind).filter(k => kinds[k].class !== "self" || k === "clock");
+  const mut = d.entries.filter(e => e.mutating), free = mut.filter(e => e.open && (e.top === "self" || e.top === "chain"));
+  const list = [];
+  for (const k of ["chain", "offchain", "key", "declared"]) {
+    for (const i of d.items.filter(i => i.class === k)) list.push({ class: k, title: kinds[i.kind].title, count: i.entries.length, say: `${i.entries.length} of ${d.entries.length} entry points` });
+    for (const x of d.declared.filter(x => x.class === k)) list.push({ class: k, title: x.title, declared: true, say: x.required ? "declared by the builder" : "declared by the builder, not needed by a user" });
+  }
+  list.forEach((x, i) => { x.n = i + 1; });
+  const parts = list.length ? `<div class="card orbit-card">${orbit(list)}<div class="orbit-list">${["chain", "offchain", "key", "declared"].filter(k => list.some(x => x.class === k)).map(k => `<h4>${classDot(k)} ${esc(classes[k].title)}</h4>${bars(list.filter(x => x.class === k).map(x => ({ html: `<b class="num-tag">${x.n}</b>${esc(x.title)}`, value: x.count || 0, show: x.declared ? "declared" : String(x.count), cls: `of-${k}`, tip: x.say })), { plain: true, wide: true, max: d.entries.length || 1 })}`).join("")}
+      <p class="small muted" style="margin:10px 0 0">The bar and the number: how many of the ${plural(d.entries.length, "entry point")} need it.</p></div></div>`
+    : `<div class="card">${st("good", OKG, "The contracts need nothing outside their own code.")}</div>`;
+  const matrix = `<table class="matrix"><thead><tr><th>Entry point</th><th>Who may call</th>${used.map(k => `<th class="rot">${classDot(kinds[k].class)} ${esc(kinds[k].title)}</th>`).join("")}</tr></thead><tbody>
+    ${d.entries.map(e => `<tr><td>${fnLink(e.fn)}${e.mutating ? "" : ' <span class="muted small">read</span>'}</td><td class="small">${esc(e.open ? "anyone" : e.guard)}</td>
+      ${used.map(k => e.tags[k] ? `<td data-tip="${esc(e.tags[k].map(t => t.what).filter((x, i, a) => a.indexOf(x) === i).slice(0, 5).join("; "))}"><i class="dot ${esc(kinds[k].class)}"></i><span class="sr">yes</span></td>` : `<td class="muted">&middot;</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const ways = d.exits.length ? `<div class="card ways">${d.exits.map(e => {
+    const needs = e.needs.filter(n => !(n.kind === "role" && !e.open)), fine = !needs.length && e.open;
+    return `<div class="way ${fine ? "fine" : "held"}"><span class="stop">${icon("user", 17)}${esc(e.open ? "anyone" : e.guard)}</span><span class="stop">${fnLink(e.fn, e.short.split(".").pop())}</span>
+      <span class="gate">${needs.length ? needs.map(n => `<span class="chip"${tipOf(n.what && n.kind !== "role" ? n.what : "")}>${classDot(n.class)}${esc(n.title)}</span>`).join("") : fine ? st("good", OKG, "no off-chain part and no key of this app") : st("warning", "?", "the key of the role that may call it")}</span>
+      <span class="stop">${icon("coin", 17)}value goes out</span>${e.runs.length ? `<small>It runs the code of: ${esc(e.runs.map(x => `${x.title} (${x.whats.join(", ")})`).join("; "))}</small>` : ""}</div>`; }).join("")}</div>`
+    : `<div class="card"><p style="margin:0">No entry point of these contracts sends tokens or the coin out.</p></div>`;
+  const sections = d.classes.filter(c => c.id !== "self").map(c => {
+    const items = d.items.filter(i => i.class === c.id), decl = d.declared.filter(x => x.class === c.id);
+    if (c.id !== "declared" && !items.length && !decl.length) return `<h2>${classDot(c.id)} ${esc(c.title)}</h2><div class="card">${st("good", OKG, "Nothing of this kind was found in the contracts.")}</div>`;
+    return `<h2>${classDot(c.id)} ${esc(c.title)}</h2><p class="lead">${esc(c.text)}</p><div class="card">
+      ${items.map(i => { const k = kinds[i.kind]; return `<details class="fold"><summary><span class="title" style="font-weight:600">${esc(k.title)}</span><span class="muted small">${esc(i.whats.slice(0, 3).join(", "))}${i.whats.length > 3 ? ", ..." : ""}</span></summary><div class="body">
+        <dl class="kv">${(i.here || []).length ? `<dt>In this app</dt><dd>${i.here.map(ticked).join("<br>")}</dd>` : ""}<dt>What it means</dt><dd>${esc(k.means)}</dd><dt>If it stops</dt><dd>${esc(k.stops)}</dd><dt>What it can do</dt><dd>${esc(k.power)}</dd><dt>How to harden it</dt><dd>${esc(k.harden)} <a href="#/ref/${enc(k.ref)}">Read more</a></dd>
+        <dt>Where</dt><dd>${i.places.slice(0, 14).map(p => `<a class="mono small" href="${codeHref(p.file, p.line)}">${esc(p.short)}:${p.line}</a> <span class="muted small">${esc(p.what)}</span>`).join("<br>")}${i.places.length > 14 ? `<br><span class="muted small">and ${i.places.length - 14} more</span>` : ""}</dd>
+        <dt>Entry points that need it</dt><dd>${i.entries.map(id => fnLink(id)).join(", ") || "none"}</dd></dl></div></details>`; }).join("")}
+      ${decl.map(x => `<details class="fold"><summary><span style="font-weight:600">${esc(x.title)}</span><span class="chip">declared by the builder</span>${x.required ? "" : '<span class="chip">not needed by a user</span>'}</summary><div class="body"><dl class="kv">
+        <dt>What it does</dt><dd>${esc(x.what || "not said")}</dd><dt>If it stops</dt><dd>${esc(x.stops || "not said")}</dd><dt>What it can do</dt><dd>${esc(x.power || "not said")}</dd>
+        <dt>Who runs it</dt><dd>${esc(x.operator || "not said")}</dd><dt>How it is hardened</dt><dd>${esc(x.harden || "not said")}</dd><dt>Used by</dt><dd class="mono small">${esc((x.used || []).join(", ") || "not said")}</dd></dl></div></details>`).join("")}
+      ${c.id === "declared" && !decl.length ? `<p style="margin:0">No scan of the contracts can see these parts. Write them in <span class="mono">.forkproof/dependencies.json</span>, one entry each: its kind
+        (<span class="mono">frontend</span>, <span class="mono">indexer</span>, <span class="mono">server</span>, <span class="mono">rpc</span>, <span class="mono">sequencer</span>, <span class="mono">storage</span>, or any kind above), a name, what it does, what stops when it stops, what it can do, who runs it, and the functions that need it.
+        <a href="#/ref/${enc("references/design/onchain-offchain.md")}">The reference shows the file's shape.</a></p>` : ""}</div>`;
+  }).join("");
+  return `<h2 id="parts" class="part-title">On-chain and off-chain</h2>
+    <p class="lead">What this app needs, besides its own code, in order to run. Read from the contracts; the parts no contract shows are the ones the builder declares.</p>
+    <div class="grid g4 asks">${d.ladder.map(q => `<div class="card ${q.yes === null ? "" : q.yes ? "yes" : "no"}">${q.yes === null ? st("quiet", "-", "Not declared yet") : q.yes ? st("good", OKG, "Yes") : st("warning", "?", "No")}<b>${esc(q.q)}</b><span class="small muted">${esc(q.because.join(", "))}</span></div>`).join("")}</div>
+    <div class="card crops-say">${icon("layers", 18)}<p>${esc(d.headline)}</p></div>
+    ${parts}
+    ${d.missing.length ? `<div class="notice bad">The declared file names functions that are not in the code: ${esc(d.missing.join("; "))}</div>` : ""}
+    ${d.unknownKinds.length ? `<div class="notice bad">The declared file uses kinds this map does not know, so they are shown under "Outside the contracts": ${esc(d.unknownKinds.join("; "))}</div>` : ""}
+    <h2>The ways out, and what each needs</h2>
+    <p class="lead">${ticked(d.exitsLine)} The list is every entry point that sends tokens or the coin out. Find the users' ways out among them (withdraw, redeem, claim). A way out that needs a feed, a signature, a message or a key can be held by whoever controls that part: that is the first design question of the app. A token whose issuer can pause it or block an address stops the call too.</p>
+    ${ways}
+    <h2>Entry points that need no off-chain part and no key of this app</h2>
+    <div class="card"><p style="margin:0">${free.length ? `${free.map(e => fnLink(e.fn)).join(", ")}. Anyone may call them, and no feed, signature, bot or key of this app can stop them. They still run the code of the tokens and contracts they call: a token whose issuer can pause it or block an address can stop the ones that move it. If every way out of the app is in this list, nobody can hold a user's funds by stopping a feed, a bot or a server, or with a key of this app.`
+      : "No entry point that changes state is free of off-chain parts and keys. Ask which of them is a user's way out, and what could hold it."}</p></div>
+    <h2>Entry point by entry point</h2>
+    <p class="lead">A mark means the entry point needs that thing, itself or through a function it runs. Point at a mark to see where.</p>
+    <div class="card tablecard">${matrix}</div>
+    <div class="legend" style="margin-top:8px">${d.classes.map(c => `<span>${classDot(c.id)}${esc(c.title)}</span>`).join("")}</div>
+    ${sections}
+    ${d.roles.length ? `<h2>The keys, one by one</h2><div class="card tablecard"><table><thead><tr><th>Role</th><th>What it alone can call</th></tr></thead><tbody>
+      ${d.roles.map(r => `<tr><td class="mono">${esc(r.who)}</td><td>${r.entries.map(id => fnLink(id)).join(", ")}</td></tr>`).join("")}</tbody></table></div>
+      <p class="small muted">Read each of those functions and write, in the security document, the worst the role can do and what it can never do.</p>` : ""}`;
+}
+
+function pageCrops(parts, m) {
+  m.innerHTML = `<div class="page crops-page">${cropsPart()}${dependsPart()}</div>`;
+  const to = parts[1] && $(parts[1] === "parts" ? "#parts" : `#crops-${CSS.escape(parts[1])}`);
+  if (to) requestAnimationFrame(() => to.scrollIntoView());
+}

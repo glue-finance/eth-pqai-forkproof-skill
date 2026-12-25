@@ -1,0 +1,60 @@
+{
+  "name": "forkproof",
+  "version": "1.0.0",
+  "description": "Forkproof: Building on Ethereum post PQAI. A skill for any AI: design, test, audit and review DeFi contracts for Ethereum, today and after the coming forks. With a local review app and a website of the review.",
+  "keywords": [
+    "ethereum",
+    "solidity",
+    "defi",
+    "security",
+    "audit",
+    "testing",
+    "foundry",
+    "smart-contracts",
+    "post-quantum",
+    "pqai",
+    "lean-ethereum",
+    "ethereum-roadmap",
+    "agent-skills",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "cursor",
+    "gemini-cli"
+  ],
+  "homepage": "https://github.com/glue-finance/eth-pqai-forkproof-skill#readme",
+  "bugs": "https://github.com/glue-finance/eth-pqai-forkproof-skill/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/glue-finance/eth-pqai-forkproof-skill.git"
+  },
+  "license": "MIT",
+  "author": "lalilulel0x and Glue Finance (https://www.glue.finance)",
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json",
+    "./skills/*": "./skills/*"
+  },
+  "bin": {
+    "forkproof": "bin/forkproof.mjs"
+  },
+  "files": [
+    "bin/",
+    "index.mjs",
+    "skills/forkproof/",
+    "START-HERE.md",
+    "CHANGELOG.md",
+    "plugin.json",
+    ".claude-plugin/",
+    "!**/__pycache__",
+    "!**/*.pyc",
+    "!**/.DS_Store"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

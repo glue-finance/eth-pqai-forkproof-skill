@@ -1,0 +1,1299 @@
+<h1 align="center">
+  <img src="docs/logo.svg" width="720" alt="Forkproof: Building on Ethereum post PQAI">
+</h1>
+
+<p align="center">
+  <b>Your AI writes the smart contracts. Forkproof makes it test them, audit them,<br>
+  and check them against every change that is coming to Ethereum.</b>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/forkproof"><img src="https://img.shields.io/npm/v/forkproof?label=npm&color=0444f0" alt="The version on npm"></a>
+  <img src="https://img.shields.io/badge/security_checks-56-ff5fdc" alt="56 security checks">
+  <img src="https://img.shields.io/badge/auditors'_questions-1%2C062-0444f0" alt="1,062 questions from the public lists of twelve audit firms">
+  <img src="https://img.shields.io/badge/Ethereum_changes-187-ff5fdc" alt="187 coming changes of Ethereum">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2ea44f" alt="MIT licence"></a>
+</p>
+
+<p align="center">
+  <a href="#what-it-adds-to-your-project">What it adds</a> ·
+  <a href="#you-already-have-a-project">Existing project</a> ·
+  <a href="#you-start-from-zero">New project</a> ·
+  <a href="#how-to-use-the-app">The app, page by page</a> ·
+  <a href="#how-to-add-things">Add things</a><br>
+  <a href="#the-tests">Tests</a> ·
+  <a href="#the-audit">Audit</a> ·
+  <a href="#put-your-project-on-github">GitHub</a> ·
+  <a href="#ethereums-upgrades-in-plain-words">Upgrades</a> ·
+  <a href="#every-command">Commands</a> ·
+  <a href="#questions">Questions</a>
+</p>
+
+```bash
+npx forkproof add        # in the folder of your project: it shows every file first, and asks
+```
+
+## What is Forkproof?
+
+Forkproof is a folder that you give to the AI you already use, such as Claude Code, Codex or Cursor. Inside are the
+knowledge, the rules and the tools of a careful team that builds DeFi on Ethereum. AI tools call such a folder a *skill*.
+
+You say what you want in plain words, and the AI builds it the careful way. Your project then has more than contracts: it has
+tests that show what the contracts do, security checks, answers to Ethereum's coming upgrades, the documents an auditor
+asks for, and an app on your computer that shows all of it.
+
+> [!NOTE]
+> **You take the decisions.** Nothing is deployed or published without your yes, and no contract is changed when you asked
+> for tests or for an audit.
+
+**Why "forkproof"?** Ethereum calls its upgrades *forks*. A contract often cannot be changed once it is deployed, but Ethereum
+keeps changing under it: the price of gas, the way accounts sign, how data is stored. Forkproof code is written to keep
+working through those upgrades.
+
+```mermaid
+flowchart LR
+  you(["You, in plain words"]) --> ai["Your AI<br>with Forkproof"]
+  ai --> made["Contracts<br>Tests<br>Audit documents"]
+  made --> gate{"One command<br>checks it all"}
+  gate -- "green" --> done(["The change is done"])
+  gate -- "red: it names what failed" --> ai
+  made -. "read again at every save" .-> app["The app<br>in your browser"]
+  app -. "what you read and answer" .-> you
+```
+
+With ❤️ by lalilulel0x and [Glue Finance](https://www.glue.finance).
+
+![The first page of the app, on the example project](docs/screenshots/overview.png)
+
+### Where do you start?
+
+| You are here | Do this |
+| --- | --- |
+| **I have contracts already** | `npx forkproof add`, then follow [You already have a project](#you-already-have-a-project) |
+| **I have an idea** | `npx forkproof add` in an empty folder, then [You start from zero](#you-start-from-zero) |
+| **I only want to look at my contracts** | `npx forkproof review`. It opens the app and writes nothing into your project |
+| **I want to see the app first** | [Try the example](#try-the-example): a small vault that went through everything |
+| **I audit somebody else's code** | [The audit](#the-audit), and `npx forkproof review` on their folder |
+
+## What it adds to your project
+
+Eight things, for a new project or for one you already have. The pictures come from the app, showing the example project.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/tests.png" alt="The steps of the test framework, almost all done">
+      <h3>1. Tests made from your own code</h3>
+      It reads your functions and lists what each one has to be tested for. Then it writes those tests with you, step by
+      step, using tokens and callers that misbehave on purpose.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/checks.png" alt="The security checks, one square each">
+      <h3>2. 56 security checks while you write</h3>
+      While the app is open, every file you save is checked for known mistakes. A mark stays until the code is fixed, or until
+      somebody writes down why it is right.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/auditors.png" alt="The public lists of the audit firms, with the project's answers">
+      <h3>3. The questions of twelve audit firms</h3>
+      Trail of Bits, OpenZeppelin, Cyfrin, Pashov and eight more publish what they look for. Your AI answers their 1,062
+      questions for your code, one by one: with a test, with what it read, or with why it does not apply.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/upgrades.png" alt="The line of Ethereum's upgrades, with the expiry date of the example">
+      <h3>4. An expiry date for your contracts</h3>
+      It knows 187 changes that are planned or proposed for Ethereum. It finds the ones that touch your code, and tells you
+      up to which upgrade your contracts have an answer for all of them.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/gas.png" alt="The gas of each function, next to a token transfer, a swap and a sale">
+      <h3>5. The price of every function</h3>
+      Measured with the gas rules of the next upgrade, and shown next to things everybody knows: a token transfer, a Uniswap
+      swap and an OpenSea sale.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/crops.png" alt="The CROPS level of the example: 1 of 4">
+      <h3>6. Who can stop it, and what it depends on</h3>
+      Price feeds, admin keys, bots, servers: everything your app needs besides its own code. Your app also gets a level from 0
+      to 4, called CROPS: can it be censored, is it open source, private and secure?
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/documents.png" alt="The audit documents of the example, all written">
+      <h3>7. The documents an auditor asks for</h3>
+      What the project promises, how it works, why it is built this way, what was tried against it. They start from your code,
+      and you are told when one no longer matches it.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/compare.png" alt="Two projects side by side">
+      <h3>8. A public review, and a way to compare</h3>
+      One command turns the app into a website for your GitHub. Other people open your review in their app, and you open theirs
+      beside yours.
+    </td>
+  </tr>
+</table>
+
+And **one command says whether all of it still holds**. It ends with `the gate is green`, or with the name of each step that
+failed:
+
+```bash
+bash scripts/check.sh
+```
+
+### One function, from start to finish
+
+This is a real one: `withdraw`, from the [example vault](examples/vault/) that comes with Forkproof. People put a token in
+the vault, and `withdraw` pays them back.
+
+| | What was done for `withdraw` |
+| --- | --- |
+| **The promise** | One sentence: *a holder can withdraw whatever the owner wrote, and whatever the price feed and the yield source do.* |
+| **The tests** | 92 tests reach it. In one of them, the person who is being paid calls the vault back to be paid twice. The vault refuses, and pays once. |
+| **Are the tests any good?** | 20 bugs were planted in it, in a copy and one at a time: it pays the wrong person, a check is gone, the shares are not taken off. The tests caught all 20. |
+| **The price** | About 90,000 gas under the rules of the next upgrade: 46% of a Uniswap swap. |
+| **The future** | Ethereum is giving ordinary accounts code of their own. A test shows that a holder whose account gets code can still withdraw. |
+| **The paper** | The promise stands in the security document, next to the names of the tests that hold it. |
+
+Your AI works through your own functions in the same way.
+
+## You already have a project
+
+You need [Node](https://nodejs.org) 18 or newer, [Python](https://www.python.org/downloads/) 3.9 or newer and
+[Foundry](https://getfoundry.sh). Without Node, see [Other ways to install it](#other-ways-to-install-it).
+
+### Step 1. Add it
+
+In the folder of your project, the one with your `foundry.toml` or `hardhat.config`:
+
+```bash
+npx forkproof add
+```
+
+It lists every file it would write, and asks once. Say yes, and the app opens on your own contracts.
+
+> [!IMPORTANT]
+> **It changes no contract and no test of yours, and it writes over no file.** If you already have an `AGENTS.md` or a
+> `.gitignore`, it adds its lines at the end. `git status` shows you all of it before you commit anything.
+
+<details>
+<summary><b>Every file it puts in your folder</b></summary>
+<br>
+
+| File or folder | What it is for |
+| --- | --- |
+| `AGENTS.md`, `GEMINI.md`, `.claude/rules/` | the working rules, so that any AI that opens the project later follows them too |
+| `scripts/check.sh` | the one command that runs the tests and every check |
+| `test/kit/` | the test kit: tokens, callers and price feeds that misbehave, a gas meter and more |
+| `test/roadmap/ties.json` | your answers to the coming changes of Ethereum |
+| `audit/` | seven audit documents, started from your code |
+| `.forkproof/` | the settings, what the app needs from outside, and the answers you give in the app |
+| `AGENT-SYNC.md` | where several AIs that share the project tell each other what they changed. Git ignores it |
+
+The skill itself goes where your AI looks for it: `~/.agents/skills/forkproof` and `~/.claude/skills/forkproof`.
+
+</details>
+
+### Step 2. Ask your AI where you stand
+
+Open your AI in that folder (close it first if it was open), and write:
+
+> Use the forkproof skill. Tell me where my contracts stand, the worst problem first. Do not change the contracts.
+
+You get a list in plain words: who can call what, what can lose people's money, what the app depends on, which tests are
+missing, and which upgrade touches it first.
+
+### Step 3. Read the first red, it is your to-do list
+
+Run the one command:
+
+```bash
+bash scripts/check.sh
+```
+
+**On the first day it is red, and that is normal.** This is the real end of its output for a small bank contract that had one
+ordinary test:
+
+```text
+== the gate is red. These steps failed:
+  5. the list of the tests
+  8. the documents against the code
+  9. the audit checks
+```
+
+Each line is a piece of work with a sentence you can say to your AI:
+
+| It says | What it means | What you say |
+| --- | --- | --- |
+| **the audit checks** `FAIL TOK-1 Bank.take` | A known mistake: here, a token transfer whose answer nobody reads. | "Show me each FAIL with a test that proves it. I decide what we fix." |
+| **the list of the tests** `NO ID testPutAndTake` | Your old tests still run and still count. They only need an id and one sentence that says what each promises. | "Give my tests ids and a one-sentence promise. Change no assertion." |
+| **the documents** `TO WRITE audit/SECURITY.md` | The documents were started from your code. What only you can know is still open. | "Ask me what you need for the audit documents, one question at a time." |
+
+### Step 4. Work through it in this order
+
+| When | What you do | Where you see it |
+| --- | --- | --- |
+| **The first hour** | Read the red marks. Decide what is a bug and what is right on purpose. | **Audit checks** |
+| **The first day** | Say what your app needs from outside: price feeds, keys, bots, a website. | **CROPS** |
+| **The first week** | Let the AI write the missing tests, function by function, until none is owed. | **Tests** |
+| | Answer the changes of Ethereum that are already scheduled. | **Coming forks** |
+| | Measure what each function costs. | **Gas** |
+| **Before a release** | Answer the auditors' lists. Plant bugs, to see whether your tests notice them. | **Auditors**, **Tests** |
+| **Once it is green** | Add the check to GitHub, so that it stays green. | [Put your project on GitHub](#put-your-project-on-github) |
+
+You can stop after any row. Each one is useful alone.
+
+<details>
+<summary><b>My contracts are already deployed</b></summary>
+<br>
+
+Then the code is what it is, and Forkproof tells you what to expect from it:
+
+- **Coming forks** shows the first upgrade that changes something for your deployed code. If one does, you know it before it
+  happens, and can warn people or prepare a migration.
+- **CROPS** shows what an owner or an upgrade key can still do.
+- `npx forkproof deployed` compares the code on the chain with the code of your build, byte by byte.
+- A finding in deployed code is private first. Say to your AI: "Write findings into `audit-poc/` only". Git ignores that folder.
+
+</details>
+
+<details>
+<summary><b>My repository has several packages</b></summary>
+<br>
+
+Name the folder of the contracts: `npx forkproof add packages/contracts`. If you forget, the command finds the folder and tells
+you.
+
+</details>
+
+<details>
+<summary><b>I use Hardhat</b></summary>
+<br>
+
+The app, the checks, the lists and the documents work as they are. The test kit and the gas meter are written for Foundry, and
+are left out. You can add a `foundry.toml` beside your Hardhat configuration and use both on the same `src/`: both must then
+compile with the same settings.
+
+</details>
+
+<details>
+<summary><b>I already have audit documents, an AGENTS.md or a CI</b></summary>
+<br>
+
+They stay as they are. A document with the same name is kept, and only the missing ones are added. Every Markdown file of your
+project shows on the app's page **Documents**. Your workflows are not touched: `npx forkproof add --ci` adds one of its own
+beside them, `forkproof-gate.yml`.
+
+</details>
+
+<details>
+<summary><b>We are a team</b></summary>
+<br>
+
+Commit what it added, and everybody has the same rules, whichever AI they use. To give everybody the same version of the tools:
+
+```bash
+npm install --save-dev forkproof
+```
+
+From then on `npx forkproof` and `scripts/check.sh` use the version in your `package.json`.
+
+</details>
+
+<details>
+<summary><b>I want only a part of it, or I want to take it out again</b></summary>
+<br>
+
+- **Leave a part out:** `--no-kit`, `--no-rules`, `--no-audit`, `--no-gate`. `npx forkproof add --help` lists every option.
+- **The test kit needs `forge-std`.** If your project does not have it, the command says so, and how to add it.
+- **Take it out again:** `git status` lists what it wrote, so look before you commit. Delete those files, and the lines it
+  added at the end of `AGENTS.md`, `GEMINI.md` and `.gitignore` if you had them already. The skill itself is in
+  `~/.agents/skills/forkproof` and `~/.claude/skills/forkproof`.
+
+</details>
+
+## You start from zero
+
+**1. In an empty folder, run the same command.** There is no contract yet, so it only gives the skill to your AI:
+
+```bash
+npx forkproof add
+```
+
+**2. Open your AI in that folder, and write:**
+
+> Use the forkproof skill. I want to build a vault where people deposit USDC and earn from a lending market.
+
+**3. Answer its questions, and watch the app fill in.** This is what happens:
+
+| | |
+| --- | --- |
+| **The idea** | It writes your idea in ten lines, and says what will **not** be on-chain: a price feed, a key, a bot. You choose before any code exists. |
+| **The project** | It creates the folders and the settings, and tells you first which files it adds. |
+| **One function at a time** | Each function is finished before the next one starts: its promise, its code, its tests, its gas, and its answer to the coming upgrades. |
+| **Your choices** | When there are several ways, you get each one with what is good and bad about it, and a recommendation. You choose. |
+| **Before a deployment** | It goes through a list with you, and says what is not true yet. |
+
+### Things you can say
+
+| You say | You get |
+| --- | --- |
+| "Set up the tests and take me through them step by step." | the next step each time, until no test is missing |
+| "Audit this. Do not change the contracts." | a list of problems, each with a test that proves it |
+| "What would Trail of Bits and Cyfrin ask about this?" | their public questions, answered for your code |
+| "Would my tests notice a bug?" | bugs planted in a copy, and the ones that no test noticed |
+| "Is this app fully on-chain?" | an answer. Nothing is written into your project |
+| "Does this still work after the next upgrade?" | an answer, change by change |
+| "What does it cost to use?" | the gas of each function, next to a swap |
+| "Open the review app." | the app in your browser |
+| "Compare my project with github.com/owner/project." | both projects side by side, when the other one publishes its review |
+| "Prepare my repository by the Forkproof standard." | your project ready for GitHub. You look at it before it is public |
+
+## How to use the app
+
+The app is a page in your browser that shows your project, and follows your files while you work. Your AI opens it for you. To
+open it yourself, in the folder of your project:
+
+```bash
+npx forkproof review
+```
+
+- **It reads your files again within two seconds of every save.** You never press "refresh".
+- **It runs on your computer only,** at `http://127.0.0.1:4680`. Your code goes nowhere.
+- **Everything in it comes from your files.** An empty project says that it is empty. If the example is open, your project
+  takes its place.
+- **Ctrl+C** in the terminal stops it.
+
+### What the marks mean
+
+The same few marks stand on every page and beside the names in the menu:
+
+| Mark | It says | What you do |
+| :---: | --- | --- |
+| 🟥 **!** | a rule is broken here | fix it, or write why it is right in this place |
+| 🟧 **?** | somebody has to read this | read it, and write the answer |
+| 🟩 **✓** | nothing was found, or it is answered | nothing |
+| ⬜ **i** | a note, or a subject your app does not have | nothing |
+
+**A number in the menu** is what is open on that page, or how far you are: `64/117` beside **Tests** means that 64 of the 117
+things your functions have to be tested for are surely covered.
+
+> [!TIP]
+> Point at anything: a bar, a square, a ring. A small text says what it is. Click it, and you land on the code or the rule
+> behind it.
+
+### The pages
+
+#### Overview: how am I doing, and what is next?
+
+The five rings at the top are your project in one look: CROPS, fork security, gas, checks and tests. Under them stands the
+**expiry date**: the upgrade up to which your code has an answer for everything.
+
+**Start every day at "What to do next".** It lists what is open, with a link to each place. At the bottom, a table shows every
+function people can call, who may call it, and how many tests reach it.
+
+#### Code: what does this function do?
+
+![The Code page: the contract on the left, and the explanation of the function you are reading on the right](docs/screenshots/code.png)
+
+Three columns: your files, the code, and the explanation. **Scroll the code, and the explanation follows**, function by
+function: each step in order, who may call it, what it changes, when it refuses, which tests reach it.
+
+- **Click a function or a name** to hold its explanation. <kbd>Esc</kbd> lets it follow the scroll again.
+- <kbd>j</kbd> and <kbd>k</kbd> jump to the next and the previous function.
+- **A mark beside a line** is a check that stopped there. Click it to read the rule.
+- Contracts and tests are two separate lists on the left.
+
+<details>
+<summary><b>Map: who calls what?</b></summary>
+<br>
+
+![The map of calls](docs/screenshots/map.png)
+
+On the left, the people who can call your contracts. In the middle, your contracts. On the right, what they call.
+
+- **Pick a function** under "What one call does". A line of small squares shows its steps in the order they run: checks, writes,
+  events, and the calls that leave your contract, in pink. Below it, a tree names every function it goes through.
+- **"Who touches which state"** shows which function can change which stored value. A value that many functions change is
+  where auditors look first.
+
+</details>
+
+<details>
+<summary><b>Audit checks: what looks wrong, and has somebody read it?</b></summary>
+<br>
+
+![The audit checks](docs/screenshots/checks.png)
+
+56 rules, one square each. Under them, each place a rule marked, with the line of code, why it matters and the question to answer.
+
+**To answer one:**
+
+1. Read the code beside the mark.
+2. Write one sentence in the box: why it is right here, or what is wrong.
+3. Press **It is right, for the reason written** or **It is an issue**.
+
+Your answer is saved in the project, in `.forkproof/review.json`. **If somebody changes that function later, the question comes
+back.** That is the point: an old answer never covers new code.
+
+A place that breaks a rule stays red when you call it an issue. It turns green when the code is fixed.
+
+</details>
+
+<details>
+<summary><b>Auditors: what would the audit firms ask?</b></summary>
+<br>
+
+![The auditors' lists](docs/screenshots/auditors.png)
+
+Twelve firms publish what they look for. This page shows their questions with your project's answers, and before them
+**the sweep**: the 326 kinds of bugs that Forkproof itself knows.
+
+- **The wall of squares** is the sweep. An empty square means that nobody looked yet.
+- **The bars** show each firm's list: held by a test, read, right on purpose, not in this app, or still open.
+- **Pick a list, then "No answer yet"**, and you see what is left. Each row says what must hold, what to try, and links to the
+  firm's own file.
+
+> [!WARNING]
+> No firm audited your project. These are their public questions, answered by you and your AI.
+
+</details>
+
+<details>
+<summary><b>CROPS: who could stop my app, change it or empty it?</b></summary>
+<br>
+
+![The CROPS page](docs/screenshots/crops.png)
+
+Four plants, one for each value: **c**ensorship **r**esistance, **o**pen source, **p**rivacy and **s**ecurity. A plant in
+flower holds and counts one, so the level goes from 0 to 4. Each one says what holds, what lowers it, and how to raise it.
+
+- **Code that can be upgraded** costs you censorship resistance, whatever the owner promises.
+- **"On-chain and off-chain"** answers four questions: does the app run without other contracts, without anything from
+  outside, without keys, without a website?
+- **"The ways out"** lists every function that pays somebody, and what could stop that payment.
+
+The level is a preview by [ETHBEAT's public criteria](https://ethbeat.org/crops), made on your computer. It is not a review by
+ETHBEAT.
+
+</details>
+
+<details>
+<summary><b>Coming forks: how long is my code good for?</b></summary>
+<br>
+
+![The coming forks](docs/screenshots/forks.png)
+
+The line at the top runs from today to the day Ethereum stops changing. Your **expiry date** is the first upgrade with a change
+that touches your code and has no answer yet. With an answer for all of them, the page says **ready for ossification**: ready
+for an Ethereum that has stopped changing.
+
+- **"By what it touches in your code"** is the best place to begin: signatures, time, gas, storage. Open one, and you see your
+  functions that depend on it and the rule that survives the change.
+- **An answer** is a test that shows the code still works, or one sentence that says why the change does not matter here.
+
+The date counts answers. It does not say that the code has no bug.
+
+</details>
+
+<details>
+<summary><b>Gas: what does each function cost?</b></summary>
+<br>
+
+![The Gas page](docs/screenshots/gas.png)
+
+One bar for each function, and three lines across them: a token transfer, a Uniswap swap, an OpenSea sale. "46% of a swap" is
+easier to judge than "90,000 gas".
+
+- **Glamsterdam, Hegotá, If refunds go:** press one, and every bar moves to the price under those rules.
+- **The striped part of a bar** is storage your function creates. The next upgrade gives it a price of its own.
+- **"What can move these prices next"** names the changes that could make a function more expensive later.
+
+A figure appears once a gas test measured that function. Your AI writes those tests.
+
+</details>
+
+<details>
+<summary><b>Tests: what is tested, and which test comes next?</b></summary>
+<br>
+
+![The tests page](docs/screenshots/tests.png)
+
+- **The 15 steps** show how far your test framework is. Each one says what is still missing.
+- **"The plan in one look"** has one square for each thing a function has to be tested for. ✓ is covered. ? means that tests reach
+  the function, and somebody has to read whether they cover this point. Any other square is a test that is missing.
+- **Every test** stands at the bottom, with its id and the promise it holds.
+
+</details>
+
+<details>
+<summary><b>Documents: do my documents still say what the code does?</b></summary>
+<br>
+
+Your audit documents, how far each one is written, and the names in them that no longer exist in the code. Below them: your
+promises, your findings, the reasons of your design, and every other Markdown file of your project. The knowledge of Forkproof is
+here too, to read.
+
+</details>
+
+### Look at somebody else's project, or compare it with yours
+
+Two buttons at the top of every page take a GitHub link:
+
+| Button | What it does |
+| --- | --- |
+| **Import a project** | opens that project in your app, to look at. **Back to your project** brings yours back |
+| **Compare** | puts the two side by side: CROPS, the expiry date, gas, checks, auditors' lists, tests, and what each one depends on |
+
+![Two projects side by side](docs/screenshots/compare.png)
+
+It works with every public project that has the folder `forkproof/`, [as described below](#put-your-project-on-github). What you see
+is that project's own review of itself. The app shows it, never runs it, and does not check it.
+
+## How to add things
+
+Most things need no command: **save the file, and it is in the app.** For the rest, tell your AI, or do it by hand. Everything is a
+plain text file in your project.
+
+| I want to add ... | Tell your AI | Or by hand |
+| --- | --- | --- |
+| **a contract or a function** | "Add a function that ..., with its tests, its gas and its upgrades." | save the file. It appears on every page |
+| **a test** | "Write the next missing test." | [a name, a sentence, a check](#add-a-test) |
+| **the reason why a marked place is right** | "Answer this check: it is right because ..." | the two buttons on **Audit checks** |
+| **a price feed, a bot, a key, a website** | "Our app also needs ..." | [`.forkproof/dependencies.json`](#add-something-your-app-needs-from-outside) |
+| **the auditors' lists** | "Start the auditors' lists and answer them." | [`npx forkproof auditors --start`](#add-the-auditors-lists) |
+| **an answer to an upgrade** | "Answer the changes of the next upgrade." | [`test/roadmap/ties.json`](#add-an-answer-to-an-upgrade) |
+| **the price of a function** | "Measure the gas of ..." | [a gas test](#add-a-gas-figure) |
+| **a planted bug** | "Plant bugs and tell me which ones no test noticed." | [`npx forkproof mutate --propose`](#add-planted-bugs) |
+| **a problem you found** | "Record this as a finding, with its two tests." | [`audit/FINDINGS.md`](#add-a-finding-or-a-reason) |
+| **the reason of a design choice** | "Write down why we did it this way." | [`audit/WHY.md`](#add-a-finding-or-a-reason) |
+| **a document of your own** | | any `.md` file that git does not ignore shows on **Documents** |
+| **another project, to compare** | "Compare us with github.com/..." | the button **Compare** |
+
+#### Add a test
+
+A test has a name with an id, one sentence that says what it promises, and at least one check:
+
+```solidity
+/// @notice BTK4: a withdrawal of more than the balance is refused, and nothing moves.
+function test_BTK4_moreThanTheBalanceIsRefused() public {
+    vm.expectRevert(NoFunds.selector);
+    bank.take(balance + 1);
+}
+```
+
+`npx forkproof plan --next` proposes the id and the next test that is missing. `npx forkproof list-tests` writes the list of all
+of them into `audit/TESTS-LIST.md`.
+
+<details>
+<summary><b>What a good test looks like, in five lines</b></summary>
+<br>
+
+1. It promises **one thing**, and its sentence says which.
+2. It checks **numbers**, not only that the call went through.
+3. It has a **control**: the same call in a case that works, so that the test cannot pass for the wrong reason.
+4. It expects a **named error**, never just "some failure".
+5. It would **fail** if somebody planted the bug it is about.
+
+The rules, with an example for each: [`rules.md`](skills/forkproof/references/testing/rules.md) and
+[`templates.md`](skills/forkproof/references/testing/templates.md).
+
+</details>
+
+#### Add something your app needs from outside
+
+The app sees the contracts you call. It cannot see the server that sends a price, or the person who holds a key. Write them
+into `.forkproof/dependencies.json`, and they appear on **CROPS**:
+
+```json
+{
+  "dependencies": [
+    {
+      "kind": "server",
+      "name": "The bot that closes auctions",
+      "what": "Calls `close` when an auction is over.",
+      "stops": "Auctions stay open until somebody else calls it.",
+      "power": "It chooses the second. It cannot change the winner.",
+      "harden": "Anyone may call `close`.",
+      "operator": "Our team",
+      "used": ["Auction.close"]
+    }
+  ]
+}
+```
+
+There are 21 kinds, among them `oracle`, `role`, `press`, `automation`, `bridge`, `frontend`, `indexer`, `server` and `storage`.
+[The list explains each one](skills/forkproof/references/design/onchain-offchain.md), and how to design it out.
+
+#### Add the auditors' lists
+
+```bash
+npx forkproof auditors --start                # all twelve, and Forkproof's own sweep
+npx forkproof auditors --start sweep,cyf,tob  # or only some
+npx forkproof auditors --next                 # the next questions, with what to try for each
+```
+
+That writes `audit/SWEEP.md` and one file for each firm into `audit/external/`. A row is a question, and you or your AI fill its
+three empty cells:
+
+| Verdict | When | It must name |
+| --- | --- | --- |
+| `ALREADY SAFE` | a test holds it already | the test |
+| `NEW COVERAGE` | it holds, and you just wrote the test that says so | the test |
+| `READ` | no test can say it | what was read, and what it showed |
+| `BY DESIGN` | it does not hold, on purpose | the reason in `audit/WHY.md` |
+| `N/A` | your app has no such thing | why |
+| `OPEN FINDING` | it is a problem | the finding in `audit/FINDINGS.md` |
+
+`npx forkproof auditors --check` refuses an answer that does not stand, such as a test that does not exist. A row you leave empty
+stays "no answer yet", and the app shows it.
+
+#### Add an answer to an upgrade
+
+`npx forkproof forks` lists the changes of Ethereum that touch your code and have no answer. An answer goes into
+`test/roadmap/ties.json`: the test that shows it, or a note that says why it changes nothing here.
+
+```json
+{
+  "rows": {
+    "Glamsterdam|8038": {
+      "tests": ["VR1", "VG12"],
+      "note": "Dearer storage makes calls dearer and breaks none: no source reads the gas that is left."
+    }
+  }
+}
+```
+
+#### Add a gas figure
+
+A gas test measures one call and prints one line. The meter is in the test kit:
+
+```solidity
+/// forge-config: default.isolate = true
+/// @notice BG1: what a withdrawal costs.
+function test_BG1_withdrawal() public {
+    (GasMeter.Gauge memory g,) = GasMeter.measure(alice, address(bank), 0, abi.encodeCall(Bank.take, (100)));
+    emit log_string(GasMeter.line("BG1", "take, part of the balance", g));
+    assertTrue(g.ok, "BG1: the call landed");
+}
+```
+
+`npx forkproof gas` runs them and writes the table, and the function appears on **Gas**. Later, `npx forkproof gas --diff` names every
+call that became more expensive.
+
+#### Add planted bugs
+
+```bash
+npx forkproof mutate --propose   # reads your contracts, and writes a list of up to 60 small bugs
+npx forkproof mutate             # plants each one in a copy, and runs your tests on it
+```
+
+A bug that no test notices is called a survivor. For each one, write the test that is missing, or write why the change makes no
+difference. Your own files are never changed. You can add bugs of your own to `audit/mutants.json`: the best ones need to know
+what your app is for.
+
+#### Add a finding, or a reason
+
+- **A finding** goes into `audit/FINDINGS.md` with two tests: one proves the problem, one will prove that it is gone. While a
+  finding is open, the review cannot be published.
+- **A reason** goes into `audit/WHY.md`: what the code does, and what goes wrong without it. An auditor who reads it does not
+  report your choice as a bug.
+
+[`filled-documents.md`](skills/forkproof/references/working/filled-documents.md) shows both, filled in.
+
+## What it checks without being asked
+
+| When | What happens |
+| --- | --- |
+| **You save a file** | The open app reads the project again, within two seconds: checks, CROPS, upgrades, tests, documents. |
+| **A change is finished** | Your AI runs `scripts/check.sh` before it says "done". The setup writes that rule into your project. |
+| **You push to GitHub** | GitHub runs the same command, once you have added the workflow. |
+| **You prepare a release** | The same again, with long random runs, and with bugs planted in a copy to see whether the tests notice. |
+
+**What it never does by itself:** change a contract when you asked for tests or an audit, write over a file of yours,
+deploy, commit, push or publish.
+
+<details>
+<summary><b>What <code>scripts/check.sh</code> goes through</b></summary>
+<br>
+
+Once the build passes, it goes on to the end and then names every step that failed.
+
+1. **Build:** a clean build.
+2. **Tests:** the whole suite. A project without a test fails.
+3. **Size:** every contract, against the limit of the chain.
+4. **Dead code:** code that nothing uses.
+5. **Test list:** the written list, against the tests that exist.
+6. **Gas:** the gas table, against the code it was measured on.
+7. **Upgrades:** the tests you named as answers must exist. For a release, every scheduled change that touches your code
+   needs an answer.
+8. **Documents:** every function, test and finding they name must exist, and so must every test an auditors' list names.
+9. **Security checks:** a broken rule with no written answer fails.
+
+`bash scripts/check.sh --release` adds the long random runs, the tests that a list was answered with in `test/external/`, and the
+planted bugs.
+
+</details>
+
+<details>
+<summary><b>What the 56 security checks look for</b></summary>
+<br>
+
+They read your code the way the compiler reads it, not as text. 12 of them mark a broken rule, 38 ask a question that
+somebody has to answer, and 6 are notes.
+
+| Subject | For example |
+| --- | --- |
+| Gas, and calls that fail | code that depends on how much gas is left; a failed call that nobody notices |
+| Who is calling, signatures, time | a setup function anyone can call; an owner who can take money out; a written limit that no code applies; `tx.origin` |
+| Storage and deployment | `selfdestruct`; running the code of an address that can change; a compiler version with a known bug |
+| Tokens and value | a transfer whose answer is ignored; a deposit booked without measuring what arrived |
+| Prices from outside | a price used without reading how old it is; a pool's price read in the same call that uses it |
+| Math and rounding | a multiplication that can overflow; a division too early; a share that changes before what it earned is paid |
+| Steps anyone can block | a loop over a list that strangers can make longer; a payment to an address that can refuse it |
+| Calling back in | storage written after a call to the outside; a function without the lock that the others carry |
+| Code that can be reviewed | a function with no description; a change that announces nothing |
+
+</details>
+
+## The tests
+
+It makes a **test plan from your own functions**: what each one owes, what is covered and what is missing. Your AI writes
+the next test on the list until none is owed.
+
+**Why you can trust the result:**
+
+- **One test, one promise.** Each test says in one sentence what it protects, so you can read the list without reading code.
+- **A test must be able to fail.** Bugs are planted in a copy of your code. A bug that no test notices shows a test that is
+  missing.
+- **Testing never fixes.** A failing test becomes a finding, with its proof. The contract changes when you decide it.
+
+**What the test kit brings:**
+
+- **11 tokens.** One is ordinary. The other ten do what real tokens do and contracts do not expect: keep a fee, return
+  nothing, change balances, block an address, pause.
+- **Callers and price feeds that misbehave:** callers that call back or refuse a payment, and feeds that are old, zero or
+  silent.
+- **A gas meter** that uses the rules of the next upgrade and says why a call is expensive.
+- **A watch on storage:** a test fails when a call changes anything it should not touch.
+
+### How good are the results?
+
+We measured it, on three projects:
+
+| The trial | What happened |
+| --- | --- |
+| **A blind audit.** A small contract with 12 weaknesses planted on purpose, given to an AI that used Forkproof. Nobody told it what was wrong, or how many there were. | It proved **11 with a test each**, and wrote the twelfth down as a design choice for the developer to confirm. No false alarm. It left 72 new tests behind. |
+| **The example in this repository.** 172 bugs planted, one at a time. | Its tests caught **170**. The other 2 change nothing that anyone can observe. |
+| **A staking app built from zero with the skill.** 104 bugs planted. | Its tests caught **92**. 6 change nothing, and 6 showed a test that was missing, which is what the planting is for. |
+
+> [!NOTE]
+> These are three small projects, not a promise about yours. In the blind audit the AI saw most of the problems by reading
+> the code, so the trial does not show that the automatic checks find them alone. It showed the opposite for some of them:
+> five of the 56 checks exist because of what that trial taught us.
+
+<details>
+<summary><b>The 15 steps of the framework</b></summary>
+<br>
+
+Each step has a command that says when it is done. The full guide is
+[`framework.md`](skills/forkproof/references/testing/framework.md).
+
+| Step | What it adds |
+| --- | --- |
+| 0 | The build that ships: the tests use the same compiler settings as the deployment |
+| 1 | The world: the app deployed as it will be, with named people using it |
+| 2 | The first tests: one for each promise of every function people can call |
+| 3 | An id, a name and a sentence for every test, and the generated list |
+| 4 | Tokens and callers that misbehave, aimed at everything that moves value |
+| 5 | Random inputs (fuzz tests), each with a control that shows the test can fail |
+| 6 | Results checked against arithmetic the contract did not write |
+| 7 | Invariants: what must hold after any series of calls |
+| 8 | Gas and contract sizes, measured by the engine |
+| 9 | A test or a written answer for each coming change that touches the code |
+| 10 | Tests against the live chain, when the app uses deployed tokens or protocols |
+| 11 | Planted bugs, to see the tests notice them |
+| 12 | Findings: one test that proves the bug, one that guarantees it is gone |
+| 13 | The one command that runs it all, and the long runs |
+| 14 | Optional: mathematical proofs |
+
+</details>
+
+## The audit
+
+Say this to your AI:
+
+> Audit this. Do not change the contracts.
+
+It does not "look for bugs" and stop when it finds some. It works through this, in order:
+
+1. **What does the app promise, and to whom?** Without that, nobody can say what a bug is.
+2. **Every way in:** each function people can call, who may call it, and what it can move.
+3. **The sweep:** 326 kinds of bugs, one by one. Each gets an answer in writing.
+4. **The questions of twelve audit firms:** 1,062 of them, answered in the same way.
+5. **Planted bugs:** would your tests notice a mistake?
+6. **Findings:** each problem with a test that proves it, how bad it is, and ways to fix it. You choose the fix.
+
+### The twelve firms
+
+| Firm | Questions | Firm | Questions |
+| --- | ---: | --- | ---: |
+| [Trail of Bits](https://github.com/trailofbits/skills) | 110 | [QuillShield](https://github.com/quillai-network/quillshield_skills) | 76 |
+| [OpenZeppelin](https://github.com/OpenZeppelin/openzeppelin-skills) | 43 | [Zealynx Krait](https://github.com/ZealynxSecurity/krait) | 176 |
+| [Cyfrin](https://github.com/Cyfrin/audit-checklist) | 189 | [CD Security](https://github.com/CDSecurity/cdsecurity-skills) | 49 |
+| [Pashov Audit Group](https://github.com/pashov/skills) | 126 | [Panther](https://github.com/pantheraudits/move-auditor) | 80 |
+| [SlowMist](https://github.com/slowmist) | 61 | [Auditmos](https://github.com/auditmos/skills) | 86 |
+| [Hexens](https://github.com/Hexens/glider-skills) | 20 | [Decurity](https://github.com/Decurity/audit-checklists) | 46 |
+
+Each question is written in our own words, with a link to the firm's file and the version it came from. `npx forkproof auditors
+--newer` says when a firm changed its files since.
+
+> [!IMPORTANT]
+> **None of these firms saw, reviewed or endorsed Forkproof or your project.** They publish their questions for everybody.
+> The answers are yours. Forkproof does not replace an audit: it gets you ready for one.
+
+### Ready for an auditor
+
+Before auditors can find a mistake, they have to find out what the project is meant to do. That is what these documents
+tell them, so their time goes into looking for bugs.
+
+| An auditor asks | Your project answers in the folder `audit/` |
+| --- | --- |
+| What do you promise, and who may do what? | `SECURITY.md`: each promise, with the tests that hold it |
+| How does it work, and where is the money? | `ARCHITECTURE.md` |
+| Why is it built this way? | `WHY.md`: each choice, and what goes wrong without it |
+| What do you depend on? | `DEPENDENCIES.md` |
+| What did you try already? | `ATTACK-MAP.md`, `TESTS-LIST.md`, `SWEEP.md` and the folder `external/` |
+| Would your tests notice a bug? | `MUTATION.md`: the bugs planted, and the test that caught each |
+| Do your comments tell the truth? | `CLAIMS-MAP.md`: each promise in a comment, and its test |
+| What does it cost? | `GAS-COSTS.md` |
+| Will it survive the next upgrades? | `FORK-EXPOSURE.md` |
+| What did you find, and is it fixed? | `FINDINGS.md`: two tests for each finding |
+
+Some of them are generated from the code. The others start from it, and the parts only you can know say "not answered yet"
+until you answer. `npx forkproof add --auditors` also writes the page an auditor reads first.
+
+## Put your project on GitHub
+
+**The standard is one folder.** It is called `forkproof/`, it sits at the top of your public repository, and it holds the
+review of your project as a small website. With it, anybody can open your project in their own app, compare it with theirs,
+or read it in a browser.
+
+Say this to your AI:
+
+> Prepare my repository by the Forkproof standard.
+
+It does the work and asks before each commit. You look at the result, and you decide when it is public. Your repository
+then looks like this:
+
+```text
+your-app/
+├── README.md               what your app is, with a link to its review
+├── LICENSE
+├── AGENTS.md, GEMINI.md    the rules for any AI
+├── src/                    your contracts
+├── test/                   your tests, with the test kit
+├── audit/                  your audit documents, and the auditors' lists with your answers
+├── scripts/check.sh        the one command that checks everything
+├── .github/workflows/      GitHub runs that command, and publishes the review
+└── forkproof/              THE STANDARD: your review, as a website
+```
+
+> [!IMPORTANT]
+> The folder `forkproof/` contains your source code and your audit documents. Push it when they may be public.
+
+The review carries its date and its commit, and says that it is your own review and not an independent audit. After a change
+of the code, make it again: `scripts/check.sh` tells you when it is older than the code.
+
+<details>
+<summary><b>The same by hand, step by step</b></summary>
+<br>
+
+Run these in the folder of your project.
+
+1. **Set the project up**, with the workflow for GitHub and the page for auditors:
+
+   ```bash
+   npx forkproof add --ci --auditors --no-app
+   ```
+
+2. **Put the link of the review in your README now**, because the review includes your README. The link works after step 6:
+
+   ```markdown
+   [Forkproof review](https://<you>.github.io/<your repository>/)
+   ```
+
+3. **Finish what is open, then commit the code.** `bash scripts/check.sh` ends with `the gate is green`, and
+   `npx forkproof check-docs --strict` prints `every file in step`. The review names the commit it was made from, so the code is
+   committed first.
+4. **Make the review, and look at it.** Open `forkproof/index.html` from your disk:
+
+   ```bash
+   npx forkproof website --workflow
+   ```
+
+   It refuses, and says why, while the contracts do not compile, a finding is open, a broken rule has no answer, or a file
+   that git ignores would become public.
+5. **Commit the folder, and push.** Leave out only what `.gitignore` names.
+6. **Switch the website on, once.** In the repository's Settings, under Pages, choose the source "GitHub Actions". GitHub can
+   show the Pages of a private repository to everybody. Two more settings are worth it: a rule that requires the check
+   `gate` before a merge, and private vulnerability reporting, so that a bug can be told to you alone.
+
+**Is it right?** `npx forkproof website --check` says whether the review is in step with the code, and
+**Import a project** in the app, with your own link, shows your own review.
+
+[`website.md`](skills/forkproof/references/working/website.md) describes every file of the folder, for people who want to
+write a program that reads it.
+
+</details>
+
+## Ethereum's upgrades, in plain words
+
+Forkproof reads Ethereum's plans for you, and checks your code against them. This is what they come down to:
+
+| Upgrade | How sure is it? | What it does to a contract that is already deployed |
+| --- | --- | --- |
+| **Today** | live | An account of a person can hold code, so old ways of asking "is this a person?" prove nothing. |
+| **Glamsterdam** | scheduled for 26 January 2027 | Storing something new gets a price of its own, and storage prices change. Code with fixed amounts of gas can break. Contracts may be larger. |
+| **Hegotá** | partly scheduled | Accounts can sign with keys that resist a quantum computer. For accounts with code, a kind of signature that contracts rely on today stops working. |
+| **Izar** | its main part is scheduled | Ethereum's own consensus starts to resist quantum computers. Your contract sees nothing of it. Bridges do. |
+| **After that** | candidates and research | A new way of storing data, less time between blocks, separate prices for each kind of work. Time counted in blocks and old proofs of data break. |
+
+**PQAI** means "post-quantum and post-AI security", in the words of the
+[Ethereum Foundation](https://blog.ethereum.org/2026/12/08/pqai-2): cryptography that holds against a quantum computer, and
+against mathematics found with AI. **Lean Ethereum** is the name of the work that leads there.
+
+The registry was checked on 2026-12-22. Where the sources disagree about a date,
+[both readings are given](skills/forkproof/references/forks/disagreements.md), and
+[every source is listed](skills/forkproof/references/forks/sources.md).
+
+## The knowledge inside
+
+You do not have to read any of it. Your AI opens the part it needs, tells you what it means for your app, and brings you the
+choices with what each one costs.
+
+- **DeFi:** 276 design lessons, each with what goes wrong without it: custody, payouts, prices, rewards, wrappers, cross-chain
+  money, contracts nobody can change. And 21 kinds of things an app can depend on, with a way to design each one out.
+- **Ethereum's roadmap:** 187 changes, how sure each one is, what a contract sees of it and how to test it.
+- **Solidity:** one set of conventions for errors, rounding, transfers and storage, and the known traps of the compiler.
+- **Gas:** all figures use Glamsterdam's rules. The token transfer, the swap and the sale were measured on their
+  [real contracts](skills/forkproof/assets/landmarks/README.md).
+- **Auditing:** a full method, 326 kinds of bugs in 19 subjects, the lists of twelve firms, how to judge how bad a bug is, and a
+  filter for false alarms.
+
+## Keep it up to date
+
+Ethereum's plans move, so Forkproof moves too. Say this to your AI:
+
+> Update forkproof and tell me what changed.
+
+It tells you in plain words what is new and what it means for your app, and asks before it replaces anything. By hand:
+
+```bash
+npx forkproof@latest update            # what changed since your version
+npx forkproof@latest update --apply    # bring it to the newest version
+```
+
+<details>
+<summary><b>What an update touches, and what it leaves alone</b></summary>
+<br>
+
+- **Your own changes stay.** It names the files you changed and leaves them to you. A copy it replaces is moved to a
+  temporary folder, not deleted.
+- **It renews the copies you installed as well.** Add `--project your-app`, and it also renews the rules and the test kit in
+  your app.
+- **It sends nothing about you or your code.** It only downloads this repository. [`CHANGELOG.md`](CHANGELOG.md) lists every
+  version.
+- **As a Claude Code plugin:** `claude plugin marketplace update eth-pqai-forkproof-skill`, then
+  `claude plugin update forkproof@eth-pqai-forkproof-skill`.
+
+</details>
+
+## Other ways to install it
+
+`npx forkproof add` is the short way. These are the others.
+
+<details>
+<summary><b>Only the skill, for every project on your computer</b></summary>
+<br>
+
+This copies it to where your AI looks for it, and never writes over a copy that is there:
+
+```bash
+npx forkproof install
+```
+
+</details>
+
+<details>
+<summary><b>Without Node, with git</b></summary>
+<br>
+
+Download it once, then send your AI one message in the folder of your app.
+
+```bash
+git clone https://github.com/glue-finance/eth-pqai-forkproof-skill ~/eth-pqai-forkproof-skill
+```
+
+> Read ~/eth-pqai-forkproof-skill/START-HERE.md and follow it. I want to build ...
+
+To install it by hand from that download:
+
+```bash
+# Codex, Cursor, GitHub Copilot, Gemini CLI
+mkdir -p ~/.agents/skills
+cp -R ~/eth-pqai-forkproof-skill/skills/forkproof ~/.agents/skills/
+
+# Claude Code
+mkdir -p ~/.claude/skills
+cp -R ~/eth-pqai-forkproof-skill/skills/forkproof ~/.claude/skills/
+```
+
+</details>
+
+<details>
+<summary><b>With your AI's own installer</b></summary>
+<br>
+
+| Your AI | The command |
+| --- | --- |
+| Claude Code, typed inside it | `/plugin marketplace add glue-finance/eth-pqai-forkproof-skill`, then `/plugin install forkproof@eth-pqai-forkproof-skill`. Its name is then `/forkproof:forkproof` |
+| Codex, in a terminal | `codex plugin marketplace add glue-finance/eth-pqai-forkproof-skill`, then install Forkproof from the list of plugins |
+| Gemini CLI, in a terminal | `gemini extensions install https://github.com/glue-finance/eth-pqai-forkproof-skill` |
+| Many others, with [skills.sh](https://skills.sh) | `npx skills add glue-finance/eth-pqai-forkproof-skill` |
+
+</details>
+
+<details>
+<summary><b>How to call it by name</b></summary>
+<br>
+
+An AI may skip a skill for a short question. The name leaves no doubt:
+
+| Your AI | How you call it |
+| --- | --- |
+| **Claude Code**, **GitHub Copilot** | `/forkproof` |
+| **Codex** | `$forkproof` |
+| **Cursor** | type `/` and pick `forkproof` |
+| **Gemini CLI** | write "use the forkproof skill", and say yes when Gemini asks to activate it |
+
+If your AI was already open and does not see it, close it and open it again.
+
+</details>
+
+<details>
+<summary><b>Inside your own program</b></summary>
+<br>
+
+If you build an agent or a tool for developers, add the package with `npm install forkproof`, and it tells you where the files
+are. Importing it runs nothing:
+
+```js
+import { skill, startHere, version } from "forkproof";
+
+skill      // the folder of the skill, the one that holds SKILL.md. Give it to your agent
+startHere  // the page any AI reads first
+version    // for example "1.0.0"
+```
+
+</details>
+
+<details>
+<summary><b>In a chat on a website (ChatGPT, Claude, Gemini)</b></summary>
+<br>
+
+A chat that cannot open your files can still use the knowledge. It cannot compile or test, and it should say so.
+
+1. Attach [`START-HERE.md`](START-HERE.md) and [`SKILL.md`](skills/forkproof/SKILL.md), and write what you want.
+2. It names the page it needs next. Attach that one too.
+3. For contracts you already have, attach the contracts and the report that this command writes:
+
+   ```bash
+   npx forkproof review --report > report.md
+   ```
+
+Claude's website also takes the whole skill: make a ZIP of the folder `skills/forkproof` of this repository, then
+[upload it as a skill](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+
+</details>
+
+## Every command
+
+Your AI runs these for you. In the folder of your project, `npx forkproof help` lists them too.
+
+| Command | What it does |
+| --- | --- |
+| `npx forkproof add` | adds Forkproof to the project: it shows every file, asks, and opens the app |
+| `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data |
+| `npx forkproof plan --next` | names the next step of the tests, and the tests still missing |
+| `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--check` finds answers that do not stand |
+| `npx forkproof mutate` | plants bugs in a copy, and says which test noticed. `--propose` writes the first list |
+| `npx forkproof forks` | the coming changes that touch the code and have no answer, and the expiry date |
+| `npx forkproof gas` | measures the gas. `--diff` names every call that became more expensive |
+
+<details>
+<summary><b>The rest of them</b></summary>
+<br>
+
+| Command | What it does |
+| --- | --- |
+| `npx forkproof install` | copies the skill to where your AI looks for it, for every project |
+| `npx forkproof init` | only the files of the project, without the skill and the app. `--dry-run` shows them and writes nothing |
+| `npx forkproof list-tests` | writes the list of all tests, each with its promise |
+| `npx forkproof sizes` | contract sizes, against the limits |
+| `npx forkproof check-docs` | documents that no longer match the code |
+| `npx forkproof claims` | the promises in your comments, and the test that holds each |
+| `npx forkproof dead-code` | code that nothing uses |
+| `npx forkproof website --workflow` | writes the review as a website, in the folder `forkproof/` |
+| `npx forkproof deployed ...` | after a deployment: is the code on the chain the code you tested? |
+| `npx forkproof update` | is there a newer version, and what changed? |
+| `npx forkproof selftest` | does Forkproof work on this computer? |
+
+Each one is a Python script in [`skills/forkproof/scripts/`](skills/forkproof/scripts/), and runs without Node as well:
+`python3 <the skill>/scripts/review.py your-app`. `--help` after any command says more about it.
+
+</details>
+
+### Try the example
+
+[`examples/vault/`](examples/vault/) is a small vault that went through everything on this page. It contains one of each thing a
+real app depends on: a token, a price feed, a yield source, an owner, a step anyone may press, a signature.
+
+```bash
+git clone https://github.com/glue-finance/eth-pqai-forkproof-skill ~/eth-pqai-forkproof-skill
+cd ~/eth-pqai-forkproof-skill/examples/vault
+forge install --no-git foundry-rs/forge-std                  # the example's tests need it
+forge test
+npx forkproof review                                         # the app, on the example
+```
+
+Nothing of the example goes into your project. You can delete the folder `examples/` whenever you like.
+
+## Questions
+
+<details>
+<summary><b>Does it replace an audit?</b></summary>
+<br>
+
+No. It gets your code, tests and documents ready for one. People who did not write the code find other things.
+
+</details>
+
+<details>
+<summary><b>If every page is green, is my code safe?</b></summary>
+<br>
+
+Not proven. The checks look for known patterns, and the expiry date counts the answers you gave. Neither one shows that no
+bug exists.
+
+</details>
+
+<details>
+<summary><b>Will it change my contracts?</b></summary>
+<br>
+
+Only when you ask for it. Ask for tests or an audit, and the contracts stay as they are.
+
+</details>
+
+<details>
+<summary><b>Does my code leave my computer?</b></summary>
+<br>
+
+The app and the tools send it nowhere. The app runs on your computer only, and asks GitHub for a file only when you import a
+project. Your AI is a separate matter: it sends what it reads to its own provider, as it does in every project.
+
+</details>
+
+<details>
+<summary><b>Which AIs does it work with?</b></summary>
+<br>
+
+It is made for any AI that can read files and run commands. By 2026-12-25 it was tried on macOS with Claude Code, and with
+the Codex program running an open model. For Cursor, GitHub Copilot and Gemini CLI the instructions come from their
+documentation, and it has not been run there yet. The same goes for Linux, for Windows (use WSL) and for the two GitHub
+workflows.
+
+</details>
+
+<details>
+<summary><b>Which projects can it read?</b></summary>
+<br>
+
+Solidity, with Foundry, with Hardhat or as a plain folder. The test kit and the gas meter need Foundry. It does not read
+Vyper.
+
+</details>
+
+<details>
+<summary><b>Why are the gas figures different from what I pay today?</b></summary>
+<br>
+
+They use the rules that start on 26 January 2027. Until that day Ethereum charges the older prices. The figures for later
+upgrades come from proposals, and can still move.
+
+</details>
+
+<details>
+<summary><b>The app does not open, or shows the wrong project</b></summary>
+<br>
+
+- **It says that it may not open a port:** your AI runs its commands in a closed box. Run `npx forkproof review` yourself in a
+  terminal.
+- **It shows the example:** run the command again in the folder that holds your `foundry.toml`. Your project takes its place.
+- **Another project is open already:** yours opens beside it, at the next free address. The terminal prints which one.
+- **"The contracts do not compile":** the page shows what the compiler said. Fix it and save, and the page reads it again.
+- **Anything else:** `npx forkproof selftest` says what is missing on your computer.
+
+</details>
+
+<details>
+<summary><b>How do I compare two projects fairly?</b></summary>
+<br>
+
+With care. Both reviews were written by their own authors. Two of them side by side do not say which project is safer.
+
+</details>
+
+<details>
+<summary><b>What is out of scope?</b></summary>
+<br>
+
+Things built to rob their own users, such as a token written to steal from the people who choose it. An input that makes
+somebody else lose money is in scope.
+
+</details>
+
+### Words you will meet
+
+| Word | What it means here |
+| --- | --- |
+| **Fork** | an upgrade of Ethereum |
+| **Expiry date** | the first upgrade with a change that touches your code and has no answer yet |
+| **Ossification** | the day Ethereum stops changing its rules |
+| **CROPS** | censorship resistance, open source, privacy, security. The level, 0 to 4, is how many of the four are good, by [ETHBEAT's public criteria](https://ethbeat.org/crops). It is your own preview, not a review by ETHBEAT |
+| **Gate** | the one command, `scripts/check.sh`, that has to pass before a change is done |
+| **Sweep** | going through every known kind of bug, one by one, with a written answer for each |
+| **Finding** | a problem somebody found, with a test that proves it |
+| **Planted bug** | a small mistake put into a copy of your code on purpose, to see whether a test notices |
+| **Invariant** | something that must be true after any series of calls, such as "the vault never owes more than it holds" |
+
+## Where the knowledge comes from
+
+- **The design lessons and the working rules** come from building and auditing a DeFi protocol that nobody can change, over
+  many rounds of findings and fixes. They are written for any project.
+- **The kinds of bugs and the firms' lists** are built from the public checklists of audit firms and researchers, in our own
+  words. [The sources are listed here](skills/forkproof/references/audit/bug-classes/ATTRIBUTION.md).
+- **The roadmap** comes from the texts of the EIPs (Ethereum's own proposals) and the notes of the core developers' calls.
+
+## Contributing and licence
+
+Something is missing or wrong? [Open an issue](https://github.com/glue-finance/eth-pqai-forkproof-skill/issues), or read
+[`CONTRIBUTING.md`](CONTRIBUTING.md): it says how to add a check, a lesson, a firm's list or a change of the roadmap.
+
+MIT, by lalilulel0x and Glue Finance: see [`LICENSE`](LICENSE). The bug-class files and the firms' lists summarise public material
+under [its own licences](skills/forkproof/references/audit/bug-classes/ATTRIBUTION.md).

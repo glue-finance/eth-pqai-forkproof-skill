@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# build output of the example
+examples/*/out/
+examples/*/cache/
+examples/*/out-*/
+examples/*/cache-*/
+examples/*/audit-poc/
+examples/*/lib/
+examples/*/.forkproof/cache/

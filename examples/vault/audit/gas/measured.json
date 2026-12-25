@@ -1,0 +1,10 @@
+{
+ "about": "Written by gas_table.py: when each gas ledger was measured, with what, and a hash of the contracts' code (comments left out).",
+ "ledger": {
+  "amsterdam": {
+   "at": "2026-12-25",
+   "code": "347cb1bfdf7ffe68",
+   "with": "forge 1.10.1; hardfork `amsterdam`; solc 0.8.28; optimizer true, 200 runs; via_ir false"
+  }
+ }
+}

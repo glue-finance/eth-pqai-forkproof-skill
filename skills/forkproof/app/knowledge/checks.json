@@ -1,0 +1,619 @@
+{
+ "about": "The checks the review app runs on a project's contracts. Each one finds a PATTERN in the compiler's program tree; none proves that a bug is absent. `sev`: `fail` = the code does what a rule of the skill says not to do (change it, or write the reason for that one place); `look` = the scanner cannot decide: a person or an agent reads the place and writes the answer; `note` = worth knowing, nothing to do by default. `ref` is a file of the skill's references. The detection of each id is in server/checks.py; server/selftest.py fails when an id here has no detector or a detector has no row here.",
+ "severities": {
+  "fail": "breaks a rule",
+  "look": "to read and answer",
+  "note": "note"
+ },
+ "groups": [
+  {
+   "id": "gas",
+   "title": "Gas, and calls that fail",
+   "intro": "A contract that reads gas, caps it, or goes on after a failed inner call is the first thing a gas repricing breaks. The default: nothing reads gas, and a call that fails reverts."
+  },
+  {
+   "id": "identity",
+   "title": "Who the caller is, signatures, time",
+   "intro": "Authorise by msg.sender, measure time in seconds, and treat a signature as a thing that can stop working for an account."
+  },
+  {
+   "id": "state",
+   "title": "State, the contract's own balance, deploys",
+   "intro": "What the coming forks reprice or reshape: created storage, marks that outlive a call, code size, children deployed from carried bytecode."
+  },
+  {
+   "id": "tokens",
+   "title": "Tokens and value",
+   "intro": "Tokens do not all behave like the standard: some keep a part of a transfer, some return nothing, some refuse. Book what arrived."
+  },
+  {
+   "id": "prices",
+   "title": "Prices and facts from outside",
+   "intro": "A price is the one input an attacker or a stalled feed can change without touching the contract. Ask of every price: how old may it be, can it be zero or negative, and can one transaction move it."
+  },
+  {
+   "id": "math",
+   "title": "Math and rounding",
+   "intro": "Who receives the dust, and whether an intermediate product can overflow before the division."
+  },
+  {
+   "id": "liveness",
+   "title": "Liveness and steps anyone can grow or block",
+   "intro": "A payee that refuses, a list a stranger can lengthen, a step nobody is paid to press: each can stop somebody else's exit."
+  },
+  {
+   "id": "reentry",
+   "title": "Re-entry and the order of calls",
+   "intro": "Code of a third party runs inside the call; what did the contract write before it, and what after?"
+  },
+  {
+   "id": "hygiene",
+   "title": "Code that can be reviewed",
+   "intro": "Small habits that make the next reader, human or machine, faster and harder to fool."
+  }
+ ],
+ "rules": [
+  {
+   "id": "GAS-1",
+   "group": "gas",
+   "sev": "fail",
+   "title": "Reads gasleft()",
+   "rule": "Nothing reads gas: no gasleft(), no difference of two gas readings, no decision taken from the gas that is left.",
+   "why": "With EIP-8037 a state-gas reservoir sits beside the gas that gasleft() shows, so the reading can rise and no longer bounds what a callee may spend. A figure compared with it is a guess after the next repricing.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 1"
+  },
+  {
+   "id": "GAS-2",
+   "group": "gas",
+   "sev": "fail",
+   "title": "Gives a call a fixed amount of gas",
+   "rule": "Forward all the gas to an inner call. Never write {gas: N} or a gas number in an assembly call.",
+   "why": "Prices move at every fork: a cap that was generous becomes too small and strands honest users, and with the reservoir a cap no longer limits what the callee spends on new state.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 1"
+  },
+  {
+   "id": "GAS-3",
+   "group": "gas",
+   "sev": "fail",
+   "title": "Sends the native coin with transfer() or send()",
+   "rule": "Do not use address.transfer or address.send: they give the receiver a fixed 2,300 gas.",
+   "why": "A receiver that is a contract wallet, or any receiver after a repricing, can need more than the stipend; the payment then fails for a reason the receiver cannot fix.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 1"
+  },
+  {
+   "id": "GAS-4",
+   "group": "gas",
+   "sev": "fail",
+   "title": "Reads gas in assembly outside a call's gas argument",
+   "rule": "In assembly, gas() is only the first argument of a call that forwards everything. Any other use reads gas.",
+   "why": "The same reason as gasleft(): the figure does not mean what the code assumes once state gas is separate.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 1"
+  },
+  {
+   "id": "CALL-1",
+   "group": "gas",
+   "sev": "look",
+   "title": "Goes on after a call that failed (try / catch)",
+   "rule": "A failed inner call reverts the whole transaction. A place that goes on after one exists only with a written reason for that one place, and only if the failure branch is an outcome the caller could have chosen anyway, stores nothing later calls trust, and leaves the value where a later call can still do the right thing.",
+   "why": "The caller can force an inner call to fail by the gas it sends, so every catch branch must be read as 'the caller may choose this branch'.",
+   "ref": "references/forks/forkproof.md",
+   "refNote": "the test of a tolerated failure",
+   "ask": "Class this place: REVERTS, TOLERATED (all three conditions hold: say why) or DECIDES FOR GOOD (a defect)."
+  },
+  {
+   "id": "CALL-2",
+   "group": "gas",
+   "sev": "look",
+   "title": "Low-level call whose result may not be checked",
+   "rule": "The success flag of every low-level call is tested, and a failure reverts unless this place has its written reason.",
+   "why": "An unchecked failure lets the function go on as if the payment or the callback had happened.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 2",
+   "ask": "Is the flag tested on every path? What happens when it is false?"
+  },
+  {
+   "id": "CALL-3",
+   "group": "gas",
+   "sev": "fail",
+   "title": "Writes storage in a catch branch",
+   "rule": "Never store a fact learned from a call that failed.",
+   "why": "The caller can force the failure, so the stored 'answer' is the caller's choice, kept for every later user: a flag such as 'this token has no hook' or a zero where a figure belongs.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 3"
+  },
+  {
+   "id": "CALL-4",
+   "group": "gas",
+   "sev": "fail",
+   "title": "A token read that fails is taken as a default",
+   "rule": "Where value is priced or booked, a balanceOf or totalSupply that fails reverts the call. A default on failure belongs in views only.",
+   "why": "A failed read taken as zero prices a share on a wrong base, and the caller may force the failure.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 4"
+  },
+  {
+   "id": "CALL-5",
+   "group": "gas",
+   "sev": "look",
+   "title": "Throws away an answer that another caller uses",
+   "rule": "What a function that moves value measured is what the books must use. Every caller reads its answer, or says why it does not need it.",
+   "why": "A function that pulls a token and answers what arrived is only as good as its callers. The one that drops the answer books the amount it asked for, and a token that keeps a part of each transfer leaves the last person short.",
+   "ref": "references/audit/bug-classes/03-measured-deltas-and-token-weirdness.md",
+   "ask": "What does the other caller do with this answer? What is booked here in its place, and can the two differ?"
+  },
+  {
+   "id": "ID-1",
+   "group": "identity",
+   "sev": "fail",
+   "title": "Uses tx.origin",
+   "rule": "Authorise by msg.sender only. Never read tx.origin.",
+   "why": "`msg.sender == tx.origin` already fails as a test for 'a person': since EIP-7702 (live) an account with a key can run code, and it passes the test while a contract acts through it. With frame transactions (EIP-8141, scheduled) tx.origin is the frame's caller, which can be a shared entry point anyone can act as, or a contract.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 8"
+  },
+  {
+   "id": "ID-2",
+   "group": "identity",
+   "sev": "look",
+   "title": "Asks whether an address holds code",
+   "rule": "Do not use code.length, extcodesize or extcodehash to mean 'this is a person' or 'this is a token'.",
+   "why": "An account's code can appear and change (EIP-7702 delegations today, more in the coming forks), and a contract under construction has no code yet.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 8",
+   "ask": "What does the answer decide here? Is the decision still right when the address gains or loses code later?"
+  },
+  {
+   "id": "SIG-1",
+   "group": "identity",
+   "sev": "look",
+   "title": "Checks a signature (ecrecover, a recover library, ERC-1271)",
+   "rule": "Prefer no signature. Where one is unavoidable: an empty or zero result is a failure, no fixed gas, ERC-1271 for accounts with code, a nonce and a deadline, and never 'a signature is permanent consent'.",
+   "why": "ecrecover is scheduled to return empty output for an account that holds real code, and accounts are moving to keys ecrecover cannot check.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 9",
+   "ask": "What is signed (chain id, contract, nonce, deadline)? What happens for a signer whose account holds code?"
+  },
+  {
+   "id": "SIG-2",
+   "group": "identity",
+   "sev": "look",
+   "title": "Calls permit()",
+   "rule": "A permit can be used by anyone who sees it first. The call that carries it must work when the allowance is already set.",
+   "why": "A copied permit makes the carrying transaction revert unless its failure is tolerated, and tolerating it is only safe when the step after it fails by itself without the allowance.",
+   "ref": "references/audit/bug-classes/13-signatures-and-replay.md",
+   "ask": "If somebody else submits this permit first, does the user's call still land?"
+  },
+  {
+   "id": "TIME-1",
+   "group": "identity",
+   "sev": "look",
+   "title": "Reads block.number",
+   "rule": "Measure time in seconds from block.timestamp, never in blocks or slots.",
+   "why": "Slot time is a candidate for shortening (12 s to 10 s, then further): a duration counted in blocks ends sooner than its author meant.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 7",
+   "ask": "Is this a duration or a rate? Then it must be seconds. An id or a snapshot key may stay a block number."
+  },
+  {
+   "id": "TIME-2",
+   "group": "identity",
+   "sev": "look",
+   "title": "Narrows a timestamp to 32 bits or fewer",
+   "rule": "A clock is wide enough for the contract's whole life, or wraps with arithmetic that never reverts on an exit path.",
+   "why": "A 32-bit second count ends in 2106; a narrower one sooner. A checked cast that reverts then locks the exit it sits on.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 7",
+   "ask": "When does this field overflow, and what does the code do on that day?"
+  },
+  {
+   "id": "TIME-3",
+   "group": "identity",
+   "sev": "look",
+   "title": "Reads a block hash, a blob hash or the beacon randomness",
+   "rule": "Do not verify inside an immutable contract a format the roadmap replaces, and do not take a block hash as a random number.",
+   "why": "History windows shrink in hours when slots shorten, blob formats are candidates for replacement, and whoever builds the block chooses what it contains.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rules 13 and 14",
+   "ask": "What breaks here if the lookback window is shorter, or the format changes?"
+  },
+  {
+   "id": "ACC-1",
+   "group": "identity",
+   "sev": "fail",
+   "title": "Anyone can set the contract up or take a role",
+   "rule": "A function that sets up ownership, a role or core settings runs once and only for its intended caller.",
+   "why": "Whoever calls it first, or again, becomes the owner, or holds the role.",
+   "ref": "references/audit/bug-classes/12-clones-proxies-storage.md"
+  },
+  {
+   "id": "ACC-2",
+   "group": "identity",
+   "sev": "look",
+   "title": "A privileged caller sends value out of the contract",
+   "rule": "A role moves only what the books say belongs to nobody else: a fee already set aside, tokens nobody deposited. It never reaches what users are owed.",
+   "why": "An entry point that only an owner may call and that sends tokens or the coin out is the shape of every incident in which a team, or the thief of its key, took the users' funds. If the caller chooses the amount or the token, the contract's whole balance is behind one key.",
+   "ref": "references/audit/bug-classes/01-access-and-entry-points.md",
+   "ask": "What bounds the amount and the token here? Can this call take what a user is owed? Write the answer under what this role can and cannot do in audit/SECURITY.md."
+  },
+  {
+   "id": "ACC-3",
+   "group": "identity",
+   "sev": "look",
+   "title": "A privileged caller can replace an address this contract calls",
+   "rule": "An address the contract calls or prices with is fixed at deployment, or its replacement is bounded: a delay users can act in, a list of allowed targets, a check of what the new address answers.",
+   "why": "Whoever holds the role, or steals its key, can point the contract at code of its own: a feed that answers any price, a token that pays nothing, a strategy that keeps the funds. Every check made on the old address says nothing about the new one.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md",
+   "ask": "What is the worst the new address can do to the users' funds, and what stops a wrong or hostile one? Write the answer under what this role can and cannot do in audit/SECURITY.md."
+  },
+  {
+   "id": "ACC-4",
+   "group": "identity",
+   "sev": "look",
+   "title": "A role is handed over in one step",
+   "rule": "Hand a role over in two steps: the holder offers it, and the new holder accepts it from its own address.",
+   "why": "One call with a mistyped address, or an address nobody holds the key of, loses the role for good, with everything only that role can do.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md",
+   "ask": "What is lost for good if the new address is wrong? If the answer is nothing the users need, say so; otherwise offer and accept."
+  },
+  {
+   "id": "ACC-5",
+   "group": "identity",
+   "sev": "note",
+   "title": "A role nobody can hand over or give up",
+   "rule": "Decide on purpose whether a role can move: a role that is fixed for ever is written down as that, with what happens to each thing only it can do when its key is lost or stolen.",
+   "why": "The address is set when the contract is created and no function replaces it. If its key is lost, whatever only this role can do is never done again: a pause it set stays, a feed it should replace is never replaced. If its key is stolen, nobody can take the role back.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md"
+  },
+  {
+   "id": "ACC-6",
+   "group": "identity",
+   "sev": "look",
+   "title": "A stated limit that no code applies",
+   "rule": "A limit the contract states is compared in the function that sets the value. A limit nobody reads is a promise the code does not keep.",
+   "why": "A public `MAX_FEE` of 20% tells every reader that the fee stays under it. When the setter compares with something else, or with nothing, the owner can set 100% while the constant still says 20%.",
+   "ref": "references/audit/bug-classes/15-centralisation-and-settings.md",
+   "ask": "Which function should compare with it? Call that function with a value over the limit: is it refused?"
+  },
+  {
+   "id": "BAL-1",
+   "group": "state",
+   "sev": "look",
+   "title": "Reads the contract's own native balance",
+   "rule": "Never assert the contract's own balance and never compute a value from it. Book what was pulled.",
+   "why": "Anyone can add native coin to an address without running its code, so the balance is at least the books, never equal to them.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 10",
+   "ask": "Does an amount, an equality or a require depend on this figure? What does a stranger's unasked coin do to it?"
+  },
+  {
+   "id": "STORE-1",
+   "group": "state",
+   "sev": "look",
+   "title": "Writes transient storage",
+   "rule": "A mark meant to last one call is cleared at the exit of the call that set it, and is right when the same transaction calls the contract again.",
+   "why": "Several top-level calls in one transaction are possible today from any batching wallet and become routine with frame transactions; a mark left behind is met by the next call.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 6",
+   "ask": "Is every mark cleared on every exit path? Is there a test of two calls in one transaction?"
+  },
+  {
+   "id": "STORE-2",
+   "group": "state",
+   "sev": "look",
+   "title": "A lock or flag kept in ordinary storage, set and reset in one call",
+   "rule": "Keep per-call locks and flags in transient storage. A refund is never the reason for a design.",
+   "why": "A storage slot set and cleared in one call is paid at storage prices and relies on a refund that the roadmap has tried to remove more than once.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 5",
+   "ask": "Can this flag live in transient storage?"
+  },
+  {
+   "id": "COMP-1",
+   "group": "state",
+   "sev": "fail",
+   "title": "This compiler clears the wrong kind of storage",
+   "rule": "With the IR pipeline, compile with solc 0.8.34 or newer when a contract uses `delete` on a transient variable and on a storage variable.",
+   "why": "solc 0.8.28 to 0.8.33 with `via_ir` give the two deletes one shared helper when the variables have the same type, so the delete the compiler meets second clears the other kind of storage. Two outcomes were reproduced on 0.8.28 and 0.8.33: a `delete` of a transient lock leaves the lock set and writes zero over the stored variable instead (a total, an owner); or a `delete` of the stored variable clears the transient word and leaves the stored value as it was. Correct on 0.8.34 and newer, and without the IR pipeline; writing `= 0` instead of `delete` also avoids it.",
+   "ref": "references/testing/compiler-pitfalls.md"
+  },
+  {
+   "id": "DEPLOY-1",
+   "group": "state",
+   "sev": "look",
+   "title": "Deploys a contract, or uses a contract's creation code",
+   "rule": "A contract that deploys a child from bytecode it carries says which features stop if that child can no longer be deployed, and freezes the child's creation code and salts when an address is computed from them.",
+   "why": "A later fork can refuse a deployment that today's bytecode makes, and an address computed on another chain from this build's code is wrong for another build.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 15",
+   "ask": "What depends on this deploy working forever? Is the child's creation code pinned by a test?"
+  },
+  {
+   "id": "DEPLOY-2",
+   "group": "state",
+   "sev": "look",
+   "title": "Runtime size against the limits",
+   "rule": "Check every runtime against the size limit of the chain it ships on, and its deploy cost against that chain's block gas limit.",
+   "why": "Today's limit is 24,576 bytes (EIP-170). Glamsterdam's EIP-7954 raises it to 65,536, and prices each byte of deployed code in state gas, so a large runtime may not fit one block's budget.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 12"
+  },
+  {
+   "id": "PRE-1",
+   "group": "state",
+   "sev": "look",
+   "title": "Calls a precompile",
+   "rule": "Call a precompile with all the gas and never depend on its price or on its existence at that address.",
+   "why": "Three precompiles are candidates to become EVM code at the same addresses, at another cost; others are proposed for removal.",
+   "ref": "references/forks/forkproof-rules.md",
+   "refNote": "rule 13",
+   "ask": "Is the gas forwarded whole? Is an empty answer treated as a failure?"
+  },
+  {
+   "id": "SD-1",
+   "group": "state",
+   "sev": "fail",
+   "title": "Uses selfdestruct",
+   "rule": "Do not use SELFDESTRUCT.",
+   "why": "It no longer removes code or storage outside the creation transaction, and it is scheduled to become a plain transfer of the balance.",
+   "ref": "references/forks/hegota.md"
+  },
+  {
+   "id": "DELEG-1",
+   "group": "state",
+   "sev": "look",
+   "title": "Delegatecalls an address that is not fixed",
+   "rule": "A delegatecall runs somebody's code on this contract's storage and balance. Its target is a constant, an immutable, or governed by a rule written beside it.",
+   "why": "Whoever can change the target owns everything the contract holds.",
+   "ref": "references/audit/bug-classes/12-clones-proxies-storage.md",
+   "ask": "Who can change the target, and what would the new code be able to take?"
+  },
+  {
+   "id": "TOK-1",
+   "group": "tokens",
+   "sev": "fail",
+   "title": "Ignores the answer of an ERC-20 transfer or approve",
+   "rule": "Check what a token's transfer, transferFrom or approve answers, and accept a token that answers nothing.",
+   "why": "Some tokens return false instead of reverting, and some return no data at all. A call whose answer is thrown away goes on after a transfer that moved nothing.",
+   "ref": "references/audit/bug-classes/03-measured-deltas-and-token-weirdness.md"
+  },
+  {
+   "id": "TOK-2",
+   "group": "tokens",
+   "sev": "look",
+   "title": "Pulls tokens without measuring what arrived",
+   "rule": "Book what arrived, measured as the balance after less the balance before, never the amount that was asked.",
+   "why": "A token can keep a part of every transfer. Booking the asked amount credits the depositor with money the contract does not hold, and the last to leave pays for it.",
+   "ref": "references/audit/bug-classes/03-measured-deltas-and-token-weirdness.md",
+   "ask": "If the token keeps 1% of the transfer, who is short at the end?"
+  },
+  {
+   "id": "TOK-3",
+   "group": "tokens",
+   "sev": "look",
+   "title": "Reads its own token balance",
+   "rule": "Never price a share on balanceOf(address(this)) alone: keep a ledger of what was booked.",
+   "why": "Anyone can send tokens to the contract. A price that reads the raw balance moves with a donation, which is the first-depositor attack and its relatives.",
+   "ref": "references/audit/bug-classes/06-share-vault-economics.md",
+   "ask": "Is this read a measurement around a transfer (fine) or a price (a donation moves it)?"
+  },
+  {
+   "id": "TOK-4",
+   "group": "tokens",
+   "sev": "look",
+   "title": "Reads a token's answer as a bool",
+   "rule": "Move a token through a wrapper that accepts the answer `true` and no answer at all, unless every token this contract will ever hold is known to answer a bool.",
+   "why": "Some widely held tokens answer nothing on transfer, transferFrom and approve (USDT on Ethereum mainnet is one). A typed call that expects a bool reverts when it decodes the empty answer. For such a token every path through this line is closed: a deposit fails, and so does a repayment, a liquidation or a withdrawal.",
+   "ref": "references/audit/bug-classes/03-measured-deltas-and-token-weirdness.md",
+   "ask": "Which tokens will pass through this line? If the list is open, or holds a token that answers nothing, use a safe-transfer wrapper and aim the kit's token that returns nothing at this entry point."
+  },
+  {
+   "id": "ORACLE-1",
+   "group": "prices",
+   "sev": "look",
+   "title": "A feed's answer is used without reading its age",
+   "rule": "Read the time of every answer a feed gives, compare it with the oldest answer the app accepts, and refuse an older one.",
+   "why": "A feed that stops updating goes on answering its last price. A reader that never looks at the time lends, liquidates or redeems at a price that may be hours old, and whoever knows the real price trades against the app. `latestAnswer()` carries no time at all.",
+   "ref": "references/audit/bug-classes/08-oracles-flash-loans-amm.md",
+   "ask": "How old may this answer be before the app refuses it, and where is that written? If the check lives in the caller or in a wrapper, name it. What do the ways out do while the feed is stale?"
+  },
+  {
+   "id": "ORACLE-2",
+   "group": "prices",
+   "sev": "fail",
+   "title": "A signed price is cast to an unsigned number without a check",
+   "rule": "Refuse an answer that is zero or negative before it is cast or used.",
+   "why": "A feed's answer is a signed integer. Cast unchecked, a negative answer becomes a number near 2^256: a checked multiplication by it overflows and reverts for every amount but the smallest, and the smallest amounts are then priced at an enormous value, enough to borrow a whole pool against one unit of collateral. A zero answer divides by zero or prices everything at nothing. Both have emptied lending markets.",
+   "ref": "references/audit/bug-classes/08-oracles-flash-loans-amm.md"
+  },
+  {
+   "id": "ORACLE-3",
+   "group": "prices",
+   "sev": "look",
+   "title": "Reads a price or a reserve from a pool in the call that uses it",
+   "rule": "Never price value on a figure one transaction can move: use a figure averaged over time, bound what one call can do, or let the caller state the least it accepts.",
+   "why": "Anyone with the funds for one transaction, a flash loan included, can move a pool, call the app at the false price and move the pool back, all in one transaction.",
+   "ref": "references/audit/bug-classes/08-oracles-flash-loans-amm.md",
+   "ask": "Is this figure used to decide an amount of value, or only shown? If it decides, what bounds how far one transaction can move it?"
+  },
+  {
+   "id": "ORACLE-4",
+   "group": "prices",
+   "sev": "look",
+   "title": "A price is scaled by a fixed power of ten, and the contract never asks for decimals",
+   "rule": "Take the scale of a price from the feed's `decimals()` and the scale of an amount from the token's, read once when the contract is created, or check there that they are the ones the formula is written for and refuse any other.",
+   "why": "A feed answers with 8 decimals for some pairs and 18 for others, and tokens have 6, 8 or 18. A formula with a fixed 1e8 or 1e18 is right for one combination. Deployed with another, every value is wrong by a factor of 10^10 or more: a deposit of dust borrows the whole pool, or a healthy position is liquidated.",
+   "ref": "references/audit/bug-classes/05-rounding-precision-units.md",
+   "ask": "Which decimals do the feed and each token have here, and what refuses a deployment with other ones? Write a test with a 6-decimal token and with an 18-decimal feed."
+  },
+  {
+   "id": "MATH-1",
+   "group": "math",
+   "sev": "look",
+   "title": "Multiplies then divides without a wide intermediate",
+   "rule": "Use a mulDiv with a 512-bit intermediate for token math, and say which way it rounds.",
+   "why": "a * b can pass 2^256 and revert although the quotient fits; and the rounding direction decides who receives the dust.",
+   "ref": "references/audit/bug-classes/05-rounding-precision-units.md",
+   "ask": "What are the largest a and b? Which way should this round, and in whose favour?"
+  },
+  {
+   "id": "MATH-2",
+   "group": "math",
+   "sev": "look",
+   "title": "Divides before multiplying",
+   "rule": "Multiply first, divide last.",
+   "why": "The division throws away the remainder before the multiplication scales it up: small amounts round to zero.",
+   "ref": "references/audit/bug-classes/05-rounding-precision-units.md",
+   "ask": "What is the largest amount this loses, at the smallest and the largest inputs?"
+  },
+  {
+   "id": "MATH-3",
+   "group": "math",
+   "sev": "look",
+   "title": "Narrows a number with a plain cast",
+   "rule": "Narrow only through a checked cast with a named error, and never on an exit path.",
+   "why": "A plain cast cuts the high bits silently. A checked one that reverts on a withdrawal locks the funds it was protecting.",
+   "ref": "references/audit/bug-classes/17-low-level-assembly-casts.md",
+   "ask": "Can the value exceed the narrow type? What happens then, and is this on a path a user needs to leave?"
+  },
+  {
+   "id": "MATH-4",
+   "group": "math",
+   "sev": "look",
+   "title": "Arithmetic inside unchecked",
+   "rule": "Every unchecked operation has, beside it, the reason it cannot wrap.",
+   "why": "Inside unchecked an overflow or underflow wraps silently into a huge or tiny number.",
+   "ref": "references/audit/bug-classes/17-low-level-assembly-casts.md",
+   "ask": "What bounds each operand here?"
+  },
+  {
+   "id": "MATH-5",
+   "group": "math",
+   "sev": "look",
+   "title": "A share changes, and what it earned is not settled first",
+   "rule": "Before a share changes, pay or store what the old share earned, and move its mark to the total of now.",
+   "why": "What is owed is the share times what the total grew since the mark. Raise the share and leave the mark, and the whole past is counted again at the new share: somebody is paid money that was never earned, out of what belongs to the others.",
+   "ref": "references/audit/bug-classes/11-staking-and-rewards.md",
+   "ask": "Let somebody earn, then call this function with a much larger share, then claim. Is more paid than was earned?"
+  },
+  {
+   "id": "MATH-6",
+   "group": "math",
+   "sev": "look",
+   "title": "Divides by a total that this call has just lowered",
+   "rule": "Before a division by a total, ask what happens when the last share has just left. Zero gets a branch of its own.",
+   "why": "The last person to leave brings the total to zero, and the division after it reverts. That person cannot leave at all, or waits until somebody else joins.",
+   "ref": "references/audit/bug-classes/11-staking-and-rewards.md",
+   "ask": "Be the only one in, and leave. Does the call land, and where does the amount go that is shared among nobody?"
+  },
+  {
+   "id": "LIVE-1",
+   "group": "liveness",
+   "sev": "look",
+   "title": "Loops over storage that can grow",
+   "rule": "No loop over something anyone can grow, on a path somebody else pays for or needs.",
+   "why": "A list a stranger can lengthen makes the call dearer for everybody until it no longer fits a transaction, and then the path is closed for good.",
+   "ref": "references/audit/bug-classes/07-dos-and-griefing.md",
+   "ask": "Who can add an item? Is there a bound, and who pays for the walk? Can the caller page it?"
+  },
+  {
+   "id": "LIVE-2",
+   "group": "liveness",
+   "sev": "look",
+   "title": "Pays or calls out inside a loop",
+   "rule": "Do not pay several parties in one loop: credit each one a balance it withdraws itself.",
+   "why": "One payee that refuses, or that cannot receive, blocks the payment of all the others.",
+   "ref": "references/audit/bug-classes/16-external-calls-and-payments.md",
+   "ask": "If the third payee refuses, what happens to the fourth?"
+  },
+  {
+   "id": "LIVE-3",
+   "group": "liveness",
+   "sev": "look",
+   "title": "Pushes the native coin to an address",
+   "rule": "A payee nobody chose is credited and withdraws when it wants. A payee the caller chose may be pushed, and a refusal falls back to a credit when somebody else's call depends on it.",
+   "why": "The receiver's code runs inside the call and can refuse: if the call is somebody else's exit, that somebody is stuck.",
+   "ref": "references/audit/bug-classes/16-external-calls-and-payments.md",
+   "ask": "Who chose this payee? If it refuses, whose call fails?"
+  },
+  {
+   "id": "RE-1",
+   "group": "reentry",
+   "sev": "look",
+   "title": "Writes storage after calling out",
+   "rule": "Checks, then effects, then interactions; or one lock model over every entry point that moves value.",
+   "why": "The code called in the middle can call back and meet state that is half written, or be counted twice by a measurement that brackets the call.",
+   "ref": "references/audit/bug-classes/04-reentrancy.md",
+   "ask": "What can the called code do if it calls back here, or into another entry point, at that moment?"
+  },
+  {
+   "id": "RE-2",
+   "group": "reentry",
+   "sev": "look",
+   "title": "Calls out without the lock its siblings carry",
+   "rule": "One lock over every entry point that moves value. One that stays outside it is written down, with the reason.",
+   "why": "A lock protects only the functions that carry it. The code called in the middle of a locked function can still enter the one without it, and the one without it can be entered again while it pays.",
+   "ref": "references/audit/bug-classes/02-semantic-guard-asymmetry.md",
+   "ask": "Can the called code come back into this function, or come here from the middle of a sibling? What is already written at that moment?"
+  },
+  {
+   "id": "HYG-1",
+   "group": "hygiene",
+   "sev": "note",
+   "title": "Reverts with a string",
+   "rule": "Use custom errors from one shared vocabulary, picked by what went wrong and not by which function raised it.",
+   "why": "A caller acts on the error it sees: the same failure must have the same error everywhere, and a test can only assert a typed one.",
+   "ref": "references/design/conventions.md"
+  },
+  {
+   "id": "HYG-2",
+   "group": "hygiene",
+   "sev": "note",
+   "title": "An entry point without a @notice",
+   "rule": "Every external or public function says what it does, what each argument is, and what it returns.",
+   "why": "The comment is what a reviewer checks the code against. A function with no stated promise cannot be wrong.",
+   "ref": "references/design/conventions.md"
+  },
+  {
+   "id": "HYG-3",
+   "group": "hygiene",
+   "sev": "note",
+   "title": "A floating pragma on a contract that ships",
+   "rule": "Pin the compiler in the build configuration and test the bytecode that ships.",
+   "why": "Another compiler version is another bytecode; the tests then ran something that is not deployed.",
+   "ref": "references/testing/framework.md",
+   "refNote": "step 0"
+  },
+  {
+   "id": "HYG-4",
+   "group": "hygiene",
+   "sev": "look",
+   "title": "abi.encodePacked with two or more dynamic values",
+   "rule": "Hash dynamic values with abi.encode, or with a fixed separator and lengths.",
+   "why": "Packed encoding has no boundaries: (\"ab\", \"c\") and (\"a\", \"bc\") give the same bytes and so the same hash.",
+   "ref": "references/audit/bug-classes/17-low-level-assembly-casts.md",
+   "ask": "Can two different inputs give the same packed bytes, and does anything of value key on this hash?"
+  },
+  {
+   "id": "HYG-5",
+   "group": "hygiene",
+   "sev": "note",
+   "title": "Inline assembly",
+   "rule": "Assembly is small, commented line by line, and tested against a plain reference.",
+   "why": "The compiler checks nothing inside it: types, overflow, memory safety are the author's.",
+   "ref": "references/audit/bug-classes/17-low-level-assembly-casts.md"
+  },
+  {
+   "id": "HYG-6",
+   "group": "hygiene",
+   "sev": "note",
+   "title": "A state change that announces nothing",
+   "rule": "Every entry point that changes state emits an event that says what changed, from one address.",
+   "why": "An interface, an indexer or a watcher rebuilds the app's state from its events. A change with no event can only be found by reading storage, so nobody outside notices it: a changed setting least of all.",
+   "ref": "references/design/conventions.md"
+  }
+ ]
+}

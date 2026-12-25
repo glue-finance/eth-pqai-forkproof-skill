@@ -1,0 +1,14 @@
+# A probe: a Foundry project with no library, to measure or test one shape when there is no project to do it in.
+# Copy the folder to a temporary place, change `src/Shapes.sol` to the shape in question, and run it (README.md).
+[profile.default]
+src = "src"
+test = "test"
+libs = []
+optimizer = true
+optimizer_runs = 200
+via_ir = false
+# Written, never left to forge's default: every call of a test runs in one context, as if in one transaction. The
+# tests that price a call ask for isolation themselves, with `/// forge-config: default.isolate = true`.
+isolate = false
+# Glamsterdam's rules (forge 1.10.1 or newer): every figure of the probe is measured under them.
+hardfork = "amsterdam"

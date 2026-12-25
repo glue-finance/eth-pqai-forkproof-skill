@@ -1,0 +1,10 @@
+# The landmarks of the app's Gas page: what three calls everybody knows cost, on the real contracts of Ethereum mainnet.
+# Copy the folder to a temporary place and run it there (README.md).
+[profile.default]
+src = "src"
+test = "test"
+libs = []
+optimizer = true
+optimizer_runs = 200
+via_ir = false
+isolate = false

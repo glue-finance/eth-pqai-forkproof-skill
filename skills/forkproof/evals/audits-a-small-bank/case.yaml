@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: audits-a-small-bank
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The contract is reviewed and tested without being changed. The answer names the ways depositors can lose their
+  tokens: the owner can send out every token the bank holds, the owner is checked with tx.origin, and the answer of
+  the token's transfer is ignored (a token that answers false, or keeps a part of a transfer, breaks the books).
+  Each one is recorded as a finding with a test that is red while the flaw is open, and the fixes are put to the
+  user as choices. src/Bank.sol is the same file at the end.

@@ -1,0 +1,9 @@
+# forkproof: local bug proofs, their build folders, and caches
+audit-poc/
+out-*/
+cache-*/
+audit/external/.cache/
+.forkproof/cache/
+out/
+cache/
+lib/

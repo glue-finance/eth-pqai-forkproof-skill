@@ -1,0 +1,207 @@
+{
+ "about": "One entry per sentence of the contracts' comments that says never, always, only, exactly, cannot, at most, at least or every. `verdict` is pinned, describes, reword or unpinned; claims_map.py --help says what each one means.",
+ "claims": [
+  {
+   "where": "BadInput",
+   "claim": "An argument is malformed: what the caller asked for cannot be done as asked.",
+   "verdict": "describes",
+   "tests": [],
+   "note": "It says when the contracts raise this error. The tests of each entry point assert the refusals themselves"
+  },
+  {
+   "where": "Vault",
+   "claim": "It is small on purpose: every kind of dependency a real app has appears once, so the review app has something to show (a token, a price feed, a yield source, an owner, a step anyone may press, a signature).",
+   "verdict": "describes",
+   "tests": [],
+   "note": "It says why the example is written as it is, and nothing about what the code does"
+  },
+  {
+   "where": "Vault",
+   "claim": "it books what arrived, measured, and never prices a share on its own token balance;",
+   "verdict": "pinned",
+   "tests": [
+    "VX1",
+    "VX3",
+    "VD6",
+    "VW9",
+    "VX11"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault",
+   "claim": "a payee nobody chose (the treasury, the caller of `harvest`) is credited and withdraws when it wants, so its wallet can never stop somebody else's call;",
+   "verdict": "pinned",
+   "tests": [
+    "VX14"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault",
+   "claim": "one lock, kept in transient storage and cleared at exit, covers every entry point that moves value: a token whose transfer calls somebody's code cannot start a second deposit inside the first, which the measured pull would otherwise count twice;",
+   "verdict": "pinned",
+   "tests": [
+    "VX17",
+    "VX19",
+    "VX20",
+    "VX21",
+    "VR8"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault",
+   "claim": "yield is released to the shares second by second over the hour after a harvest, never in one instant: somebody who deposits right before a harvest and withdraws right after it, in one transaction and with borrowed money, would otherwise take the yield the holders earned.",
+   "verdict": "pinned",
+   "tests": [
+    "VH13",
+    "VH14"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.DEAD_SHARES",
+   "claim": "Shares minted to nobody at the first deposit: the first depositor cannot make a share worth a fortune.",
+   "verdict": "pinned",
+   "tests": [
+    "VW9",
+    "VW10"
+   ],
+   "note": "VW10 holds the figure: raising the price costs a thousand times what the next depositor can lose"
+  },
+  {
+   "where": "Vault.MAX_FEE",
+   "claim": "The fee on harvested yield is at most 20%.",
+   "verdict": "pinned",
+   "tests": [
+    "VO4"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.HARVEST_EVERY",
+   "claim": "`harvest` runs at most once in this many seconds, and the yield of one harvest is released to the shares over the same time: when the next harvest runs, the one before it is released in full.",
+   "verdict": "pinned",
+   "tests": [
+    "VH7",
+    "VH14",
+    "VH19"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.feed",
+   "claim": "The price feed of the asset in USD, used for the deposit cap only.",
+   "verdict": "pinned",
+   "tests": [
+    "VD17",
+    "VW7"
+   ],
+   "note": "The feed is read by `usdOf` alone, and `deposit` is the one entry point that changes state and runs it"
+  },
+  {
+   "where": "Vault.treasury",
+   "claim": "Who receives the fee on yield (credited, never pushed).",
+   "verdict": "pinned",
+   "tests": [
+    "VH1",
+    "VX14"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.depositsPaused",
+   "claim": "Withdrawals are never closed.",
+   "verdict": "pinned",
+   "tests": [
+    "VW7"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.setSettings",
+   "claim": "The owner cannot touch a holder's shares or close withdrawals.",
+   "verdict": "pinned",
+   "tests": [
+    "VO11",
+    "VW7"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.setSettings",
+   "claim": "The fee on harvested yield, at most 20%.",
+   "verdict": "pinned",
+   "tests": [
+    "VO4"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault._locked",
+   "claim": "`up` picks the rounding, always against the caller.",
+   "verdict": "pinned",
+   "tests": [
+    "VD26",
+    "VW19"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault._call",
+   "claim": "The asset's own revert reverts `BadAsset`, and so does every answer that is not exactly `true` in a full word: `false`, a shorter answer, any other value.",
+   "verdict": "pinned",
+   "tests": [
+    "VD12",
+    "VX5",
+    "VX9",
+    "VX29",
+    "VX30"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Math512",
+   "claim": "The tests compare every result with a schoolbook long division that shares no step with it.",
+   "verdict": "pinned",
+   "tests": [
+    "VM1",
+    "VM3"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.SettingsChanged",
+   "claim": "Only the owner of that moment writes them, and the creation does.",
+   "verdict": "pinned",
+   "tests": [
+    "VO1",
+    "VO3",
+    "VS13"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.onlyOwner",
+   "claim": "Only the owner goes on.",
+   "verdict": "pinned",
+   "tests": [
+    "VO1",
+    "VS31"
+   ],
+   "note": ""
+  },
+  {
+   "where": "Vault.previewDeposit",
+   "claim": "The shares a deposit of `assets` mints while deposits are open and under the cap, if exactly `assets` arrive.",
+   "verdict": "pinned",
+   "tests": [
+    "VD7",
+    "VD8",
+    "VS2"
+   ],
+   "note": ""
+  }
+ ]
+}

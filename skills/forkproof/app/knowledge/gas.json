@@ -1,0 +1,136 @@
+{
+ "about": "What the Gas page compares with, and what is known to move a price after Glamsterdam. The landmarks are measured on the real contracts of Ethereum mainnet by assets/landmarks (its README holds the commands). A level is the one references/forks/ gives, with its date.",
+ "landmarks": {
+  "block": 26707658,
+  "measured": "2026-12-25",
+  "with": "forge 1.10.1",
+  "usual": "Each is the usual shape: the receiver already holds the token, the swapper already holds what it buys, the buyer already owns one of the collection.",
+  "list": [
+   {
+    "id": "transfer",
+    "name": "token transfer",
+    "one": "a token transfer",
+    "what": "USDC to a wallet that already holds it",
+    "amsterdam": [53948, 0, 0]
+   },
+   {
+    "id": "swap",
+    "name": "Uniswap swap",
+    "one": "a Uniswap swap",
+    "what": "ETH for USDC in one Uniswap V4 pool, through the router its app uses",
+    "amsterdam": [197146, 0, 0]
+   },
+   {
+    "id": "sale",
+    "name": "OpenSea sale",
+    "one": "an OpenSea sale",
+    "what": "one listed Azuki bought with ETH on Seaport 1.6",
+    "amsterdam": [154414, 97920, 0],
+    "signatures": 1
+   }
+  ],
+  "others": [
+   ["coin transfer", 21000],
+   ["USDC transfer, to a wallet that holds none", 151868],
+   ["USDT transfer", 54497],
+   ["Uniswap V4 swap, first time", 294938],
+   ["Uniswap V3 swap", 183946],
+   ["OpenSea sale of an Azuki, first time", 350254],
+   ["OpenSea sale of a Pudgy Penguin", 365929]
+  ]
+ },
+ "rules": [
+  { "key": "amsterdam", "title": "Glamsterdam", "says": "the rules from 26 January 2027: creating state has a price of its own" }
+ ],
+ "quality": {
+  "says": "How the middle one of the calls anyone may send compares with one Uniswap swap, under Glamsterdam's rules.",
+  "levels": [
+   { "to": 100, "id": "light", "title": "Light", "says": "a usual call costs no more than one Uniswap swap" },
+   { "to": 250, "id": "medium", "title": "Medium", "says": "a usual call costs one to two and a half Uniswap swaps" },
+   { "to": null, "id": "heavy", "title": "Heavy", "says": "a usual call costs more than two and a half Uniswap swaps" }
+  ]
+ },
+ "moves": [
+  {
+   "id": "ecrecover",
+   "fork": "Hegota",
+   "level": "scheduled",
+   "eip": 8151,
+   "title": "Checking a signature gets dearer",
+   "says": "ecrecover costs 5,900 for a signer the transaction has not touched yet, against 3,000 before. A token that checks a signed approval pays it too.",
+   "features": ["signature"],
+   "way": "up",
+   "add": 2900
+  },
+  {
+   "id": "refunds",
+   "fork": "",
+   "level": "declined for Hegotá, a draft",
+   "eip": 3298,
+   "title": "Refunds disappear",
+   "says": "A call that clears storage gets part of its gas back. Without refunds it pays its regular and its state gas in full. A later fork can still take it.",
+   "features": ["clears"],
+   "way": "up",
+   "refund": true
+  },
+  {
+   "id": "state",
+   "fork": "",
+   "level": "declined for Hegotá, a draft",
+   "eip": 8368,
+   "title": "The price of new state is set again",
+   "says": "EIP-8368 and EIP-8372 would set the price of a new byte again from mainnet's own data. Both leave the number open.",
+   "features": ["writes", "reachWrites", "create"],
+   "way": "open"
+  },
+  {
+   "id": "tree",
+   "fork": "J*",
+   "level": "candidate",
+   "eip": 8297,
+   "title": "A new state tree, with a price list to follow",
+   "says": "The binary tree changes no price by itself. Its migration text announces a separate repricing of reading and writing storage, not published yet.",
+   "features": ["reads", "writes"],
+   "way": "open"
+  },
+  {
+   "id": "data",
+   "fork": "J*",
+   "level": "candidate",
+   "title": "Data gets its own price",
+   "says": "A box of the strawmap with no number and no text yet. It would move what the sender pays for a call's data.",
+   "features": ["entry"],
+   "way": "open"
+  },
+  {
+   "id": "multi",
+   "fork": "K*",
+   "level": "candidate",
+   "eip": 7999,
+   "title": "One fee for each kind of gas",
+   "says": "Execution, data and blobs would each have a base fee of their own. The gas of a call stays the same; what a unit costs would not.",
+   "features": ["entry"],
+   "way": "open"
+  },
+  {
+   "id": "witness",
+   "fork": "Lean Ethereum",
+   "level": "research direction",
+   "eip": 4762,
+   "title": "Code and storage priced by what a proof carries",
+   "says": "A charge for each 31 bytes of code executed and for each group of storage words touched. A call that runs much code or touches scattered words would pay more.",
+   "features": ["reads", "writes", "extcalls"],
+   "way": "up"
+  },
+  {
+   "id": "hash",
+   "fork": "Lean Ethereum",
+   "level": "research direction",
+   "eip": 7667,
+   "title": "Hashing gets ten times dearer",
+   "says": "KECCAK256 from 30 and 6 a word to 300 and 60 a word, because it is costly to prove. Every mapping entry a call touches is one hash.",
+   "features": ["keccak", "reads", "writes"],
+   "way": "up"
+  }
+ ]
+}

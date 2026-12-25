@@ -1,0 +1,214 @@
+{
+  "rows": {
+    "Glamsterdam|8037": {
+      "tests": [
+        "VR1",
+        "VR10",
+        "VR11",
+        "VG18"
+      ],
+      "note": "No gas is read and no gas number is written. A deposit creates the new holder's slot and no other, a withdrawal creates none, and a harvest creates the slot of its yield only after a harvest that brought nothing; whoever presses pays for it."
+    },
+    "Glamsterdam|8038": {
+      "tests": [
+        "VR1",
+        "VG12"
+      ],
+      "note": "Dearer state access makes calls dearer and breaks none: no source reads the gas left or gives a call a fixed amount of it, and no call's work grows with the number of holders."
+    },
+    "Glamsterdam|2780": {
+      "tests": [
+        "VR1"
+      ],
+      "note": "What a transaction pays before its first instruction is written nowhere in the code and measured nowhere by it."
+    },
+    "Glamsterdam|7954": {
+      "tests": [
+        "VR6"
+      ],
+      "note": "The vault fits the limits that stood before the change, so it deploys on a chain with or without it."
+    },
+    "Glamsterdam|7732": {
+      "tests": [
+        "VR9",
+        "VR13",
+        "VR14"
+      ],
+      "note": "A slot without a payload is a longer gap between two blocks: the vault counts seconds, and pays the same whatever number of blocks they hold and in either order of two calls."
+    },
+    "Glamsterdam|7843": {
+      "tests": [
+        "VR12"
+      ],
+      "note": "The byte 0x4b is not in the vault's code as an instruction, and the vault counts no slots."
+    },
+    "Glamsterdam|7976": {
+      "tests": [
+        "VG17"
+      ],
+      "note": "Each entry point costs more than its calldata's floor, so the floor sets the price of none of them."
+    },
+    "Glamsterdam|7981": {
+      "tests": [],
+      "note": "An access list is chosen and paid by the sender of a transaction; the vault cannot see one and asks nobody for one."
+    },
+    "Glamsterdam|8024": {
+      "tests": [
+        "VR12"
+      ],
+      "note": "The bytes 0xe6, 0xe7 and 0xe8 are not in the vault's code as instructions."
+    },
+    "Glamsterdam|8261": {
+      "tests": [
+        "VR4",
+        "VG19"
+      ],
+      "note": "The limit of a block is read by no source, and the vault's creation, its largest transaction, is measured."
+    },
+    "Hegota|4758": {
+      "tests": [
+        "VR5"
+      ],
+      "note": "The vault holds no SELFDESTRUCT and creates no contract, so it has nothing to destroy and nothing to create again."
+    },
+    "Hegota|7851": {
+      "tests": [
+        "VR2",
+        "VR12",
+        "VR17"
+      ],
+      "note": "The vault never asks whether a caller has code, holds no 0xa7, and serves a holder whose address gets code or an EIP-7702 delegation as before: shares belong to the address. The engine cannot hold this change's own delegation yet, so no test plants one."
+    },
+    "Hegota|8141": {
+      "tests": [
+        "VR2",
+        "VR5",
+        "VR8",
+        "VR18",
+        "VR19"
+      ],
+      "note": "Nothing asks who started the transaction or what kind of account calls, and several calls in one transaction equal one transaction each. The shared caller 0xaa is served like any caller: shares deposited through it are the receiver's it names, and anybody's when it names none."
+    },
+    "Hegota|8151": {
+      "tests": [
+        "VR3",
+        "VR15"
+      ],
+      "note": "The vault recovers no signer: a signed approval is checked by the token, and a deposit lands without one when the allowance is there."
+    },
+    "Hegota|8163": {
+      "tests": [
+        "VR12"
+      ],
+      "note": "The byte 0xae is not in the vault's code as an instruction."
+    },
+    "Hegota|8565": {
+      "tests": [
+        "VR3"
+      ],
+      "note": "The vault recovers no signer. Whether a token accepts a vouched signature is the token's rule, and a refused one moves nothing."
+    },
+    "Hegota|8563": {
+      "tests": [
+        "VR12"
+      ],
+      "note": "An instruction for new code. The vault's code does not hold it, and KECCAK256, which finds the entries of its two mappings, does not change."
+    },
+    "I*|8479": {
+      "tests": [
+        "VR4",
+        "VR15"
+      ],
+      "note": "No blob is read: no source asks for a blob's hash and no call reaches a precompile."
+    },
+    "I*|8288": {
+      "tests": [
+        "VR3",
+        "VR18"
+      ],
+      "note": "A way to send a transaction. The vault checks no signature and serves whoever the call comes from."
+    },
+    "I*|leanPCS frame": {
+      "tests": [
+        "VR12"
+      ],
+      "note": "An instruction for new code, which the vault's code does not hold."
+    },
+    "K*|8198": {
+      "tests": [
+        "VR4",
+        "VR5",
+        "VR9",
+        "VR13"
+      ],
+      "note": "The hour between two harvests, the release of a yield and the age of a price are counted in seconds, never in blocks."
+    },
+    "Prague (live)|7702": {
+      "tests": [
+        "VR2",
+        "VR17"
+      ],
+      "note": "Nothing asks whether an account has code, and a holder whose address gets a delegation keeps its shares and is served the same."
+    },
+    "Shortlist (post of 2026-11-16)|Any gas mechanics": {
+      "tests": [
+        "VR1"
+      ],
+      "note": "No source holds a gas number, a stipend or a reading of the gas left; the one low-level call forwards all the gas there is."
+    },
+    "Shortlist (post of 2026-11-16)|ECRECOVER": {
+      "tests": [
+        "VR3",
+        "VR15"
+      ],
+      "note": "The vault names no signature check and, in a recorded run of every entry point, calls no precompile."
+    },
+    "Shortlist (post of 2026-11-16)|Anything consensus layer": {
+      "tests": [
+        "VR4",
+        "VR5",
+        "VR16"
+      ],
+      "note": "The vault reads the block's time and nothing else of it: another builder, another random value or another base fee changes no book."
+    },
+    "Shortlist (post of 2026-11-16)|Feasibility of distributed block building strategies": {
+      "tests": [
+        "VR14"
+      ],
+      "note": "Two calls of one second leave every account with the same money in either order; of two callers of `harvest`, the first gets the presser's part and the second is refused."
+    },
+    "Shortlist (post of 2026-11-16)|Transaction formats": {
+      "tests": [
+        "VR1",
+        "VR2",
+        "VR5",
+        "VR8"
+      ],
+      "note": "The origin and the gas price are read nowhere, and several calls in one transaction equal one transaction each."
+    },
+    "Lean Ethereum|BN254 insecure against classical attackers (the Foundation's warning)": {
+      "tests": [
+        "VR15"
+      ],
+      "note": "The vault checks no proof: in a recorded run of every entry point it calls its token, its feed and its source, and no precompile."
+    }
+  },
+  "mechanisms": {
+    "time": {
+      "tests": [
+        "VR4",
+        "VR5",
+        "VR9",
+        "VR13"
+      ],
+      "note": "Every wait of the vault is counted in seconds of `block.timestamp`; no source and no instruction counts blocks or slots."
+    },
+    "ordering": {
+      "tests": [
+        "VR14",
+        "VR16"
+      ],
+      "note": "No entry point relies on a place in a block, on who built it or on being included at a given moment: two calls of one second end the same in either order."
+    }
+  }
+}

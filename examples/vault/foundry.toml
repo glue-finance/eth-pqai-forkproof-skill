@@ -1,0 +1,33 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc = "0.8.28"
+# The bytecode that ships: the tests run exactly this build.
+optimizer = true
+optimizer_runs = 200
+via_ir = false
+# The tests run under Glamsterdam's rules (forge 1.10.1 or newer). This sets the engine that runs them; the compiler does
+# not read it, so the bytecode is the same with it and without it.
+hardfork = "amsterdam"
+# Written, never left to forge's default, which differs between releases: every call of a test runs in one
+# context, as if in one transaction, so a lock or a transient mark one call leaves is met by the next. A test that
+# prices a call asks for isolation itself, with `/// forge-config: default.isolate = true` (test/gas/).
+isolate = false
+fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "src" }]
+
+# Every change: the campaign fails on a revert the handler did not expect.
+[profile.default.invariant]
+runs = 128
+depth = 128
+fail_on_revert = true
+
+# Before a release: more cases for each fuzz test, and a longer campaign. The bytecode is the same.
+[profile.deep.fuzz]
+runs = 10_000
+
+[profile.deep.invariant]
+runs = 1_000
+depth = 500
+fail_on_revert = true

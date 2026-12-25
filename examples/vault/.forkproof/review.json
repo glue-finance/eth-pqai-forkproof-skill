@@ -1,0 +1,53 @@
+{
+  "answers": {
+    "ACC-3|Vault.setSettings(uint64,address,uint256,bool,IYieldSource)": {
+      "at": "2026-12-25",
+      "by": "the vault's author",
+      "hash": "504d7425e1fa",
+      "note": "The owner can name any yield source, a hostile one included; only the vault itself is refused (VS12). The vault asks the source one thing, to send yield inside harvest. The yield is the change of the vault's own balance around that call, and the source's answer is not read (VX23). A source that re-enters meets the lock (VX21, VS20), and a read from inside its call answers as before the harvest (VH23). A source that reverts stops the harvest and nothing else (VH10, VH11, VX24): a holder is paid with the source dead (VW7), and the worst settings take nothing a holder has (VO11). So the replacement is neither delayed nor bounded: the source holds no power over funds already in the vault.",
+      "state": "ok"
+    },
+    "CALL-1|Vault.depositWithPermit(uint256,address,uint256,uint8,bytes32,bytes32)": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "63b1fe82980d",
+      "note": "TOLERATED, with its reason in WHY-8. (1) The caller could have chosen the same outcome: a plain deposit on an allowance it gave earlier. (2) Nothing is stored about the refusal. (3) No value moves in the failed call: the deposit that follows spends an existing allowance (VD22, VD25) or is refused BadAsset with nothing moved (VD23). VR7 pins that this is the one place that goes on after a failed call.",
+      "state": "ok"
+    },
+    "ID-2|Vault._call(bytes)": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "5132cd32429b",
+      "note": "The answer decides one thing: an asset whose address holds no code is refused BadAsset, because a call to an address with no code succeeds and answers nothing, which would read as a payment (WHY-9, VX10). The question is asked again at every call and nothing is stored, so the decision stays right when the address gains or loses code later.",
+      "state": "ok"
+    },
+    "MATH-3|Vault.harvest()": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "c2d1297bc7c1",
+      "note": "The value is block.timestamp, written into 64 bits. It passes 64 bits in about 584 billion years; until then the cast changes nothing. harvest is no exit path: a withdrawal and a credit never call it and never wait for it (WHY-11, VH11).",
+      "state": "ok"
+    },
+    "MATH-4|Math512.mulDiv(uint256,uint256,uint256)": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "2c7661f82982",
+      "note": "The block is the 512-bit multiply-then-divide: every step is meant to wrap modulo 2^256, and the high half is carried by hand. Two refusals bound it: a divisor of zero (DivisionByZero) and a quotient above 2^256 - 1 (Overflow512, when d <= hi). The result is compared with arithmetic the contract did not write for every input (VM1, VM3) and at the limits (VM5, VM7).",
+      "state": "ok"
+    },
+    "SIG-2|Vault.depositWithPermit(uint256,address,uint256,uint8,bytes32,bytes32)": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "63b1fe82980d",
+      "note": "Yes, the call still lands. A stranger who submits the signature first sets the allowance the signer wanted; the token then refuses the same signature here, the vault ignores that refusal and the deposit spends the allowance and mints the same shares (VD22). WHY-8 says why the refusal is ignored.",
+      "state": "ok"
+    },
+    "STORE-1|Vault.lock()": {
+      "at": "2026-12-24",
+      "by": "the vault's author",
+      "hash": "64f378fcacfc",
+      "note": "The mark is cleared on the one normal exit of the modifier, and a revert undoes the write of the mark with everything else, so no path leaves it set. Several calls in one transaction are tested: VR8 (no mark is left behind) and VR19 (every pair of calls, with another holder's deposit between them, ends as the same calls made apart). WHY-6.",
+      "state": "ok"
+    }
+  }
+}

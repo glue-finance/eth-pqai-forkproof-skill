@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""The review of a smart contract project: as a local app in the browser, or as a report in the terminal.
+
+  python3 review.py [project]              start the app on http://127.0.0.1:4680 and open it
+  python3 review.py                        the same for the folder you are in; with no contract there, it opens the
+                                           skill's example with the window that explains how to start
+  python3 review.py [project] --no-open    start it without opening a browser
+  python3 review.py [project] --report     print the review as Markdown and stop (what an agent reads first)
+  python3 review.py [project] --report --only crops
+                                           one section of the report: entries, checks, auditors, crops, forks,
+                                           gas, tests or docs
+  python3 review.py [project] --json       print everything the pages show, as JSON
+  python3 review.py [project] --check      print one line per open point and exit 1 when a check fails
+  python3 review.py [project] --answer RULE FUNCTION --ok --note "why it is right here"
+  python3 review.py [project] --answer RULE FUNCTION --issue --note "what is wrong (F-2)"
+  python3 review.py [project] --answer RULE FUNCTION --clear
+                                           write, or remove, the answer to one place a check marked, as the page does:
+                                           RULE and FUNCTION as `--check` prints them (`ID-1 Bank.sweep`). The answer is
+                                           kept with a hash of the function and is asked again when the function changes.
+
+`project` is the folder that holds foundry.toml, hardhat.config.* or a `src/` or `contracts/` folder; default: here.
+When the skill's example is open at the address, the example closes and the project takes its place, in the same page.
+Nothing leaves the machine: the server listens on 127.0.0.1, and the page loads no outside file.
+"""
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+import webbrowser
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "app", "server"))
+
+import compiler  # noqa: E402
+import gas  # noqa: E402
+import roadmap  # noqa: E402
+import serve  # noqa: E402
+from _common import open_project  # noqa: E402
+
+SECTIONS = ("entries", "checks", "auditors", "crops", "forks", "gas", "tests", "docs")
+
+
+def _n(count, word):
+    """`1 contract`, `2 contracts`."""
+    return f"{count:,} {word}" + ("" if count == 1 else "s")
+
+
+# The bug classes to read first, by what the code does. (file under references/audit/bug-classes/, why, the names of
+# functions that show it, the kinds of the on-chain / off-chain map that show it, the facts that show it)
+FIRST_READS = [
+    ("10-lending.md", "it lends against collateral", r"borrow|liquidat|repay|collateral|health|debt", (), ()),
+    ("06-share-vault-economics.md", "it issues shares of pooled assets", r"redeem|totalAssets|convertTo|sharesOf|preview(Deposit|Withdraw|Mint|Redeem)", (), ()),
+    ("11-staking-and-rewards.md", "it pays rewards over time", r"^_?(stake|unstake|earned|getReward|claimReward|notifyReward|harvest)|reward", (), ()),
+    ("08-oracles-flash-loans-amm.md", "it reads a price", r"flash", ("oracle", "ammprice"), ()),
+    ("13-signatures-and-replay.md", "it checks a signature", "", ("signature",), ()),
+    ("14-cross-chain.md", "it acts on messages from another chain", "", ("bridge",), ()),
+    ("12-clones-proxies-storage.md", "its code can change, or it deploys contracts", r"^(initialize|initialise|init)$", ("upgrade",), ("create", "delegatecall")),
+    ("15-centralisation-and-settings.md", "a key can change or stop something", "", ("role", "pause"), ()),
+    ("19-integrating-another-protocol.md", "it calls another protocol's contracts", "", ("protocol",), ()),
+    ("03-measured-deltas-and-token-weirdness.md", "it moves tokens", "", ("token",), ()),
+    ("16-external-calls-and-payments.md", "it pays the coin or makes low-level calls", "", (), ("valuecall", "stipend", "lowcall")),
+    ("04-reentrancy.md", "it writes state after calling out", "", (), ("writeAfterCall",)),
+    ("09-plugins-and-posted-price-markets.md", "it runs as a hook or a plug-in of a host", r"^(before|after)(Swap|Initialize|AddLiquidity|RemoveLiquidity|Donate)|^unlockCallback$|Callback$", (), ()),
+    ("17-low-level-assembly-casts.md", "it uses assembly or narrowing casts", "", (), ("asm", "downcast")),
+    ("07-dos-and-griefing.md", "it loops over a list that can grow, or pays inside a loop", "", (), ("loop",)),
+    ("05-rounding-precision-units.md", "it multiplies and divides amounts", "", (), ("muldiv", "divmul")),
+]
+
+
+def first_reads(d):
+    """[(file, why, where)] for the classes this code shows, most specific first."""
+    fns = [f for f in d["index"]["functions"].values() if f["where"] == "src" and f["contractKind"] != "interface"]
+    kinds = {i["kind"]: i for i in d["depend"]["items"]}
+    out = []
+    for name, why, pat, by_kind, by_fact in FIRST_READS:
+        where = []
+        if pat:
+            where += [f["short"] for f in fns if re.search(pat, f["name"])]
+        for k in by_kind:
+            where += [p_["short"] for p_ in kinds.get(k, {}).get("places", [])]
+        for f in fns:
+            if any(q["k"] in by_fact and (q["k"] != "loop" or q.get("over")) for q in f["facts"]):
+                where.append(f["short"])
+        seen = []
+        for w in where:
+            if w not in seen:
+                seen.append(w)
+        if seen:
+            out.append((name, why, seen))
+    return out
+
+
+def whole(text, limit):
+    """The first sentences of `text` that fit in `limit` characters. A first sentence longer than that stays whole:
+    a report never stops in the middle of a sentence or of an address."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z`(\"'])", text)
+    out = parts[0]
+    for part in parts[1:]:
+        if len(out) + 1 + len(part) > limit:
+            break
+        out += " " + part
+    return out
+
+
+def clip(text, limit):
+    """`text` cut at a word's end, with a mark that says it was cut."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def has_contracts(path):
+    p = compiler.Project(os.path.abspath(path))
+    return bool(p.sources(p.src))
+
+
+def the_example():
+    """What the app opens for a person who has no contract yet: the example, whose first window says how to start."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "examples", "vault")
+    if not os.path.isdir(path):
+        return open_project(".")  # the skill was copied without its example: say what is missing here
+    print("There is no contract in this folder yet, so this opens the example. Its first window says how to start yours.\n"
+          "Once you have a contract, run the same command from your project's folder: your project takes its place.")
+    return open_project(path)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("project", nargs="?", default=None)
+    ap.add_argument("--port", type=int, default=4680)
+    ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--only", choices=SECTIONS, help="with --report: print this section alone")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--answer", nargs=2, metavar=("RULE", "FUNCTION"))
+    ap.add_argument("--ok", action="store_true")
+    ap.add_argument("--issue", action="store_true")
+    ap.add_argument("--clear", action="store_true")
+    ap.add_argument("--note", default="")
+    ap.add_argument("--by", default="the command line", help="who writes the answer (shown beside it in the page)")
+    a = ap.parse_args()
+
+    app = not (a.answer or a.report or a.json or a.check)
+    project = the_example() if app and a.project is None and not has_contracts(".") else open_project(a.project or ".")
+
+    if a.answer:
+        return answer(project, a)
+
+    if a.report or a.json or a.check:
+        data = serve.build_all(project)
+        if a.json:
+            print(json.dumps(data, indent=1))
+            return 0
+        if not data["ok"]:
+            print("The contracts do not compile, so nothing was read:\n")
+            for e in data["errors"][:10]:
+                print("  " + str(e).strip().replace("\n", "\n  "))
+            return 2
+        if a.check:
+            return check(data)
+        print(report(data, a.only), flush=True)
+        if not a.only and not data["example"]:
+            # on the error stream, so that a report saved to a file or pasted into a chat holds no path of this machine
+            print(f"For the person: the same review as a page. Open it, or give them this command:\n"
+                  f"  python3 {shlex.quote(os.path.abspath(__file__))} {shlex.quote(project.root)}", file=sys.stderr)
+        return 0
+
+    try:
+        httpd, port, state, replaced = serve.serve(project, a.port)
+    except PermissionError:
+        sys.exit(f"The review app cannot open here: this program is not allowed to open a local port (127.0.0.1:{a.port}). "
+                 "The sandbox that an AI runs its commands in often refuses that; nothing is wrong with the project.\n"
+                 "Either the AI asks the person to let this one command run outside the sandbox, or the person runs it in "
+                 "their own terminal:\n"
+                 f"  python3 {shlex.quote(os.path.abspath(__file__))} {shlex.quote(project.root)}\n"
+                 "The same review as text needs no port: add --report.")
+    except OSError as e:
+        sys.exit(f"The review app cannot open: no free port between {a.port} and {a.port + 19} ({e}). Give another with --port.")
+    url = f"http://127.0.0.1:{port}/"
+    print(f"Review of {project.name}: {url}")
+    if replaced:
+        print("The example was open at this address. It is closed, and a page left open on it now shows this project.")
+    print("It reads the project again whenever a file changes. Stop it with Ctrl-C.", flush=True)
+    if not a.no_open:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        httpd.serve_forever()
+        print("The example is closed: the app was started on a project and took this address.")
+    except KeyboardInterrupt:
+        print()
+    finally:
+        httpd.server_close()
+    return 0
+
+
+def answer(project, a):
+    """Write one answer from the command line. It needs a reason: an answer nobody can read back is no answer."""
+    if sum([a.ok, a.issue, a.clear]) != 1:
+        sys.exit("say one of --ok (it is right, for the reason in --note), --issue (it is wrong) or --clear")
+    if not a.clear and len(a.note.strip()) < 12:
+        sys.exit("an answer needs its reason, in 12 characters or more: --note \"one sentence that says why it is right here, or what is wrong\"")
+    data = serve.build_all(project)
+    if not data["ok"]:
+        sys.exit("the contracts do not compile, so no place can be answered")
+    rule, fn = a.answer[0].upper(), a.answer[1]
+    hits = [h for h in data["checks"]["hits"] if h["rule"] == rule and
+            (fn in (h.get("short"), h.get("contract"), h["key"]) or h["key"].split("|", 1)[-1].startswith(fn + "("))]
+    if len(hits) != 1:
+        near = [h for h in data["checks"]["hits"] if h["rule"] == rule] or data["checks"]["hits"]
+        lines = "\n".join(f"  {h['rule']} {h.get('short') or h.get('contract')}   (key: {h['key']})" for h in near[:20])
+        sys.exit(f"{'no place' if not hits else str(len(hits)) + ' places'} of {rule} in `{fn}`. "
+                 f"Name one of these (the key in place of the function when two share a name):\n{lines}")
+    h = hits[0]
+    state = "" if a.clear else ("ok" if a.ok else "issue")
+    res = serve.write_answer(project, {"key": h["key"], "state": state, "note": "" if a.clear else a.note.strip(),
+                                       "hash": h.get("hash", ""), "by": a.by})
+    if not res.get("ok"):
+        sys.exit(res.get("error", "the answer was not written"))
+    place = f"{h['rule']} {h.get('short') or h.get('contract')} {h['file']}:{h['line']}"
+    print(f"removed the answer to {place} from .forkproof/review.json" if a.clear else
+          f"answered ({state}) {place}; kept in .forkproof/review.json")
+    return 0
+
+
+def check(d):
+    c, r, dc, p = d["checks"], d["roadmap"], d["docs"], d["plan"]
+    fails = [h for h in c["hits"] if h["sev"] == "fail" and not (h.get("answer") and h["answer"]["state"] == "ok" and not h["answer"]["stale"])]
+    looks = [h for h in c["hits"] if h["sev"] == "look" and not (h.get("answer") and h["answer"]["state"] in ("ok", "issue") and not h["answer"]["stale"])]
+    for h in fails:
+        said = h.get("answer") or {}
+        print(f"FAIL  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}"
+              + ("  (recorded as an issue: " + clip(said["note"], 80) + ")" if said.get("state") == "issue" and not said.get("stale") else ""))
+    for h in looks:
+        print(f"LOOK  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}")
+    issues = [h for h in c["hits"] if (h.get("answer") or {}).get("state") == "issue" and not h["answer"]["stale"]]
+    for h in issues:
+        if h not in fails:
+            print(f"ISSUE {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}  ({clip(h['answer']['note'], 80)})")
+    for m in dc["outOfStep"]:
+        print(f"DOCS  {m}")
+    for m in r["ties"]["unknownKeys"]:
+        print(f"TIES  `{m}` is no row of the registry")
+    for m in r["ties"]["missingTests"]:
+        print(f"TIES  {m} is no test of the test tree")
+    for m in d["depend"]["missing"]:
+        print(f"DEPS  {m} is no function of the code")
+    for m in d["depend"]["unknownKinds"]:
+        print(f"DEPS  {m} is no kind the map knows (the kinds are listed in references/design/onchain-offchain.md, section 3); "
+              "it is shown under \"Outside the contracts\"")
+    for m in settings_notes(d["index"]["project"]):
+        print(f"CONF  {m}")
+    print(f"── {len(fails)} failing, {len(looks)} to read and answer, {len(issues)} recorded as an issue, {len(dc['outOfStep'])} names out of step, "
+          f"{p['summary']['owed']} plan lines owed, {r['summary']['scheduledOwed']} scheduled fork changes unanswered")
+    return 1 if fails or dc["outOfStep"] or r["ties"]["unknownKeys"] or r["ties"]["missingTests"] else 0
+
+
+def settings_notes(pr):
+    """What the build's configuration leaves to a default that differs between releases of the tools."""
+    notes = []
+    if pr.get("kind") == "foundry" and "isolate" not in pr.get("profile", {}):
+        notes.append("foundry.toml does not say `isolate`: forge's own default differs between releases (forge 1.10.1 runs each call "
+                     "of a test as a transaction of its own, earlier releases ran a test as one), so a test of two calls in one "
+                     "transaction passes or fails by the forge that runs it. Write `isolate = false` "
+                     "(references/testing/compiler-pitfalls.md, section 3)")
+    rules = str(pr.get("profile", {}).get("hardfork") or "").strip('" ').lower()
+    if pr.get("kind") == "foundry" and (not rules or rules in gas.OLDER):
+        notes.append(f"foundry.toml {'says `hardfork = ' + chr(34) + rules + chr(34) + '`' if rules else 'does not say `hardfork`'}, so the tests run "
+                     "on the rules before Glamsterdam. Write `hardfork = \"amsterdam\"` (forge 1.10.1 or newer; it changes the engine that runs "
+                     "the tests, not the bytecode), or the rules of the chain you deploy on when that chain has not adopted them "
+                     "(references/testing/framework.md, step 0)")
+    return notes
+
+
+def gas_lines(g):
+    """The gas of every measured function beside a token transfer, a Uniswap swap and an OpenSea sale."""
+    marks = g["landmarks"]["list"]
+    L = ["## Gas", ""]
+    measured = [f for f in g["functions"] if f["now"].get("amsterdam")]
+    if g["oldRules"]:
+        L += ["THE GAS WAS MEASURED UNDER THE RULES BEFORE GLAMSTERDAM, so it is not shown. Run `gas_table.py` again: it measures "
+              "under Glamsterdam's.", ""]
+    if not measured:
+        return L + ["No gas test measured a function yet. `gas_table.py` runs the project's gas tests and writes the table "
+                    "(`references/testing/gas-and-size.md`).", ""]
+    q = g["quality"]
+    if q:
+        L += [f"**{q['title']}:** {q['says']} (the middle one of the {q['of']} calls anyone may send: {q['paid']:,} gas, {q['share']}% of a "
+              "swap, under Glamsterdam's rules).", ""]
+    L += ["What a function costs under Glamsterdam's rules, and that figure as a share of three calls measured under the same rules on "
+          "Ethereum's own contracts: " + ", ".join(f"{m['one']} ({m['amsterdam']['paid']:,})" for m in marks) + ".", "",
+          "| Function | Who may call | Gas | of it, new state | " + " | ".join(f"of {m['one']}" for m in marks) + " |",
+          "| --- | --- | --- | --- |" + " --- |" * len(marks)]
+    for f in measured:
+        x = f["now"]["amsterdam"]
+        L.append(f"| `{f['short']}` | {'anyone' if f['open'] else 'a role'} | {x['paid']:,} | {format(x['state'], ',') if 'state' in x else 'not split'} | "
+                 + " | ".join(f"{round(100 * x['paid'] / m['amsterdam']['paid'])}%" for m in marks) + " |")
+    missing = [f["short"] for f in g["functions"] if f["mutating"] and f not in measured]
+    if missing:
+        L += ["", "No gas test measured: " + ", ".join(f"`{n}`" for n in missing) + "."]
+    return L + ["", "What can move a price later, and the reads, are on the app's page \"Gas\".", ""]
+
+
+def auditors_lines(a):
+    """The sweep and the firms' public lists: how many rows have an answer."""
+    s, L = a["summary"], ["## The sweep and the auditors' public lists", ""]
+    if not s["total"]:
+        return L + [f"None was started. The sweep and the lists of {s['lists']} firms hold {s['all']:,} questions: `auditors.py --start` writes them into `audit/`. No firm audited this project.", ""]
+    L += [f"{s['answered']:,} of {s['total']:,} rows answered. The questions are the firms' public ones; no firm audited this project.", "", "| List | Rows | Held by a test | Read | By design | Does not apply | Open finding | No answer yet |",
+          "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    L += [f"| {x['firm']} | {x['total']} | {x['count']['safe'] + x['count']['new']} | {x['count']['read']} | {x['count']['design']} | {x['count']['na']} | {x['count']['finding']} | {x['count']['open']} |" for x in a["lists"] if x["started"]]
+    later = [x["key"] for x in a["lists"] if not x["started"]]
+    return L + ["", *([f"Not started: {', '.join(later)}.", ""] if later else []), *[f"- Does not stand: {p}" for p in a["problems"][:20]], *([""] if a["problems"] else [])]
+
+
+def report(d, only=None):
+    ix, c, dep, r, dc, p = d["index"], d["checks"], d["depend"], d["roadmap"], d["docs"], d["plan"]
+    fns = ix["functions"]
+    pr = ix["project"]
+    head = [f"# Review of {pr['name']}", ""]
+    if d["example"]:
+        head += ["THIS IS THE EXAMPLE THAT SHIPS WITH THE SKILL, not the person's project. Run the report on the folder of their own app.", ""]
+    if d["sample"]:
+        head += ["THE PROJECT HAS NO CONTRACT OF ITS OWN YET: `Counter` is the sample that `forge init` writes. Nothing below is about "
+                 "the person's app.", ""]
+    S = {k: [] for k in SECTIONS}
+    L = S["entries"]
+    src_contracts = [x for x in ix["contracts"].values() if x["where"] == "src" and x["kind"] == "contract"]
+    head += [f"- Read by {ix['how']} in {ix['buildSeconds']} s; {pr['kind']} project, sources in `{pr['src']}/`, tests in `{pr['test']}/`"
+          + (f", commit {pr['commit']}" if pr.get("commit") else "") + ("" if not pr.get("dirty") else f", {len(pr['dirty'])} source files changed since"),
+          f"- {_n(len(src_contracts), 'contract')}, {_n(len([f for f in fns.values() if f['where'] == 'src']), 'function')}, "
+          f"{_n(len(ix['entryPoints']), 'entry point')}, {_n(len(ix['tests']), 'test')}"
+          + ("" if ix.get("testsOk", True) else " (THE TESTS DO NOT COMPILE: the contracts were read alone)"),
+          "- " + roadmap.expiry_line(r), ""]
+    reads = first_reads(d)
+    if reads:
+        head += ["Bug classes to read first, by what this code does (each file is under `references/audit/bug-classes/`; the sweep "
+                 "of an audit still walks all of them):", ""]
+        head += [f"- `{name}`: {why} ({', '.join('`' + w + '`' for w in where[:4])}{', ...' if len(where) > 4 else ''})"
+                 for name, why, where in reads]
+        head.append("")
+
+    L += ["## Entry points", "", "| Entry point | Changes state | Who may call | Needs | Tests |", "| --- | --- | --- | --- | --- |"]
+    tag = {e["fn"]: e for e in dep["entries"]}
+    for fid in ix["entryPoints"]:
+        f = fns[str(fid)]
+        if f["where"] != "src":
+            continue
+        e = tag.get(fid, {})
+        g = f.get("guard", {})
+        who = ("anyone, for what is their own" if g.get("own") else "anyone") if g.get("open", True) else ", ".join([b["to"] for b in g.get("by", [])] + g.get("modifiers", []))
+        L.append(f"| `{f['short']}` ({f['file']}:{f['line']}) | {'yes' if f.get('mutating') else 'no'} | {who} | "
+                 f"{', '.join(sorted(e.get('tags', {}))) or 'its own state only'} | {len(f.get('tests', []))} |")
+    L.append("")
+
+    s = c["summary"]
+    L = S["checks"]
+    L += ["## Audit checks", "",
+          f"{s['rulesRun']} rules ran; {s['rulesClean']} found nothing. Places that break a rule: {s['fail']}. Places to read and answer: "
+          f"{s['look']} ({s['answered']} answered). Notes: {s['note']}. A check finds a pattern; it does not prove a bug, and a clean scan does not prove "
+          "there is none.", ""]
+    rules = {x["id"]: x for x in c["rules"]}
+    for sev, label in (("fail", "Breaks a rule"), ("look", "To read and answer")):
+        hits = [h for h in c["hits"] if h["sev"] == sev]
+        if not hits:
+            continue
+        L += [f"### {label}", ""]
+        for h in hits[:60]:
+            rule = rules[h["rule"]]
+            ans = h.get("answer")
+            a = "" if not ans else f" [answered {ans['state']}{', but the code changed since' if ans['stale'] else ''}]"
+            L.append(f"- **{h['rule']} {rule['title']}** at `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){a}: "
+                     f"`{clip(h['text'], 110)}`. {rule['rule']} Reference: `{rule['ref']}`.")
+        if len(hits) > 60:
+            L.append(f"- ... and {len(hits) - 60} more (`--json` lists all).")
+        L.append("")
+
+    S["auditors"] += auditors_lines(d["auditors"])
+
+    L = S["crops"]
+    L += ["## On-chain and off-chain", "", f"**{dep['headline']}**", ""]
+    for q in dep["ladder"]:
+        ans = "not declared yet" if q["yes"] is None else ("yes" if q["yes"] else "no")
+        L.append(f"- {q['q']} **{ans}**" + (f": {', '.join(q['because'])}" if q["because"] else ""))
+    L.append("")
+    cr = d["crops"]
+    words = {"yes": "yes", "partly": "partly", "no": "**no**", "unknown": "not known yet"}
+    L += [f"### CROPS level: {cr['levelTitle']}", "", cr["line"], "",
+          f"The level is how many of the four hold, rated by the criteria of ETHBEAT's CROPS guide ({cr['source']['url']}). It is this app's own "
+          "reading, not a review by ETHBEAT (`references/design/crops.md`).", ""]
+    for prop in cr["properties"]:
+        L += [f"- **{prop['title']}: {prop['ratingTitle']}**"]
+        for q in prop["questions"]:
+            L.append(f"  - {q['title']}: {words[q['answer']]}. {q['text']}" + (f" (answered by the builder; the scan reads: {q['scan']})" if q.get("said") else ""))
+    L += [f"- Not counted: {x}." for x in cr["refused"]] + [""]
+    # the ways out first: an entry point that sends value out, and what it needs before it can run
+    if dep["exits"]:
+        L += ["### The ways out, and what each needs", "", dep["exitsLine"], "",
+              "The list is every entry point that sends tokens or the coin out. Find the users' ways out in it (withdraw, redeem, "
+              "claim, repay and take the collateral back). A way out that needs a feed, a signature, a message or a key can be held "
+              "by whoever controls that part: that is the first design question of the app, before any other finding "
+              "(`references/design/onchain-offchain.md`, section 4). \"It runs\" names the other contracts whose code runs in the "
+              "call: a token whose issuer can pause it or block an address stops the call too.", ""]
+        for e in dep["exits"]:
+            needs = "; ".join(n["title"] + (f" ({n['what']})" if n["what"] and n["kind"] not in ("role",) else "") for n in e["needs"]
+                              if not (n["kind"] == "role" and not e["open"]))
+            runs = "; ".join(f"{x['title']} ({', '.join(x['whats'])})" for x in e["runs"])
+            if e["open"]:
+                text = "anyone may call it; " + (f"it needs: {needs}" if needs else "it needs no off-chain part and no key of this app")
+            else:
+                text = f"only {e['guard']} may call it, so it needs that key" + (f"; it also needs: {needs}" if needs else "")
+            L.append(f"- `{e['short']}`: {text}" + (f". It runs: {runs}" if runs else "") + ".")
+        L.append("")
+    else:
+        L += [dep["exitsLine"], ""]
+    L += ["### What the app depends on", ""]
+    kinds = {k["id"]: k for k in dep["kinds"]}
+    for it in dep["items"]:
+        k = kinds[it["kind"]]
+        if k["class"] == "self":
+            continue
+        where = ", ".join(sorted({p_['short'] for p_ in it["places"]})[:6])
+        here = f" **In this app:** {' '.join(it['here'])}" if it.get("here") else ""
+        L.append(f"- **{it['title']}** ({', '.join(it['whats'][:4])}; in {where}).{here} If it stops: {k['stops']} What it can do: "
+                 f"{k['power']} Harden: {k['harden']}")
+    if dep["declared"]:
+        L += ["", "Declared in `.forkproof/dependencies.json` (what no contract shows):", ""]
+        for x in dep["declared"]:
+            L.append(f"- **{x['title']}** (kind `{x['kind']}`" + ("" if x["required"] else ", declared as not needed by a user")
+                     + (f"; run by {x['operator']}" if x["operator"] else "") + (f"; used by {', '.join(x['used'])}" if x["used"] else "") + "). "
+                     + " ".join(f"{label}: {x[key]}" for label, key in (("What it does", "what"), ("If it stops", "stops"),
+                                                                        ("What it can do", "power"), ("Hardened by", "harden")) if x[key]))
+    if not dep["declaredFile"]:
+        L += ["", "Not declared yet in `.forkproof/dependencies.json`: the parts outside the contracts (a website, an indexer, a server, a bot, "
+              "the node the interface reads the chain through, whoever supplies the funds the app pays out, the keys behind each role)"
+              "; no scan of the contracts can see them. Ask the builder about each."]
+    free = [e for e in dep["entries"] if e["mutating"] and e["top"] in ("self", "chain") and e["open"]]
+    L += ["", "### Entry points that need no off-chain part and no key of this app", "",
+          (", ".join(f"`{e['short']}`" for e in free) or "None") + ". "
+          + ("Anyone may call them, and no feed, signature, bot or key of this app can stop them. They still run the code of the tokens "
+             "and contracts they call: a token whose issuer can pause it or block an address can stop the ones that move it. If every "
+             "way out of the app is in this list, nobody can hold a user's funds by stopping a feed, a bot or a server, or with a key "
+             "of this app." if free else
+             "Ask which entry point is a user's way out, and what could hold it."), ""]
+
+    rs = r["summary"]
+    L = S["forks"]
+    L += ["## Ethereum's coming changes", "",
+          f"The registry holds {rs['rows']} rows, checked {r['checked']}. {rs['states']['nothing']} cannot be observed by a contract or were declined. "
+          f"Of the {rs['scheduled']} scheduled or live rows a contract can observe: {rs['scheduledOwed']} touch this code and have no answer, "
+          f"{rs['scheduledAnswered']} are answered by a test or a note, {rs['scheduledUntouched']} touch nothing the scan sees.", "",
+          f"**{roadmap.expiry_line(r)}.** It counts the answers this project gives to Ethereum's changes; it does not say that "
+          "the code has no bug.", ""]
+    L += ["| Mechanism | Functions that have it | Entry points that reach it | Rows of the registry | Fork-proof rules |", "| --- | --- | --- | --- | --- |"]
+    for m in r["mechanisms"]:
+        if m["entries"] or m["fns"]:
+            L.append(f"| {m['title']} | {len(m['fns'])} | {len(m['entries'])} | {len(m['rows'])} | {', '.join(str(n) for n in m.get('rules', []))} |")
+    L += ["", "Scheduled or live changes that touch this code and have no answer in `" + r["ties"]["file"] + "`:", ""]
+    open_rows = [row for row in r["rows"] if row["firm"] in ("scheduled", "live") and row["state"] in ("owed", "read")]
+    shown = open_rows if only == "forks" else open_rows[:8]
+    for row in shown:
+        eip = f"EIP-{row['eip']}" if row.get("eip") else "no EIP"
+        L.append(f"- `{row['key']}` ({eip}, {row['level']}; read {row['read']}): {whole(row['sees'], 300)}")
+    if len(open_rows) > len(shown):
+        L.append(f"- ... and {len(open_rows) - len(shown)} more: `--report --only forks` prints all, and `roadmap_ties.py` ranks them "
+                 "and says which feature of the code each one meets.")
+    if not open_rows:
+        L.append("- none")
+    L.append("")
+
+    S["gas"] += gas_lines(d["gas"])
+
+    ps = p["summary"]
+    L = S["tests"]
+    L += ["## Tests", "", f"{ps['tests']} tests. The plan generated from the entry points has {ps['items']} lines: {ps['held']} held, "
+          f"{ps['read']} to read, {ps['owed']} owed; {ps['untested']} of {ps['entries']} entry points that change state are reached by no test.", "",
+          "| Step of the framework | State | What the project shows |", "| --- | --- | --- |"]
+    for st in p["ladder"]:
+        L.append(f"| {st['n']}. {st['title']} | {st['state']} | {'; '.join(st['evidence'])} |")
+    L += ["", "The whole plan: `python3 <skill>/scripts/test_plan.py`.", ""]
+    for m in settings_notes(pr):
+        L += [f"Configuration: {m}.", ""]
+
+    L = S["docs"]
+    L += ["## Documents", ""]
+    for e in dc["expected"]:
+        note = "missing" if not e["exists"] else (f"exists, {e['placeholders']} parts not answered yet" if e["placeholders"] else "exists")
+        L.append(f"- `{e['path']}`: {note}. {e['what']}.")
+    for m in dc["outOfStep"]:
+        L.append(f"- OUT OF STEP: {m}")
+    if dc["unlisted"]:
+        L.append(f"- `audit/SECURITY.md` has no row in section 3 for {', '.join('`' + n + '`' for n in dc['unlisted'])}.")
+    opn = dc["findings"]["open"]
+    if opn:
+        L += ["", "Open findings: " + "; ".join(f"{f_['id']} ({f_['sev'] or 'no severity'}) {f_['title']}" for f_ in opn)]
+    if only:
+        return "\n".join(S[only]) + "\n"
+    return "\n".join(head + [line for k in SECTIONS for line in S[k]]) + "\n"
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,723 @@
+{
+ "about": "How the Forks page ties Ethereum's coming changes to a project's code. `forks`: the upgrades and groups in order, each the `fork` value of data/roadmap/eips.json; `snapshot` is the start of the group's heading in references/forks/roadmap.md, `doc` its reference file. A group of the registry that is not named here gets its page after these. `features`: what a function does that a change can touch, read from the compiler's program tree (server/roadmap.py says how each is found). `mechanisms`: what a change touches in a contract. A registry row belongs to a mechanism by its EIP number (`eips`), by its number on the public shortlist (`shortlist`), by a phrase of its title (`titles`) or by a whole word of its title (`words`; a word written in capitals is matched in capitals); what a contract sees is prose and is not searched. A function is exposed to a mechanism when it has one of the mechanism's `features`, itself or through what it calls. `rules` are the numbers of the fork-proof rules in references/forks/forkproof-rules.md; `checks` are the ids of the audit checks of knowledge/checks.json that look for the same thing.",
+ "forks": [
+  {
+   "key": "Prague (live)",
+   "title": "Prague (live today)",
+   "snapshot": null,
+   "doc": "references/forks/roadmap.md",
+   "blurb": "What is already live and still changes how a contract must think about its callers.",
+   "when": "live today",
+   "dated": "set",
+   "gate": "Today"
+  },
+  {
+   "key": "Glamsterdam",
+   "title": "Glamsterdam",
+   "snapshot": "Glamsterdam",
+   "doc": "references/forks/glamsterdam.md",
+   "blurb": "Scheduled. A second kind of gas for creating state, new prices for storage, a larger contract size.",
+   "when": "26 January 2027",
+   "dated": "set",
+   "gate": "Glamsterdam"
+  },
+  {
+   "key": "Hegota",
+   "title": "Hegot\u00e1",
+   "snapshot": "Hegot",
+   "doc": "references/forks/hegota.md",
+   "blurb": "Partly scheduled. Frame transactions and a shared caller, an ecrecover that can answer nothing, SELFDESTRUCT deactivated.",
+   "when": "2027, no date set",
+   "dated": "open",
+   "gate": "Hegot\u00e1"
+  },
+  {
+   "key": "I*",
+   "title": "I*",
+   "snapshot": "I*",
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Candidate boxes of the strawmap; its consensus item is scheduled.",
+   "when": "late 2027",
+   "dated": "drawn",
+   "gate": "I*"
+  },
+  {
+   "key": "J*",
+   "title": "J*",
+   "snapshot": "J*",
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Candidate boxes of the strawmap.",
+   "when": "early 2028",
+   "dated": "drawn",
+   "gate": "J*"
+  },
+  {
+   "key": "K*",
+   "title": "K*",
+   "snapshot": "K*",
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Candidate boxes of the strawmap.",
+   "when": "late 2028",
+   "dated": "drawn",
+   "gate": "K*"
+  },
+  {
+   "key": "L*",
+   "title": "L*",
+   "snapshot": "L*",
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Candidate boxes of the strawmap.",
+   "when": "mid 2029",
+   "dated": "drawn",
+   "gate": "L*"
+  },
+  {
+   "key": "longer term",
+   "title": "Longer term (no fork)",
+   "snapshot": null,
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Boxes the strawmap places after its last named fork.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "side section",
+   "title": "The strawmap's side section",
+   "snapshot": null,
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "Boxes drawn beside the fork columns.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "Lean Ethereum",
+   "title": "Lean Ethereum",
+   "snapshot": "Lean Ethereum",
+   "doc": "references/forks/after-hegota.md",
+   "blurb": "A research direction spread over several forks: a new consensus, a new state tree, proofs.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "PQAI",
+   "title": "The post-quantum transition",
+   "snapshot": "The post-quantum transition",
+   "doc": "references/forks/post-quantum.md",
+   "blurb": "The move away from today's signatures, for validators first and accounts after.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "Shortlist (post of 2026-11-16)",
+   "title": "The public shortlist of features expected to change",
+   "snapshot": null,
+   "doc": "references/forks/shortlist.md",
+   "blurb": "Nine features a contract should not build on as they are today.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "EIP watchlist",
+   "title": "EIP watchlist (drafts on no fork)",
+   "snapshot": "EIP watchlist",
+   "doc": "references/forks/watchlist.md",
+   "blurb": "Drafts that would touch a contract if a fork took them.",
+   "gate": "Ossification"
+  },
+  {
+   "key": "Unsafe if adopted",
+   "title": "Unsafe if adopted (on no fork)",
+   "snapshot": "Unsafe if adopted",
+   "doc": "references/forks/unsafe-if-adopted.md",
+   "blurb": "Proposals that would break common contract designs. None is scheduled; each is worth one read.",
+   "gate": "Ossification"
+  }
+ ],
+ "features": {
+  "writes": "writes storage itself",
+  "reachWrites": "writes storage through what it calls",
+  "reads": "reads storage",
+  "clears": "deletes a storage record (`delete`)",
+  "extcalls": "calls another contract",
+  "tolerated": "goes on after a call that failed (try / catch)",
+  "delegates": "runs other code by DELEGATECALL",
+  "gasread": "reads or sets gas",
+  "tstore": "uses transient storage (TSTORE / TLOAD)",
+  "timestamp": "reads the block's time",
+  "blocknumber": "reads the block's number",
+  "keccak": "hashes with KECCAK256",
+  "codecheck": "asks whether an address holds code",
+  "ownbalance": "reads its own native balance",
+  "payable": "accepts the native coin",
+  "pays": "sends the native coin",
+  "create": "deploys a contract",
+  "sender": "reads who called it (msg.sender)",
+  "origin": "reads tx.origin",
+  "entry": "can be called from outside",
+  "signature": "checks a signature",
+  "precompile": "calls a precompile",
+  "blockvalue": "reads a block hash, a blob hash or the beacon randomness",
+  "selfdestruct": "uses SELFDESTRUCT",
+  "loops": "loops over stored data",
+  "assembly": "uses inline assembly"
+ },
+ "mechanisms": [
+  {
+   "id": "state-gas",
+   "title": "Creating state: new slots, accounts and code",
+   "plain": "Every storage slot a call creates, every account it funds for the first time and every byte of code it deploys is charged in a second kind of gas. A call that creates state costs more, and the gas a sender attaches for it is passed whole to every contract the call reaches.",
+   "eips": [
+    8037,
+    8368,
+    8372,
+    7954,
+    8261,
+    7938,
+    8295
+   ],
+   "titles": [
+    "endgame state"
+   ],
+   "words": [
+    "state gas",
+    "state creation"
+   ],
+   "features": [
+    "writes",
+    "reachWrites",
+    "create"
+   ],
+   "rules": [
+    1,
+    11,
+    12
+   ],
+   "checks": [
+    "GAS-1",
+    "GAS-2",
+    "DEPLOY-2"
+   ],
+   "gas": true
+  },
+  {
+   "id": "state-access",
+   "title": "Reading and writing existing storage",
+   "plain": "The price of touching a slot that already exists moves, and the state tree itself is planned to change. A contract that counts on today's price of a read or a write, or on where a slot sits in the tree, is exposed.",
+   "eips": [
+    8038,
+    7928,
+    8297,
+    8188,
+    7981,
+    8279,
+    4762,
+    8032,
+    7736
+   ],
+   "titles": [
+    "validity-only partial state"
+   ],
+   "words": [
+    "SLOAD",
+    "SSTORE",
+    "state access",
+    "binary tree",
+    "state expiry"
+   ],
+   "features": [
+    "writes",
+    "reads",
+    "loops"
+   ],
+   "rules": [
+    11
+   ],
+   "checks": [
+    "LIVE-1",
+    "STORE-2"
+   ],
+   "gas": true
+  },
+  {
+   "id": "refunds",
+   "title": "Refunds for clearing storage",
+   "plain": "Clearing a slot gives gas back: 4,800 today, 11,616 under Glamsterdam's prices (EIP-8038, scheduled), always within one fifth of the gas the transaction used. The refund has been cut before, and its removal (EIP-3298) was proposed again and declined for Hegot\u00e1; a later fork can take it. A design whose cost only works with the refund is exposed.",
+   "eips": [
+    8038,
+    3298,
+    7778,
+    8358
+   ],
+   "titles": [],
+   "words": [
+    "refund"
+   ],
+   "features": [
+    "clears"
+   ],
+   "rules": [
+    5
+   ],
+   "checks": [
+    "STORE-2"
+   ],
+   "gas": true
+  },
+  {
+   "id": "calls-gas",
+   "title": "Gas given to calls, and calls that fail",
+   "plain": "How much gas a call receives, what a failed call means and what a transaction costs before it runs all move. Code that reads gas, caps a child call's gas, or decides something from why a call failed is exposed.",
+   "eips": [
+    2780,
+    7976,
+    8131,
+    7999,
+    8037,
+    8358,
+    1930,
+    8311
+   ],
+   "shortlist": [
+    1
+   ],
+   "titles": [
+    "The least gas a transaction must be allowed",
+    "data repricing"
+   ],
+   "words": [
+    "gas mechanics",
+    "reservoir",
+    "intrinsic",
+    "calldata"
+   ],
+   "features": [
+    "extcalls",
+    "tolerated",
+    "gasread",
+    "pays"
+   ],
+   "rules": [
+    1,
+    2
+   ],
+   "checks": [
+    "GAS-1",
+    "GAS-2",
+    "GAS-3",
+    "GAS-4",
+    "CALL-1",
+    "CALL-2",
+    "CALL-3",
+    "LIVE-2",
+    "LIVE-3"
+   ],
+   "gas": true
+  },
+  {
+   "id": "code-load",
+   "title": "Loading code: contract size and its price",
+   "plain": "The size a contract may have rises, and loading a large contract's code is priced by its size in some proposals. A system made of large contracts that call each other pays for every load.",
+   "eips": [
+    7954,
+    7907,
+    8488,
+    4762
+   ],
+   "titles": [],
+   "words": [
+    "code size"
+   ],
+   "features": [
+    "extcalls",
+    "delegates"
+   ],
+   "rules": [
+    12
+   ],
+   "checks": [
+    "DEPLOY-2",
+    "DELEG-1"
+   ],
+   "gas": true
+  },
+  {
+   "id": "opcodes",
+   "title": "New instructions and reserved bytes",
+   "plain": "New instructions are for new code: a deployed contract keeps running as it does. What can change for it is a byte that used to be invalid and now means something, or an old instruction that stops working. Code written in assembly, and code that inspects or copies bytecode, is where that matters.",
+   "eips": [
+    7843,
+    8024,
+    8163,
+    8173,
+    2488,
+    7979,
+    8563,
+    8565,
+    8116,
+    8369
+   ],
+   "titles": [
+    "leanPCS"
+   ],
+   "words": [
+    "opcode",
+    "instruction"
+   ],
+   "features": [
+    "assembly",
+    "delegates",
+    "selfdestruct"
+   ],
+   "rules": [
+    13
+   ],
+   "checks": [
+    "HYG-5",
+    "SD-1",
+    "DELEG-1"
+   ],
+   "gas": false
+  },
+  {
+   "id": "transient",
+   "title": "Transient storage, and several calls in one transaction",
+   "plain": "Transient storage lasts for one transaction today. With frame transactions, several top-level calls in one transaction become routine and transient storage is discarded between frames. A lock or a mark kept there must mean the same in both worlds.",
+   "eips": [
+    8141,
+    7971
+   ],
+   "titles": [],
+   "words": [
+    "transient"
+   ],
+   "features": [
+    "tstore"
+   ],
+   "rules": [
+    6
+   ],
+   "checks": [
+    "STORE-1",
+    "STORE-2",
+    "RE-1"
+   ],
+   "gas": false
+  },
+  {
+   "id": "identity",
+   "title": "Who the caller is",
+   "plain": "An account can already run code (EIP-7702), and frame transactions add a caller address that everybody can act as. A contract that gives a role, an ownership or a payout to `msg.sender` or `tx.origin` without asking who that can be is exposed.",
+   "eips": [
+    8141,
+    7645,
+    7702,
+    7851,
+    8250,
+    8272
+   ],
+   "shortlist": [
+    9
+   ],
+   "titles": [
+    "Address space extension"
+   ],
+   "words": [
+    "0xaa",
+    "ORIGIN"
+   ],
+   "features": [
+    "sender",
+    "origin",
+    "entry"
+   ],
+   "rules": [
+    8
+   ],
+   "checks": [
+    "ID-1",
+    "ID-2",
+    "ACC-1"
+   ],
+   "gas": false
+  },
+  {
+   "id": "code-class",
+   "title": "An address whose code appears or changes",
+   "plain": "Whether an address holds code is no longer a fact about what it is: an account can gain code, change it, and lose it. A check of code size or code hash that decides who may act, or what an asset is, is exposed.",
+   "eips": [
+    7702,
+    7851,
+    8298,
+    7819,
+    4758,
+    8360,
+    8253
+   ],
+   "titles": [],
+   "words": [
+    "SETCODEFROM",
+    "delegation",
+    "code class"
+   ],
+   "features": [
+    "codecheck",
+    "selfdestruct"
+   ],
+   "rules": [
+    8,
+    15
+   ],
+   "checks": [
+    "ID-2",
+    "SD-1"
+   ],
+   "gas": false
+  },
+  {
+   "id": "signatures",
+   "title": "Signatures, and the move to post-quantum keys",
+   "plain": "`ecrecover` is scheduled to answer nothing for a signer that holds code, and today's signature scheme is planned to be replaced. A contract that checks a signature itself, or that calls `permit`, must treat an empty answer as a failure and must work for accounts that have no such key.",
+   "eips": [
+    8151,
+    8425,
+    8504,
+    8355,
+    8288,
+    8450,
+    8565
+   ],
+   "shortlist": [
+    5
+   ],
+   "titles": [
+    "PQAI L1",
+    "Longer addresses"
+   ],
+   "words": [
+    "ecrecover",
+    "signature",
+    "post-quantum"
+   ],
+   "features": [
+    "signature"
+   ],
+   "rules": [
+    9
+   ],
+   "checks": [
+    "SIG-1",
+    "SIG-2"
+   ],
+   "gas": false
+  },
+  {
+   "id": "time",
+   "title": "Time, slots and block numbers",
+   "plain": "The time between blocks is planned to shrink, and a slot can be empty. A contract that counts blocks to measure time, or that keeps a timestamp in too few bits, is exposed.",
+   "eips": [
+    8198,
+    7843,
+    7732,
+    7709,
+    7782
+   ],
+   "shortlist": [
+    7
+   ],
+   "titles": [
+    "slot duration decreases",
+    "Lean consensus"
+   ],
+   "words": [
+    "slot",
+    "timestamp",
+    "SLOTNUM"
+   ],
+   "features": [
+    "timestamp",
+    "blocknumber"
+   ],
+   "rules": [
+    7
+   ],
+   "checks": [
+    "TIME-1",
+    "TIME-2"
+   ],
+   "gas": false
+  },
+  {
+   "id": "ordering",
+   "title": "Which transactions are included, and in what order",
+   "plain": "Who builds a block and what they must include changes. Nothing here gives a transaction a position: a call that is only safe at a certain place in a block stays unsafe.",
+   "eips": [
+    7805,
+    7732,
+    8184,
+    7906
+   ],
+   "shortlist": [
+    6,
+    8
+   ],
+   "titles": [
+    "distributed block building"
+   ],
+   "words": [
+    "inclusion",
+    "mempool",
+    "builder"
+   ],
+   "features": [
+    "entry"
+   ],
+   "rules": [
+    7
+   ],
+   "checks": [],
+   "gas": false
+  },
+  {
+   "id": "native",
+   "title": "The native coin moved without a call",
+   "plain": "The native coin can reach a contract without any of its code running, and new instructions for that have been proposed. A contract that takes its own balance for what it was paid is exposed; one that books what each call carried is not.",
+   "eips": [
+    5920,
+    4758,
+    8246,
+    7708,
+    7503,
+    8358,
+    8555
+   ],
+   "titles": [],
+   "words": [
+    "SELFDESTRUCT",
+    "PAY"
+   ],
+   "features": [
+    "ownbalance",
+    "selfdestruct"
+   ],
+   "rules": [
+    10
+   ],
+   "checks": [
+    "BAL-1",
+    "SD-1",
+    "GAS-3"
+   ],
+   "gas": false
+  },
+  {
+   "id": "hashing",
+   "title": "Keccak and the other hashes",
+   "plain": "The price of hashing has been proposed to move, and the state tree's own hash is planned to change. A contract whose cost is dominated by hashing, or that checks proofs of state, is exposed.",
+   "eips": [
+    7667,
+    8526,
+    8563
+   ],
+   "shortlist": [
+    2
+   ],
+   "titles": [],
+   "words": [
+    "KECCAK",
+    "hash"
+   ],
+   "features": [
+    "keccak"
+   ],
+   "rules": [
+    13,
+    14
+   ],
+   "checks": [],
+   "gas": true
+  },
+  {
+   "id": "precompiles",
+   "title": "Precompiles, block hashes, blobs and proofs of state",
+   "plain": "A precompile's price or existence can move, the way old block hashes are served changes, and the blob format is expected to change. A contract that calls a precompile, reads a block or blob hash, or verifies a proof against the state root is exposed.",
+   "eips": [
+    8200,
+    7666,
+    7709,
+    8479,
+    8521,
+    8142,
+    8256,
+    7919,
+    8079
+   ],
+   "shortlist": [
+    3,
+    4
+   ],
+   "titles": [
+    "remove blob transactions",
+    "BN254",
+    "P256VERIFY",
+    "SLH-DSA"
+   ],
+   "words": [
+    "precompile",
+    "blob",
+    "BLOCKHASH"
+   ],
+   "features": [
+    "precompile",
+    "blockvalue"
+   ],
+   "rules": [
+    13,
+    14
+   ],
+   "checks": [
+    "PRE-1",
+    "TIME-3"
+   ],
+   "gas": false
+  },
+  {
+   "id": "deploy",
+   "title": "Contracts deployed: their size, their cost, their children",
+   "plain": "A contract's size limit and the cost of deploying a byte both move. A contract that deploys others while it runs, or that predicts an address, pays those prices on a user's call.",
+   "eips": [
+    7954,
+    7997,
+    8488,
+    8246,
+    8360,
+    8261,
+    7938
+   ],
+   "titles": [],
+   "words": [
+    "deploy",
+    "CREATE"
+   ],
+   "features": [
+    "create"
+   ],
+   "rules": [
+    12,
+    15
+   ],
+   "checks": [
+    "DEPLOY-1",
+    "DEPLOY-2"
+   ],
+   "gas": true
+  }
+ ],
+ "horizon": {
+  "about": "The road the app draws from today to ossification: the day Ethereum's base layer stops changing. Every upgrade is one gate; what the roadmap places after the last named fork, or on no fork, is the last gate.",
+  "last": {
+   "key": "Ossification",
+   "when": "after 2029, as the roadmap is drawn today",
+   "dated": "drawn"
+  },
+  "dates": {
+   "set": "a set date",
+   "open": "no date is set yet",
+   "drawn": "where the strawmap draws it, not a set date"
+  }
+ }
+}
