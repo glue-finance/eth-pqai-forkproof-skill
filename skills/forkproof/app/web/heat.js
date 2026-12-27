@@ -16,11 +16,19 @@ const HEAT_BY = {
 };
 const mixesOf = () => D.gas.mixes || { scenarios: [], missing: [], file: ".forkproof/gas.json" };
 const gasKey = r => `${r.id} ${r.what}`;
+/* the rows of the map: {f, name, home, rows, tx}. The functions somebody calls, the reads, then the situations that are of no
+   one function. `tx`: each of its cells is a transaction that calls an account, so its first part is known */
 function heatRows() {
-  const out = gasDoors().map(f => ({ f, name: f.name, home: f.short.split(".")[0], rows: (f.rows.amsterdam || []).slice().sort((a, b) => b.paid - a.paid) })).filter(x => x.rows.length);
-  const rest = (D.gas.others.amsterdam || []);
-  if (rest.length) out.push({ f: null, name: "beside the functions", home: "", rows: rest.slice().sort((a, b) => b.paid - a.paid) });
-  return out.sort((a, b) => !a.f - !b.f || b.rows[0].paid - a.rows[0].paid);
+  const g = D.gas, dear = rows => rows.slice().sort((a, b) => b.paid - a.paid), home = x => x.short.split(".")[0], ran = g.functions.filter(f => f.inside && f.inside.rows.length), once = new Map();
+  const out = gasDoors().map(f => ({ f, name: f.name, home: home(f), rows: f.rows.amsterdam || [], tx: true }));
+  for (const r of g.reads) out.push({ f: r.id ? r : null, name: r.name, home: home(r), rows: r.rows, tx: true });
+  for (const f of ran) for (const r of f.inside.rows) once.set(gasKey(r), r);
+  out.push({ f: null, name: `calls that run ${gasNames(ran.map(f => f.name))}`, home: "", rows: [...once.values()], tx: true });
+  for (const x of g.foreign) out.push({ f: null, name: x.name, home: "", rows: x.rows, tx: true });
+  out.push({ f: null, name: "a name several contracts have", home: "", rows: g.unsure.map(u => u.row), tx: true });
+  out.push({ f: null, name: "beside the functions", home: "", rows: (g.others.amsterdam || []).filter(r => !once.has(gasKey(r))), tx: false });
+  const doors = new Set(gasDoors()), rank = x => (doors.has(x.f) ? 0 : x.home ? 1 : 2);
+  return out.filter(x => x.rows.length).map(x => ({ ...x, rows: dear(x.rows) })).sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? b.rows[0].paid - a.rows[0].paid : 0));
 }
 const gasRow = key => { for (const x of heatRows()) { const r = x.rows.find(r => gasKey(r) === key); if (r) return { ...x, r }; } return null; };
 
@@ -50,7 +58,7 @@ function heatMap() {
   const edge = i => Math.exp(low + (high - low) * i / 7);
   if (!shown.length) return none("No situation has these words.");
   return `<div class="heat-rows">${shown.map(x => `<div><span class="heat-name">${x.f ? `<a class="mono" href="#/fn/${x.f.id}">${esc(x.name)}</a>${many ? `<small>${esc(x.home)}</small>` : ""}` : `<span class="muted">${esc(x.name)}</span>`}</span>
-      <span class="heat-cells">${x.rows.map(r => `<button type="button" class="hot h${step(r[HEAT.by])}${HEAT.at === gasKey(r) ? " on" : ""}" data-cell="${esc(gasKey(r))}"${tipOf(`${r.what} (${r.id}): ${n0(r.paid)} gas. ${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}.${canPrice("eth") ? ` ${priced(r.paid, "eth")}${canPrice("usd") ? `, ${priced(r.paid, "usd")}` : ""} at the prices you typed.` : ""}`)} aria-label="${esc(`${r.what}: ${priced(r[HEAT.by])}`)}"><b>${r[HEAT.by] ? inCell(r[HEAT.by]) : "0"}</b><span>${esc(x.f ? r.what.replace(new RegExp(`^(\\w+\\.)?${x.name}(?=[,: ]|$)[,:]?\\s*`), "") || "the call" : r.what)}</span></button>`).join("")}</span></div>`).join("")}</div>
+      <span class="heat-cells">${x.rows.map(r => `<button type="button" class="hot h${step(r[HEAT.by])}${HEAT.at === gasKey(r) ? " on" : ""}" data-cell="${esc(gasKey(r))}"${tipOf(`${r.what} (${r.id})${gasEnd(r) ? `, ${gasEnd(r)}` : ""}: ${n0(r.paid)} gas. ${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}.${canPrice("eth") ? ` ${priced(r.paid, "eth")}${canPrice("usd") ? `, ${priced(r.paid, "usd")}` : ""} at the prices you typed.` : ""}`)} aria-label="${esc(`${r.what}: ${priced(r[HEAT.by])}`)}"><b>${r[HEAT.by] ? inCell(r[HEAT.by]) : "0"}</b><span>${esc((r.outcome === "refused" ? "refused: " : "") + (x.f ? r.what.replace(new RegExp(`^((read|view) )?(\\w+\\.)?${x.name}(?=[,: ]|$)[,:]?\\s*`), "") || "the call" : r.what))}</span></button>`).join("")}</span></div>`).join("")}</div>
     ${values.length ? `<div class="heat-key"><span>${esc(inCell(edge(0)))}</span>${[1, 2, 3, 4, 5, 6, 7].map(i => `<i class="h${i}"${tipOf(`from ${priced(edge(i - 1))} to ${priced(edge(i))}`)}></i>`).join("")}<span>${esc(inCell(edge(7)))}${HEAT.unit === "gas" ? " gas" : HEAT.unit === "eth" ? " ETH" : ""}</span><span class="muted">Each step of the colour is the same number of times dearer than the one before it.</span></div>` : ""}`;
 }
 function heatLive() {
@@ -67,13 +75,14 @@ function heatLive() {
 function cellDetail(key) {
   const got = gasRow(key);
   if (!got) return "";
-  const { r, f } = got, start = f ? Math.min(FROM_THE_START, r.regular) : 0, run = r.regular - start, share = 100 * r.regular / ONE_TX, top = r.regular + r.state;
+  const { r, f, tx } = got, start = tx ? Math.min(FROM_THE_START, r.regular) : 0, run = r.regular - start, share = 100 * r.regular / ONE_TX, top = r.regular + r.state;
   const part = (cls, n, name, what) => (n ? `<li><i class="sw ${cls}"></i><b>${priced(n)}</b><span>${name}<small>${what}</small></span></li>` : "");
   const slots = r.slots || [];
   return `<section class="cell-detail"><header><h3>${esc(r.what)}</h3><span class="mono small muted">${idLink(r.id)}</span>${f ? fnLink(f.id, f.short) : ""}<strong>${priced(r.paid)}${HEAT.unit === "gas" ? " <small>gas</small>" : ` <small>${n0(r.paid)} gas</small>`}</strong><button type="button" class="btn" data-shut-cell aria-label="Close">${icon("close", 14)}</button></header>
+    ${gasEnd(r) ? `<p class="small muted">${r.outcome === "refused" ? "This call was refused, so it says nothing of what a call that lands costs." : "The text of this row speaks of a refusal, and the row does not say whether the call itself landed. <span class=\"mono\">landed</span> or <span class=\"mono\">refused</span> at the end of its line in the ledger says it."}</p>` : ""}
     <div class="b-track split">${[["start", start], ["run2", run], ["made2", r.state]].filter(x => x[1]).map(([c, n]) => `<i class="${c}" style="width:${100 * n / top}%"></i>`).join("")}</div>
     <ul class="parts">${part("start", start, "before any code runs", "At least this much: 12,000 for the transaction and 3,000 for the account it calls (EIP-2780). The data it carries costs more, and is counted in the next part.")}
-      ${part("run2", run, f ? "running the call" : "running it", `${r.cold != null ? `${plural(r.cold, "account")} met for the first time, ${plural(r.changed || 0, "storage slot")} changed.` : "Every step of the code, and each storage slot it reads or changes."}`)}
+      ${part("run2", run, tx ? "running the call" : "running it", `${r.cold != null ? `${plural(r.cold, "account")} met for the first time, ${plural(r.changed || 0, "storage slot")} changed.` : "Every step of the code, and each storage slot it reads or changes."}`)}
       ${part("made2", r.state, "for state that stays", `${r.created != null ? `${plural(r.created, "new storage slot")}, at 97,920 gas each.` : "New storage and new code, 1,530 gas a byte."} It does not count towards the limit of one transaction.${r.created != null && r.state > r.created * 97920 ? ` The other ${n0(r.state - r.created * 97920)} is a new account or new code.` : ""}`)}
       ${part("back", r.refund, "given back", `${r.cleared ? `For ${plural(r.cleared, "storage slot")} it cleared.` : r.cleared === 0 ? "For storage it put back to the value it had before the call: it cleared no slot for good." : "For storage it cleared, or put back to the value it had before the call."} A proposal that no fork has taken would end it.`)}</ul>
     <div class="share"><div class="meter"><span class="${share > 80 ? "critical" : share > 50 ? "warning" : ""}" style="width:${Math.min(100, share)}%"></span></div><span class="small">${share < .1 ? "Under 0.1" : few(share, 1)}% of the 16,777,216 gas one transaction may use to run (EIP-7825)</span></div>
@@ -95,18 +104,10 @@ function mixLive() {
     ${mx.missing.length ? `<div class="notice bad">${mx.missing.map(esc).join("<br>")}</div>` : ""}`;
 }
 
-/* ── what if the list is longer: situations of one function that differ in one number only ── */
+/* ── what if the list is longer: situations of one function that differ in one number only (server/gas.py, series()) ── */
 function sizeSeries() {
-  const out = [];
-  for (const x of heatRows()) {
-    const by = new Map();
-    for (const r of x.rows) for (const m of r.what.matchAll(/(?<![\w.,-])\d[\d,]*(?![\w.%]|,\d|-\d)/g)) {
-      const k = r.what.slice(0, m.index) + "\u0000" + r.what.slice(m.index + m[0].length), had = by.get(k) || by.set(k, new Map()).get(k);
-      had.set(+m[0].replace(/,/g, ""), r);
-    }
-    for (const [k, points] of by) if (points.size > 1) out.push({ key: k, f: x.f, text: k.split("\u0000"), points: [...points].map(([n, r]) => ({ n, r })).sort((a, b) => a.n - b.n) });
-  }
-  return out;
+  const rows = new Map(heatRows().reverse().flatMap(x => x.rows.map(r => [gasKey(r), { f: x.f, r }])));
+  return D.gas.series.map(s => ({ key: s.key, most: s.most, f: (rows.get(gasKey(s.points[0])) || {}).f, text: s.text, points: s.points.map(p => ({ n: p.n, r: (rows.get(gasKey(p)) || {}).r })).filter(p => p.r) })).filter(s => s.points.length > 1);
 }
 function onLine(points, n, k) {                                   // [figure, how it is known]
   const same = points.find(p => p.n === n);
@@ -120,14 +121,14 @@ function onLine(points, n, k) {                                   // [figure, ho
 const HOW = { measured: ["good", "\u2713", "measured"], between: ["warning", "~", "worked out, between two measured sizes"], beyond: ["warning", "~", "worked out, past the largest measured size"], below: ["warning", "~", "worked out, under the smallest measured size"] };
 function whatIf() {
   return sizeSeries().map((s, i) => {
-    const last = s.points[s.points.length - 1].n, most = Math.max(last * 2, last + 10), n = Math.min(most, HEAT.size[s.key] ?? last);
+    const last = s.points[s.points.length - 1].n, most = s.most || Math.max(last * 2, last + 10), n = Math.min(most, HEAT.size[s.key] ?? last);
     return `<div class="card what-if" data-series="${i}"><h3>${esc(s.text[0])}<output>${n0(n)}</output>${esc(s.text[1])}</h3><input type="range" min="0" max="${most}" step="1" value="${n}" data-size="${i}" aria-label="The size"><div class="what-if-out">${whatIfAt(s, n, most)}</div></div>`;
   }).join("");
 }
 function whatIfAt(s, n, most) {
   const [paid, how] = onLine(s.points, n, "paid"), [regular] = onLine(s.points, n, "regular"), W = 460, H = 150, P = 6, ys = [0, most].map(x => onLine(s.points, x, "paid")[0]).concat(s.points.map(p => p.r.paid)), top = Math.max(...ys) * 1.06 || 1;
   const x = v => P + (W - 2 * P) * v / most, y = v => H - P - (H - 2 * P) * v / top, first = s.points[0], last = s.points[s.points.length - 1], prev = s.points[s.points.length - 2];
-  const slope = (last.r.regular - prev.r.regular) / (last.n - prev.n), fits = slope > 0 ? Math.floor(last.n + (ONE_TX - last.r.regular) / slope) : null, each = (last.r.paid - prev.r.paid) / (last.n - prev.n);
+  const slope = (last.r.regular - prev.r.regular) / (last.n - prev.n), fits = slope > 0 && !s.most ? Math.floor(last.n + (ONE_TX - last.r.regular) / slope) : null, each = (last.r.paid - prev.r.paid) / (last.n - prev.n);
   const line = (a, b, cls) => `<path class="${cls}" d="M${x(a)} ${y(onLine(s.points, a, "paid")[0])}L${x(b)} ${y(onLine(s.points, b, "paid")[0])}"/>`;
   return `<div class="what-if-say"><b>${priced(paid)}${HEAT.unit === "gas" ? " gas" : ""}</b>${st(...HOW[how])}<span class="small">${few(100 * regular / ONE_TX, 1)}% of what one transaction may use</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`From ${n0(first.r.paid)} gas at ${first.n} to ${n0(last.r.paid)} gas at ${last.n}`)}"><path class="base" d="M${P} ${H - P}H${W - P}"/>${line(0, first.n, "guess")}${s.points.slice(1).map((p, i) => line(s.points[i].n, p.n, "known")).join("")}${line(last.n, most, "guess")}${s.points.map(p => `<circle cx="${x(p.n)}" cy="${y(p.r.paid)}" r="4"${tipOf(`${p.n}: ${n0(p.r.paid)} gas, measured (${p.r.id})`)}/>`).join("")}<path class="now" d="M${x(n)} ${P}V${H - P}"/></svg>
@@ -137,7 +138,7 @@ function whatIfAt(s, n, most) {
 /* ── the three parts on the page, and what the reader does with them ── */
 function heatSection() {
   const series = sizeSeries();
-  return `<h2>Every situation, side by side</h2><p class="lead">One cell is one situation the gas tests measured; one row is one function. ${esc(HEAT_BY[HEAT.by][0])} decides the colour until you choose another part of the gas.</p><div class="card" id="heat">${heatLive()}</div>
+  return `<h2>Every situation, side by side</h2><p class="lead">One cell is one situation the gas tests measured; one row is one function. The last rows hold the situations that belong to no one function. ${esc(HEAT_BY[HEAT.by][0])} decides the colour until you choose another part of the gas.</p><div class="card" id="heat">${heatLive()}</div>
     <h2>Try a scenario</h2><p class="lead">What a person, or a whole day, costs: put situations together and say how often each one happens. Each one is a transaction of its own.</p><div class="card" id="mix">${mixLive()}</div>
     ${series.length ? `<h2>What if the list is longer</h2><p class="lead">Situations the tests measured at more than one size. Between two of them the figure is a straight line, and past them it is a guess that says so.</p><div class="grid g2" id="what-if">${whatIf()}</div>` : ""}`;
 }

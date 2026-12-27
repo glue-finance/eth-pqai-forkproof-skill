@@ -39,7 +39,7 @@ All of them are optional keys of `.forkproof/config.json`.
 | `ids.finding` | the prefix of the project's finding ids: `"BUG"` reads `BUG-1` | `F` |
 | `registry` | the project's own registry of Ethereum's coming changes, in the shape of the skill's `data/roadmap/eips.json`. A row that names its tests (`tests`, `existing`) is answered by them, with no line in `test/roadmap/ties.json`; its `limit` is shown as what the test engine cannot show | the skill's registry, answered in `test/roadmap/ties.json` |
 | `sizeLimits` | `"eip-7954"` when the project ships only on chains with the larger contract size. A runtime between 24,576 and 65,536 bytes is then a note, not a place to read | today's limit, 24,576 bytes |
-| `gasLedger` | the log of the project's own gas tests, when it is not `audit/gas/ledger.txt`. `file` is its path, `line` the word in capital letters that opens each row, `columns` the name of each whole number of a row, in order. A row is `MEASURED\|G1 deposit, new holder\|50000\|97920\|0\|147920\|…`: the word, the row's id and its text (in one cell or in two), then the numbers. The four names `regular`, `state`, `refund`, `paid` must be there; `cold`, `changed`, `created`, `cleared` are read when named; any other name is a number the page skips. A line `+ Contract 0x…` under a row is a storage slot its call created. The Gas page and the plan then read this file, with the reasons a call is dear and the slots it created | `audit/gas/ledger.txt`, written by `gas_table.py`; without it the tables of `audit/GAS-COSTS.md` |
+| `gasLedger` | the log of the project's own gas tests, when it is not `audit/gas/ledger.txt`. `file` is its path, `line` the word in capital letters that opens each row, `columns` the name of each whole number of a row, in order. A row is `MEASURED\|G1 deposit, new holder\|50000\|97920\|0\|147920\|…`: the word, the row's id and its text (in one cell or in two), then the numbers. The four names `regular`, `state`, `refund`, `paid` must be there; `cold`, `changed`, `created`, `cleared` are read when named; any other name is a number the page skips. A column named `outcome` holds a word: `landed`, `refused` (the measured call reverted), or nothing. A line `+ Contract 0x…` under a row is a storage slot its call created. The Gas page and the plan then read this file, with the reasons a call is dear and the slots it created | `audit/gas/ledger.txt`, written by `gas_table.py`; without it the tables of `audit/GAS-COSTS.md` |
 | `otherIds` | files or folders whose ids belong to somebody else (another firm's report) | every id is the project's own |
 
 `roadmap_ties.py` prints which registry it read in its first line.
@@ -70,6 +70,17 @@ there: a contract's row counts in the `README.md` of its folder or of a folder a
 - `@callers-of:Frames.relay` is every function whose own body calls `Frames.relay` (a contract that calls itself back
   through one relay).
 
+The reader walks an edge by what it is:
+
+| The edge | How it is written | What a walk does with it |
+| --- | --- | --- |
+| the contract calls itself again with the calldata it was given | `@callers-of:…`, or `"returnsTo": "caller"` beside targets named one by one | the call returns into the function that was called, and into no other: a function is never said to reach its siblings through the relay |
+| a fallback, or a function that runs whatever its data names | `@external-of:…` | one call reaches the one function it names: the fallback's own page lists them all, and a test that calls one of them through the contract reaches that one and the fallback |
+| anything else | one function, or a list of them | followed as a call. When an outside function leads to callbacks in several contracts of the project, a call made by one of those contracts comes back to that contract's callback |
+
+A call to a function the target does not declare is read as a call of its fallback, and a plain transfer of the coin
+as a call of its `receive`, with no edge written.
+
 ## Many answers at once
 
 A large project meets hundreds of places an audit check asks somebody to read. Read them in batches, write the answers
@@ -92,8 +103,49 @@ stays empty, and the report says which rows are empty and why.
 | File | What it is | Who writes it |
 | --- | --- | --- |
 | `.forkproof/tour.md` | the guided tour: steps in reading order, each with the functions to read and the questions to ask. Without one the app offers a start made from the entry points | you |
-| `.forkproof/gas.json` | ready-made mixes of calls for the gas page (a year of a user's life), and the prices the page starts from | you |
+| `.forkproof/gas.json` | ready-made mixes of calls for the gas page (a year of a user's life), the prices the page starts from, and what the project says about its own gas rows (the next section) | you |
 | `.forkproof/marks.json` | the reader's own marks and notes on functions, tests and reasons. Personal: git ignores it, and the published site leaves it out | the app |
+
+## What the project says about its own gas rows
+
+The Gas page reads a row by the text it begins with: `deposit, new holder` is a row of `deposit`. Three things it cannot
+read there, and asks for in `.forkproof/gas.json`, beside the mixes. Every part can be left out:
+
+```json
+{
+  "scenarios": [{ "name": "A first day", "items": [["G2 deposit, new holder", 3], ["G5 withdraw, a part", 1]] }],
+  "functions": {
+    "Vault.deposit": { "usual": "G2 deposit, same holder again" },
+    "Factory.create": { "rows": ["G7 a new vault, no name"], "often": "once" },
+    "Hook.afterSwap": { "inside": ["G9*", "swap, no order waiting"] }
+  },
+  "evidence": {
+    "meter": ["GasMethodTest"],
+    "lengths": ["test_G4_oneHundredHolders"],
+    "code": ["audit/GAS-COSTS.md"]
+  }
+}
+```
+
+| Key | What it says | Without it |
+| --- | --- | --- |
+| `functions.<name>.usual` | the one row that is what people pay on most days. The page then shows its figure alone | the page shows the cheapest and the dearest row, and says that no row is named as the usual one |
+| `functions.<name>.rows` | rows that measure this function and do not begin with its name | such a row stands under "Beside the functions" and the function is not measured |
+| `functions.<name>.inside` | rows that measure a call to something else, inside which this function runs (a hook, a callback). The function then owes no row of its own | a function that only another contract, fixed for good, may call is recognised from its check; the page asks about rows that hold its word |
+| `functions.<name>.often` | `"once"` for a step done one time, such as creating something: it stays out of the grade. `"again"` for a function that puts a new contract on the chain and that people do call often | a call whose state gas shows new code on the chain is taken as done once |
+| `evidence.meter` | what holds the meter to a call whose cost is known | a row that begins with `coin transfer` and reads 21,000 |
+| `evidence.lengths` | what measures at two lengths the things that can grow | two rows of one function whose texts differ in one number |
+| `evidence.code` | what shows which code the figures were measured on | `audit/gas/measured.json`, written by `gas_table.py` |
+
+A row is named by its id and its text, by its text alone, or by an id that has one row. `rows` and `inside` also take an
+id with several rows, and the beginning of a name with a `*` after it. An evidence is a test's id or name, a test
+contract, or a file of the project. The page finds it and says that the project names it; it does not judge what it
+shows. A name that stands for nothing is listed on the page.
+
+Two contracts with one function of the same name, one that only inherits it included, need the contract's name at the
+beginning of the row: `Coin.transfer, first time`. Without it the row counts for neither, and the page asks which one it is.
+
+## What `check_docs.py` says of them
 
 `check_docs.py` names a function the tour mentions and the code no longer has, and a row a gas mix names and the ledger
 no longer has. Without a gas ledger in the skill's form, the gas page reads the tables of `audit/GAS-COSTS.md` whose

@@ -75,7 +75,7 @@ SKIP_DIRS = {"node_modules", "lib", "out", "cache", "artifacts", "broadcast", ".
 INVENTED = re.compile(r"\(example\)|\bEXAMPLE\b")
 PLACEHOLDER = re.compile(r"\(example\)|\bEXAMPLE\b|(?i:not answered yet)|YYYY-MM-DD|(?i:nobody yet)")
 # the words of a template that explain the marks, not the marks: "`not answered yet` marks what ...", a sample line of a list
-EXPLAINS = re.compile(r"`not answered yet`|\"not answered yet\"|^\s*STATE: (FINE|TO CHECK) \(who, YYYY-MM-DD\): \w+\.\s*$", re.M | re.I)
+EXPLAINS = re.compile(r"`not answered yet`|\"not answered yet\"|^\s*STATE: (FINE|TO CHECK(?: BEFORE THE DEPLOY)?) \(who, YYYY-MM-DD\): \w+\.\s*$", re.M | re.I)
 REF_GROUPS = [
     ("design", "Design", "How to design a contract that holds value"),
     ("forks", "Ethereum's coming changes", "What each fork changes for a deployed contract, and the rules that survive them"),
@@ -467,7 +467,7 @@ def run(index, project):
                                "unanswered": bool(st and re.search(r"nobody yet|YYYY", st.group(2) or ""))})
     exposure = {"exists": bool(etext), "points": points, "rules": rule_rows, "tolerated": tolerated,
                 "fine": sum(1 for p in points if p["state"] == "fine"),
-                "check": sum(1 for p in points if p["state"] != "fine"),
+                "check": sum(1 for p in points if p["state"] == "check"),     # a point with no state is neither: the fork page names it
                 "rulesAnswered": sum(1 for r in rule_rows if r["answered"])}
 
     out_of_step += cited(project)

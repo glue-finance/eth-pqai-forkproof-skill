@@ -173,6 +173,9 @@ hundred assets nobody lists is a limit to state, not the price of the app.
 per item = (gas at 40 items - gas at 10 items) / 30
 ```
 
+The page Gas finds the two by their texts in the ledger: the same words with another number, `harvest, 1 holder` and
+`harvest, 50 holders`, whatever the ids. Two rows worded differently are not seen as a pair.
+
 One length hides the fixed part of the call in the per-item cost. Three lengths show whether the cost is a line at
 all: if 10 to 20 costs less per item than 20 to 40, something inside the loop grows (memory, a nested loop), and the
 largest size must be measured, not extrapolated.
@@ -243,6 +246,10 @@ A meter is code, so it has tests of its own:
 - The counts of a call whose slots you can count by hand.
 - A transaction whose gas limit is exactly what a call used lands, and with one unit less it does not.
 
+One of these controls has a row of its own in the ledger, a plain payment of the coin, `coin transfer`, which must read
+21,000: the page Gas looks for it. A project whose controls live in a suite that prints no row names that suite in
+`.forkproof/gas.json` (`{"evidence": {"meter": ["GasMethodTest"]}}`), and the page then says that the project has its own.
+
 Send the unmetered calls of a control before the first metered one. A meter that disturbs the engine for the rest of the
 test would otherwise spoil both sides alike, and the two would still be equal.
 
@@ -274,6 +281,14 @@ GASCAP|<id>|<what>|<longest list>|<regular gas at that length>
 the call created, under the contract's label (`vm.label`) or its address. A line with no counts is valid too.
 `capLine` writes what `longest` found.
 
+One more cell at the end of a `GAS` line, `landed` or `refused`, says how the measured call ended. Write it for a call
+that reverts, because the text cannot say it: "withdraw to a wallet that refuses it" may be a call that landed and
+credited the wallet, or a call that reverted. A row marked `refused` never gives a function its figure:
+
+```solidity
+emit log_string(string.concat(GasMeter.line("VG4", "withdraw, too early", g), g.ok ? "" : "|refused"));
+```
+
 ```bash
 forge test --match-path 'test/gas/*' -vv              # prints the lines, to look at them
 python3 <skill>/scripts/gas_table.py --diff           # after a change: what moved against the kept ledger; writes nothing
@@ -290,7 +305,11 @@ python3 <skill>/scripts/gas_table.py --check          # runs nothing: are the ta
   are. A test that prints several measured calls gets one row for each.
 - `<what>` begins with the entry point's name and then says the shape: which asset, how many, warm or first time
   (`withdraw, warm vault, one holder of three`). "withdraw" alone cannot be compared with anything, and the test plan
-  finds an entry point's row by the name the text begins with.
+  finds an entry point's row by the name the text begins with. When two contracts have the function, one that inherits it
+  included, begin with the contract's name (`Coin.transfer, first time`): a row that could be of either counts for none.
+- A function measured in several situations has no single price, and the page shows the cheapest and the dearest. Name the
+  row people pay on most days in `.forkproof/gas.json` ([../working/own-documents.md](../working/own-documents.md)) and it
+  shows that one. The mixes of the same file decide the page's grade: write how people really use the app.
 - **Read the created slots.** They stay under each row in `audit/gas/ledger.txt`. Each costs 97,920 of state gas, and a
   slot of the token is not your contract's cost, though your user pays it.
 - The script writes beside the table the forge version, the rules, the compiler, the optimizer setting and the commit.

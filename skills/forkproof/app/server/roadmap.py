@@ -15,13 +15,23 @@ What is read:
   <project>/audit/FORK-EXPOSURE.md              where the project says it stands (read by docs.py)
 
 Every function gets the features a change can touch, from the facts the indexer read in its code and in the code it
-reaches. A registry row touches the project when one of its mechanisms names a feature some function has.
+reaches. Two of them come from the project's own gas log, which proves what a scan can miss: a measured refund is
+storage that was cleared, measured state gas is state that was created. A registry row touches the project when one of
+its mechanisms names a feature some function has. What is true of every contract (it has a caller, its calls have an
+order) is said once for the project, and only the functions where it decides something are named.
+
+An answer is a test or a sentence. A point of FORK-EXPOSURE.md is open while its state says TO CHECK. It counts once,
+however many changes it names. A point TO CHECK BEFORE THE DEPLOY sets no expiry date: a contract that is deployed does
+not stop working because of it. A point with no state is shown as that, and counts as neither open nor answered.
 
 Nothing here knows the future. A row says what its source said on the day it was read; the page shows that day.
 """
 import json
 import os
 import re
+
+from depend import AMM_FNS, ORACLE_FNS
+from indexer import strip_comments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
@@ -43,6 +53,19 @@ FACT_FEATURES = {
     "selfdestruct": ["selfdestruct"], "clear": ["clears"], "loop": ["loops"], "asm": ["assembly"],
 }
 NOTHING_OWED = ("NOT OBSERVABLE", "DECLINED")
+# where code names its caller; an event that only records the caller decides nothing, so it is taken out first
+CALLER = re.compile(r"\bmsg\s*\.\s*sender\b|\b_?msgSender\s*\(\s*\)|\bcaller\s*\(\s*\)")
+EVENT = re.compile(r"\bemit\b[^;]*;")
+# a contract's bytecode, and not only its length
+CODE_READ = re.compile(r"\.\s*code\b(?!\s*\.\s*length)")
+# a price another transaction can move just before this one: a pool's or a feed's own reads, and a pool's raw storage
+PRICE_FNS = AMM_FNS | ORACLE_FNS | {"extsload"}
+TRADE = re.compile(r"^(swap|exactInput|exactOutput|(add|remove|modify|increase|decrease)_?liquidity|exchange$|exchange_)", re.I)
+NUMBER = re.compile(r"^u?int\d*$")
+# "TO CHECK BEFORE THE DEPLOY": the words between TO CHECK and the name or the colon. Nothing else says it: a sentence that
+# only mentions a deploy can be about a contract that stops working after it
+TO_CHECK = re.compile(r"STATE:\s*TO CHECK\b([^(:.]*)")
+AT_DEPLOY = re.compile(r"^(?:only )?(?:before|on|at)\b(?!.*\b(?:after|forks?|upgrades?)\b)(?: [\w'-]+){0,6} deploy(?:ment)?s?$", re.I)
 
 
 def registry_path(project):
@@ -152,9 +175,85 @@ def rules():
     return out
 
 
-def features(index):
-    """{function id: {feature: "own" | "reach"}} for the project's own code."""
-    fns, out = index["functions"], {}
+def once(index):
+    """The numbers the contracts keep once, for everybody: a state variable, or a field of a struct that no mapping and no
+    list holds. By declaration."""
+    decls = index.get("decls", {})
+    held, many = {}, set()
+    for d in decls.values():
+        names = [x.split(".")[-1] for x in re.findall(r"struct ([\w.]+)", str(d.get("type") or ""))]
+        if d["kind"] == "field":
+            held.setdefault(d.get("struct"), set()).update(names)
+        if names and re.match(r"mapping|.*\[\d*\]", d["type"]):
+            many.update(names)
+    grown = True
+    while grown:                                    # a struct inside one that is kept many times is kept many times
+        more = {n for s in many for n in held.get(s, ())} - many
+        many |= more
+        grown = bool(more)
+    return {int(i) for i, d in decls.items() if NUMBER.match(str(d.get("type") or "")) and not d.get("transient")
+            and (d["kind"] == "state" or (d["kind"] == "field" and d.get("struct") not in many))}
+
+
+def reader(project):
+    """text(f): the code of a function without its comments, "" when its file cannot be read."""
+    files = {}
+
+    def text(f):
+        path = f.get("file") or ""
+        if path not in files:
+            files[path] = _read(os.path.join(project.root, path)).split("\n") if project and path else []
+        return strip_comments("\n".join(files[path][f["line"] - 1:f.get("endLine", f["line"])]))
+    return text
+
+
+def itself(f, text):
+    """The features a function has through its own code, beside those one fact is enough for."""
+    out, body = set(), None
+    for ft in f["facts"]:
+        k, ops = ft["k"], ft.get("ops") or ()
+        if k == "codecheck" and ft.get("what") in ("codehash", "extcodehash"):
+            out.add("coderead")
+        elif k == "codecheck" and ft.get("what") == "code":
+            body = text(f) if body is None else body
+            if not body or CODE_READ.search(body):  # the index says `code` for the bytes and for their length alike
+                out.add("coderead")
+        elif k == "asm":
+            out.update({"extcodecopy": "coderead", "callcode": "callcode", "caller": "caller"}[o] for o in ops if o in ("extcodecopy", "callcode", "caller"))
+        elif k == "extcall" and not ft.get("self"):
+            if ft.get("fn") in PRICE_FNS:
+                out.add("price")
+            elif TRADE.match(ft.get("fn") or "") and not ft.get("view"):
+                out.add("trade")
+        elif k == "feedread":
+            out.add("price")
+        elif k == "cmpSender" and (ft.get("role", True) or ft.get("to", "").replace(" ", "") != "address(this)"):
+            out.add("callerRule")                   # asking only "is it myself?" says nothing about who calls from outside
+    # the caller's address, used for more than an event: by the text, and by the fact alone when the text cannot be read
+    said = text(f) if body is None else body
+    if CALLER.search(EVENT.sub("", said)) if said else any(ft["k"] == "sender" for ft in f["facts"]):
+        out.add("caller")
+    return out
+
+
+def features(index, project=None, measured=None, hits=None):
+    """{function id: {feature: "own" | "reach" | "measured"}} for the project's own code. `measured` is what the project's
+    gas log proves (gas.proof): {function id: {"state", "refund", "rows"}}."""
+    fns, out, text = index["functions"], {}, reader(project)
+    alone = {}
+
+    def mine(fid):
+        if fid not in alone:
+            alone[fid] = itself(fns[fid], text) if fns[fid]["where"] != "test" else set()
+        return alone[fid]
+    priced = {str(h["fn"]) for h in hits or [] if h.get("rule") == "ORACLE-3" and h.get("fn") is not None}
+    # what everybody shares, and any caller's call can change
+    shared, moved = once(index), set()
+    for f in fns.values():
+        if f.get("entry") and f["where"] == "src" and (f.get("guard") or {}).get("open", True):
+            for x in [f["id"]] + (f.get("reach") or {}).get("ids", []):
+                moved.update(w.get("part") or w.get("decl") for w in (fns.get(str(x)) or {"writes": []})["writes"])
+    moved &= shared
     for fid, f in fns.items():
         if f["where"] != "src" or f["contractKind"] == "interface":
             continue
@@ -169,6 +268,9 @@ def features(index):
             own.add("payable")
         if f.get("entry"):
             own.add("entry")
+        own |= mine(fid)
+        if fid in priced:
+            own.add("price")
         reach = set()
         r = f.get("reach") or {}
         for k in r.get("facts", []):
@@ -179,17 +281,62 @@ def features(index):
                 reach.add("writes")
         for x in r.get("ids", []):
             fx = fns.get(str(x))
-            if fx and fx["reads"]:
-                reach.add("reads")
+            if fx:
+                reach |= mine(str(x))
+                if fx["reads"]:
+                    reach.add("reads")
+                if str(x) in priced:
+                    reach.add("price")
+        guard = f.get("guard") or {}
+        if guard.get("own") or not guard.get("open", True):
+            reach.add("callerRule")                 # who may call, as the index settled it, a modifier by its name included
+        acts = f["mutability"] not in ("view", "pure")
+        for held, to in ((own, own), (reach, reach)):
+            if "caller" in held:
+                held.discard("caller")
+                if acts:                            # a read that looks at its caller changes nothing for anybody
+                    to.add("callerActs")
+            if acts and any(q.get("decl") in moved for g in ([f] if held is own else [fns[str(x)] for x in r.get("ids", []) if str(x) in fns]) for q in g["reads"]):
+                to.add("shared")
         x = {k: "own" for k in own}
         for k in reach - own:
             x[k] = "reach"
+        for k, name in (("refund", "refunded"), ("state", "created")):
+            if ((measured or {}).get(fid) or {}).get(k, 0) > 0:
+                x[name] = "measured"
         if x:
             out[fid] = x
     return out
 
 
-def run(index, project, docs=None, hits=None):
+def proof(project, index):
+    """What the project's own gas log proves of its functions, {} when there is no log to read."""
+    try:
+        import gas
+        return {str(k): v for k, v in gas.proof(project, index).items()}
+    except Exception:
+        return {}
+
+
+def points_of(exposure):
+    """The points of the project's own FORK-EXPOSURE.md, in its order, each with what its state line says:
+
+      fine      STATE: FINE
+      check     STATE: TO CHECK                        a change may break the contracts: it holds the expiry date back
+      deploy    STATE: TO CHECK BEFORE THE DEPLOY      about the day of the deploy: a deployed contract does not break from it
+      none      no state is written                    nobody can tell from the document, so it is shown to be read
+                (`unread`: words stand after STATE: and they are none of the above)"""
+    out = []
+    for p in exposure.get("points", []):
+        state, text = p.get("state", "none"), re.sub(r"[*_`]", "", p.get("text") or "")
+        said = TO_CHECK.search(text) if state != "fine" else None
+        if said:                                        # also when what follows it is not in the form the document asks for
+            state = "deploy" if AT_DEPLOY.match(" ".join(said.group(1).split())) else "check"
+        out.append(dict(p, state=state, unread=state == "none" and "STATE:" in text))
+    return out
+
+
+def run(index, project, docs=None, hits=None, measured=None):
     know = json.loads(_read(KNOW))
     base = json.loads(_read(REGISTRY) or "{}")
     rpath = registry_path(project)
@@ -198,7 +345,8 @@ def run(index, project, docs=None, hits=None):
     rows = row_keys([dict(r) for r in reg.get("rows", [])])
     mech = know["mechanisms"]
     fns = index["functions"]
-    feats = features(index)
+    measured = proof(project, index) if measured is None else measured
+    feats = features(index, project, measured, hits)
     entry_ids = [fid for fid, f in fns.items() if f.get("entry") and f["where"] == "src" and f["contractKind"] != "interface"]
 
     # each mechanism: the functions that have one of its features, and the entry points that reach one
@@ -206,6 +354,9 @@ def run(index, project, docs=None, hits=None):
         want = set(m["features"])
         m["fns"] = sorted(int(fid) for fid, x in feats.items() if any(x.get(k) == "own" for k in want))
         m["entries"] = sorted(int(fid) for fid in entry_ids if want & set(feats.get(fid, {})))
+        # what the gas log measured of them, and the ones only the log shows: the scan found nothing in their code
+        m["figures"] = {fid: measured[fid][m["log"]] for fid in entry_ids if m.get("log") and (measured.get(fid) or {}).get(m["log"], 0) > 0}
+        m["logged"] = sorted(int(fid) for fid in m["figures"] if not want & {k for k, how in feats[fid].items() if how != "measured"})
         m["rows"] = []
         m["hits"] = sorted({h["key"] for h in (hits or []) if h["rule"] in m.get("checks", [])})
 
@@ -238,8 +389,9 @@ def run(index, project, docs=None, hits=None):
         if not tie and own and named:
             # a row of the project's own registry names the tests that answer it: that is its tie
             tie = {"tests": named, "note": str(r.get("note") or "")}
-        if own and not r.get("test") and str(r.get("limit") or "").strip(" -—"):
-            r["test"] = "What the test engine cannot show: " + str(r["limit"])
+        # what the test of a project's own registry shows and where that ends: often one sentence says both
+        if "limit" in r:
+            r["limit"] = str(r["limit"] or "").strip() if str(r["limit"] or "").strip(" -—") else ""
         # a registry's own `breaks` is a sentence (what the change would break if it were adopted); the project's word that a
         # change breaks it is `"breaks": true` in its ties
         if isinstance(r.get("breaks"), str):
@@ -301,27 +453,45 @@ def run(index, project, docs=None, hits=None):
 
     total = {s: sum(1 for r in rows if r["state"] == s) for s in ("nothing", "untouched", "tied", "answered", "owed", "read")}
     sched = [r for r in rows if r["firm"] in ("scheduled", "live") and r["kind"] not in NOTHING_OWED]
+    exposure = (docs or {}).get("exposure") or {}
+    points = points_of(exposure)
+    road = horizon(know, rows, mech, dict(exposure, points=points), hits or [])
+    # an answer the code contradicts (it breaks a rule about that change) is written, and does not hold; nor does one about
+    # which the project's own document still has something to check
+    left = [x for g in road["gates"] for x in g["open"] + g["broken"]]
+    unheld = {}
+    for g in road["gates"]:
+        for x in g["open"] + g["also"] + g["broken"]:
+            for i in x["rows"]:
+                unheld.setdefault(i, []).append(x["why"])
+    for r in rows:
+        r["unheld"] = unheld.get(r["i"], []) if r["state"] in ("tied", "answered", "untouched") else []
+    firm = [x for x in left if x["row"] is not None and rows[x["row"]]["firm"] in ("scheduled", "live")]
     summary = {
         "rows": len(rows), "states": total,
         "scheduled": len(sched),
         "scheduledOwed": sum(1 for r in sched if r["state"] in ("owed", "read")),
         "scheduledAnswered": sum(1 for r in sched if r["state"] in ("tied", "answered")),
-        "scheduledUntouched": sum(1 for r in sched if r["state"] == "untouched"),
+        "scheduledUntouched": sum(1 for r in sched if r["state"] == "untouched" and r["i"] not in unheld),
+        "scheduledOpen": len(firm),                             # what is left to do: a point counts once, whatever it names
+        "scheduledPoints": sum(1 for x in firm if "point" in x),
+        "scheduledHeld": sum(1 for r in sched if r["state"] in ("tied", "answered") and r["i"] not in unheld),
+        "points": {s: sum(1 for p in points if p["state"] == s) for s in ("fine", "check", "deploy", "none")},
     }
-    exposure = (docs or {}).get("exposure") or {}
-    road = horizon(know, rows, mech, exposure, hits or [])
-    # an answer the code contradicts (it breaks a rule about that change) is written, and does not hold
-    unheld = {x["row"] for g in road["gates"] for x in g["open"] + g["broken"]}
-    summary["scheduledOpen"] = sum(1 for r in sched if r["i"] in unheld)
-    summary["scheduledHeld"] = sum(1 for r in sched if r["state"] in ("tied", "answered") and r["i"] not in unheld)
+    of_eip = {}
+    for r in rows:
+        if r.get("eip"):
+            of_eip.setdefault(r["eip"], []).append(r["i"])
+    for p in points:
+        p["rows"] = [i for e in p.get("eips", []) for i in of_eip.get(e, [])]
     for m in mech:
-        m["points"] = [i for i, p in enumerate(exposure.get("points", [])) if set(p.get("eips", [])) & set(m.get("eips", []))]
+        m["points"] = [i for i, p in enumerate(points) if set(p.get("eips", [])) & set(m.get("eips", []))]
     return {
         "refreshed": reg.get("refreshed"), "checked": checked.group(1) if checked else reg.get("refreshed"),
         "source": reg.get("source", ""), "levels": reg.get("levels") or base.get("levels", {}), "kinds": reg.get("kinds") or base.get("kinds", {}),
         "registry": os.path.relpath(rpath, project.root) if own else "",
         "forks": forks, "rows": rows, "mechanisms": mech, "featureNames": know["features"], "features": feats,
-        "rules": rules(), "unchanged": unchanged, "summary": summary, "horizon": road,
+        "rules": rules(), "unchanged": unchanged, "summary": summary, "horizon": road, "points": points, "reached": len(entry_ids),
         "ties": {"file": os.path.relpath(tpath, project.root), "exists": os.path.exists(tpath), "unknownKeys": unknown_keys,
                  "missingTests": missing_tests, "count": len(ties)},
     }
@@ -335,65 +505,116 @@ def horizon(know, rows, mech, exposure, hits):
     says a point about it is still to check, or when the code breaks a rule about what the change touches and nobody
     answered that. It is broken when the project says so (`"breaks": true` in its ties file).
 
+    One entry of a gate's `open` is one thing left to do. {"row", "rows", "why"}: a change without an answer that holds;
+    with "point", a point of the document, once, at the first gate of the changes it names. A later gate it also names
+    is not reached either, and has it under `also`, which nothing counts. A point that is still to check and names no
+    change that can be placed waits at the last gate, with no row. `deploy` and `unstated` are the points that set no date.
+
     This counts answers. It is no proof that a contract has no bug, and no promise about a roadmap that moves."""
     gates, order = {}, []
     for f in know["forks"]:
         g = f.get("gate", f["key"])
         if g not in gates:
             last = know["horizon"]["last"] if g == know["horizon"]["last"]["key"] else {}
-            gates[g] = {"key": g, "forks": [], "when": last.get("when", f.get("when", "")), "dated": last.get("dated", f.get("dated", "")), "touch": 0, "answered": 0, "open": [], "broken": []}
+            gates[g] = {"key": g, "forks": [], "when": last.get("when", f.get("when", "")), "dated": last.get("dated", f.get("dated", "")), "touch": 0, "answered": 0, "open": [], "also": [], "broken": []}
             order.append(g)
         gates[g]["forks"].append(f["key"])
     of = {k: g for g in gates.values() for k in g["forks"]}
-    weak = {e: p.get("title", "") for p in exposure.get("points", []) if p.get("state") != "fine" for e in p.get("eips", [])}
+    end_gate = gates[know["horizon"]["last"]["key"]]
+    points = exposure.get("points", [])
+    checks = [(i, p) for i, p in enumerate(points) if p.get("state") == "check"]
+    said = {e for _, p in checks for e in p.get("eips", [])}
     failing = {h["key"]: h["rule"] for h in hits if h["sev"] == "fail" and not (h.get("answer") and not h["answer"].get("stale") and h["answer"].get("state") == "ok")}
     broken_rule = {m["id"]: failing[k] for m in mech for k in m["hits"] if k in failing}
+    named = {}                                          # an EIP that a point still to check names: its rows, gate by gate
     for r in rows:
-        g = of.get(r["fork"], gates[know["horizon"]["last"]["key"]])
-        if r["state"] in ("nothing", "untouched"):
+        g = of.get(r["fork"], end_gate)
+        waits = bool(r.get("eip")) and r["eip"] in said
+        # a change the scan found nothing for counts when the project itself says that it is still to check
+        if r["state"] == "nothing" or (r["state"] == "untouched" and not waits):
             continue
         g["touch"] += 1
+        if waits:
+            named.setdefault(r["eip"], []).append((g["key"], r))
         why = ""
         if r["breaks"]:
-            g["broken"].append({"row": r["i"], "why": r["note"] or "the project says that this change breaks it"})
+            g["broken"].append({"row": r["i"], "rows": [r["i"]], "why": r["note"] or "the project says that this change breaks it"})
             continue
         if r["state"] == "owed":
             why = "it touches this code and has no answer"
         elif r["state"] == "read":
             why = "to be read by hand"
-        elif r.get("eip") in weak:
-            why = "the project still has to check: " + weak[r["eip"]]
         elif r["firm"] in ("live", "scheduled") and any(m in broken_rule for m in r["mech"]):
             why = "the code breaks " + next(broken_rule[m] for m in r["mech"] if m in broken_rule) + ", a rule about what this changes"
         if why:
-            g["open"].append({"row": r["i"], "why": why})
-        else:
+            g["open"].append({"row": r["i"], "rows": [r["i"]], "why": why})
+        elif not waits:
             g["answered"] += 1
+    rank = {"live": 0, "scheduled": 1}
+    for i, p in checks:
+        why, first = "the project still has to check: " + p.get("title", ""), True
+        for key in order:
+            mine = [r for e in p.get("eips", []) for k, r in named.get(e, []) if k == key]
+            if mine:
+                x = {"row": min(mine, key=lambda r: rank.get(r["firm"], 2))["i"], "rows": [r["i"] for r in mine], "why": why, "point": i, "title": p.get("title", "")}
+                gates[key]["open" if first else "also"].append(x)
+                first = False
+        if first:
+            end_gate["open"].append({"row": None, "rows": [], "why": why + " (it names no change of the registry that a contract can meet, so it stands at the end of the road)", "point": i, "title": p.get("title", "")})
     out, held = [gates[k] for k in order], True
     for g in out:
-        g["state"] = "breaks" if g["broken"] else "open" if g["open"] else "holds"
+        g["state"] = "breaks" if g["broken"] else "open" if g["open"] or g["also"] else "holds"
         held = held and g["state"] == "holds"
         g["reached"] = held                             # every gate up to this one holds
     end = next((g for g in out if g["state"] != "holds"), None)
     past = [g for g in out if g["reached"]]
+    left = [x for g in out for x in g["open"] + g["broken"]]
     return {"gates": out, "until": past[-1]["key"] if past else None, "expiry": end["key"] if end else None, "when": end["when"] if end else "", "dated": end["dated"] if end else "",
-            "ready": end is None, "open": sum(len(g["open"]) + len(g["broken"]) for g in out), "dates": know["horizon"]["dates"], "about": know["horizon"]["about"]}
+            "ready": end is None, "open": len(left), "openPoints": sum(1 for x in left if "point" in x), "told": any(r["state"] in ("tied", "answered") or r["breaks"] for r in rows),
+            "deploy": [i for i, p in enumerate(points) if p.get("state") == "deploy"], "unstated": [i for i, p in enumerate(points) if p.get("state") == "none"],
+            "dates": know["horizon"]["dates"], "about": know["horizon"]["about"]}
+
+
+def _n(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+def left_line(g):
+    """What is left at one gate, in words: the changes without an answer that holds, and the points still to check."""
+    points = sum(1 for x in g["open"] if "point" in x)
+    changes = len(g["open"]) - points + len(g["broken"])
+    return " and ".join(([_n(changes, "change", "changes") + " without an answer that holds"] if changes or not points else [])
+                        + ([_n(points, "point", "points") + " the project itself still has to check"] if points else []))
+
+
+def aside(run):
+    """The points that set no expiry date and still have to be read: one sentence for each kind, or nothing."""
+    h, titles = run["horizon"], lambda ids: "; ".join(run["points"][i]["title"] for i in ids[:3]) + (f"; and {len(ids) - 3} more" if len(ids) > 3 else "")
+    out = []
+    if h["deploy"]:
+        out.append(f"Before the deploy, {_n(len(h['deploy']), 'point is', 'points are')} still to check: {titles(h['deploy'])}")
+    if h["unstated"]:
+        unread = any(run["points"][i].get("unread") for i in h["unstated"])
+        out.append(f"{_n(len(h['unstated']), 'point of the fork-exposure document has', 'points of the fork-exposure document have')} no state written{' that can be read' if unread else ''}, "
+                   f"so nobody can tell from it whether {'it is' if len(h['unstated']) == 1 else 'they are'} settled: {titles(h['unstated'])}")
+    return out
 
 
 def expiry_line(run):
-    """One sentence for a terminal or a report: how far the contracts are shown to hold."""
+    """One sentence for a terminal or a report: how far the contracts are shown to hold. What sets no date follows it."""
     h, name = run["horizon"], {f["key"]: f.get("name", f["key"]) for f in run["forks"]}
+    tail = "".join(". " + x for x in aside(run))
     if h["ready"]:
-        return "Expiry date: none. Every upgrade to the end of the roadmap is answered: ready for ossification"
+        return "Expiry date: none. Every upgrade to the end of the roadmap is answered: ready for ossification" + tail
     g = next(g for g in h["gates"] if g["key"] == h["expiry"])
-    n = len(g["open"]) + len(g["broken"])
-    what = f"{n} change{'s' if n != 1 else ''} without an answer that holds"
-    if h["until"] is None:
-        first = "a change that is live today" if g is h["gates"][0] and n == 1 else f"{n} changes that are live today" if g is h["gates"][0] else ""
-        return ("Expiry date: none yet, because " + (f"{first} {'has' if n == 1 else 'have'} no answer that holds" if first
-                                                     else f"{name.get(g['key'], g['key'])}, the next upgrade, has {what}"))
+    what = left_line(g)
+    if h["until"] is None:                              # what is live today is the first gate
+        n, points = len(g["open"]) + len(g["broken"]), any("point" in x for x in g["open"])
+        return "Expiry date: none yet, because " + (f"what is live today has {what}" if points else "a change that is live today has no answer that holds" if n == 1
+                                                    else f"{n} changes that are live today have no answer that holds") + tail
     return (f"Expiry date: {name.get(g['key'], g['key'])}" + (f" ({g['when']})" if g["when"] else "")
-            + f". Every change up to {name.get(h['until'], h['until'])} is answered; {name.get(g['key'], g['key'])} has {what}")
+            + f". Every change {'that is live today' if h['until'] == h['gates'][0]['key'] else 'up to ' + name.get(h['until'], h['until'])} is answered; "
+            + f"{name.get(g['key'], g['key'])} has {what}") + tail
 
 
 def self_check():

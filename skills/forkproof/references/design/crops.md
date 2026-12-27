@@ -51,19 +51,19 @@ it.
 
 | Id | The question | How it is read | "partly" | "no" |
 | --- | --- | --- | --- | --- |
-| `C-ANYONE` | Can anybody use it: no list, no identity check, no approval? | how many of the functions that change state are open to anyone; a list or an identity read on the way, by its name (allowlist, blocklist, sanctions, kyc, passport) | Medium | Bad |
+| `C-ANYONE` | Can anybody use it: no list, no identity check, no approval? | how many of the functions that change state are open to anyone, also for an entry that is the caller's own; a flag kept per account or per entry that a key can write and that makes a function revert; an identity read on the way. A name (allowlist, blocklist, sanctions, kyc, passport) is only a hint for what that reading did not find | Medium | Bad |
 | `C-UPGRADE` | Is the code fixed for good, or does every change wait at least 30 days? | section 3 | Medium | Bad |
-| `C-STOP` | Is there no switch that stops it? | a pause or a freeze: no when it covers a way out, in part when it covers something else | Medium | Bad |
-| `C-OUT` | If the team, its website and every relay disappeared today, could a user still take their funds out? | every way out that anyone may call, and whether it needs a feed, a signature, a message or a key. No when value comes in and no function sends any out | Medium | Bad |
-| `C-KEY` | Is every power that is left written down and limited, the same for everybody, and unable to touch a payment or a way out? | the roles, what each alone can call, and whether one of those calls sends value out. A role that sends none reads "partly" until you write down its limits | Medium | Bad |
+| `C-STOP` | Is there no switch that stops it? | a stored flag (a bool, an enum, a bit, a deadline) that a key can write and whose value makes a function revert, whatever it is called: no when it covers a way out, in part when it covers something else. A lock set and cleared inside one call is no switch | Medium | Bad |
+| `C-OUT` | If the team, its website and every relay disappeared today, could a user still take their funds out? | every way out that anyone may call: a function that pays the caller, or a recipient the caller names, from what the app holds. Whether it needs a feed, a signature, a message or a key. No when value comes in and no function sends any out | Medium | Bad |
+| `C-KEY` | Is every power that is left written down and limited, the same for everybody, and unable to touch a payment or a way out? | the keys somebody holds (a stored address a function can replace, `owner()`, a role of an access-control list), what each alone can call, and whether one of those calls sends value out or mints. A contract of the app, a fixed outside contract that calls back and a setup key that is used up are no key. A fixed address whose holder the code does not tell is shown as unknown. A key that sends none reads "partly" until you write down its limits | Medium | Bad |
 | `C-SITE` | Can people use it without the project's website, indexer or server? | what the builder declared ([onchain-offchain.md](onchain-offchain.md), section 6) | Medium | Medium |
 
 **Open source.** Can anybody read it, build it, run it and make their own?
 
 | Id | The question | How it is read | "partly" | "no" |
 | --- | --- | --- | --- | --- |
-| `O-LICENCE` | Does the project carry a licence that lets anybody run, change and fork it? | the licence file, by its text. Open means approved by the Open Source Initiative. BUSL, SSPL, PolyForm and other source-available ones read "partly", and count from the day they convert. No licence at all reads "no" | Medium | Bad |
-| `O-FILES` | Does every contract file name one? | the SPDX line of every source file | Medium | Bad |
+| `O-LICENCE` | Does the project carry a licence that lets anybody run, change and fork it? | every licence file, by its text; when there are several, the one most source files name in their SPDX line. Open means approved by the Open Source Initiative. A licence that converts is shown with its change date and what it becomes then. BUSL, SSPL, PolyForm and other source-available ones read "partly", and count from the day they convert. No licence at all reads "no" | Medium | Bad |
+| `O-FILES` | Does every contract file name one? | the SPDX line of every source file, counted by licence | Medium | Bad |
 | `O-PARTS` | Is every part a user needs published, the website and the indexer included? | what the builder declared | Medium | Medium |
 | `O-PUBLIC` | Is the source public and, from the day it is live, verified at its address? | only you can say | Medium | Bad |
 | `O-BUILD` | Can anybody build it on their own computer? | the app has just built it from the folder | Medium | Medium |
@@ -101,9 +101,10 @@ younger than this code is today, and starts its clock again at every critical ch
 weeks". `S-AGE` uses those two lengths of time. So an app that is not live yet reads "Not reviewed" at best for
 security, and no new deployment reads Good, whoever wrote it.
 
-**What the scan cannot do.** It reads names and shapes. A list called `members` that keeps people out is not found by
-its name, a role that only guards the user's own vault looks like any other role, and a clean answer says "none was
-found", never "there is none". Read each answer beside the function it names before you repeat it to anybody.
+**What the scan cannot do.** It reads what the code does, and where the code does not settle a thing it says
+"unknown, read this place". An immutable plain `address` may be a person's key or a contract: the scan cannot tell,
+and says so. A list that keeps people out through another contract's answer is not found. A clean answer says "none
+was found", never "there is none". Read each answer beside the function it names before you repeat it to anybody.
 
 ## 3. What counts as upgradeable
 

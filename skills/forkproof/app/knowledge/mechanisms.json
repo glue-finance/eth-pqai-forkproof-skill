@@ -1,5 +1,5 @@
 {
- "about": "How the Forks page ties Ethereum's coming changes to a project's code. `forks`: the upgrades and groups in order, each the `fork` value of data/roadmap/eips.json; `snapshot` is the start of the group's heading in references/forks/roadmap.md, `doc` its reference file. A group of the registry that is not named here gets its page after these. `features`: what a function does that a change can touch, read from the compiler's program tree (server/roadmap.py says how each is found). `mechanisms`: what a change touches in a contract. A registry row belongs to a mechanism by its EIP number (`eips`), by its number on the public shortlist (`shortlist`), by a phrase of its title (`titles`) or by a whole word of its title (`words`; a word written in capitals is matched in capitals); what a contract sees is prose and is not searched. A function is exposed to a mechanism when it has one of the mechanism's `features`, itself or through what it calls. `rules` are the numbers of the fork-proof rules in references/forks/forkproof-rules.md; `checks` are the ids of the audit checks of knowledge/checks.json that look for the same thing.",
+ "about": "How the Forks page ties Ethereum's coming changes to a project's code. `forks`: the upgrades and groups in order, each the `fork` value of data/roadmap/eips.json; `snapshot` is the start of the group's heading in references/forks/roadmap.md, `doc` its reference file. A group of the registry that is not named here gets its page after these. `features`: what a function does that a change can touch, read from the compiler's program tree (server/roadmap.py says how each is found). `mechanisms`: what a change touches in a contract. A registry row belongs to a mechanism by its EIP number (`eips`), by its number on the public shortlist (`shortlist`), by a phrase of its title (`titles`) or by a whole word of its title (`words`; a word written in capitals is matched in capitals); what a contract sees is prose and is not searched. A function is exposed to a mechanism when it has one of the mechanism's `features`, itself, through what it calls, or by the project's own gas log (`log` names the column that proves it: a measured refund, measured state gas). `general` is what the mechanism means for every contract: it is said once for the project, and `features` then name only the functions where it decides something. `rules` are the numbers of the fork-proof rules in references/forks/forkproof-rules.md; `checks` are the ids of the audit checks of knowledge/checks.json that look for the same thing.",
  "forks": [
   {
    "key": "Prague (live)",
@@ -131,8 +131,10 @@
  "features": {
   "writes": "writes storage itself",
   "reachWrites": "writes storage through what it calls",
+  "created": "left new state behind, as the project's own gas log measured",
   "reads": "reads storage",
-  "clears": "deletes a storage record (`delete`)",
+  "clears": "clears a storage slot (`delete`, or a write of zero)",
+  "refunded": "got a gas refund for cleared storage, as the project's own gas log measured",
   "extcalls": "calls another contract",
   "tolerated": "goes on after a call that failed (try / catch)",
   "delegates": "runs other code by DELEGATECALL",
@@ -142,17 +144,24 @@
   "blocknumber": "reads the block's number",
   "keccak": "hashes with KECCAK256",
   "codecheck": "asks whether an address holds code",
+  "coderead": "reads the bytecode or the code hash of an address",
   "ownbalance": "reads its own native balance",
   "payable": "accepts the native coin",
   "pays": "sends the native coin",
   "create": "deploys a contract",
   "sender": "reads who called it (msg.sender)",
+  "callerRule": "refuses some callers, or treats one of them differently",
+  "callerActs": "reads who called it (for more than an event) and can change state, so what it writes or pays can be that caller's",
   "origin": "reads tx.origin",
   "entry": "can be called from outside",
   "signature": "checks a signature",
   "precompile": "calls a precompile",
   "blockvalue": "reads a block hash, a blob hash or the beacon randomness",
+  "price": "uses a price or a reserve of a pool or a feed, which another transaction can move just before",
+  "trade": "trades in a pool, or moves liquidity in it",
+  "shared": "reads a number kept once for everybody, which the calls of other people change",
   "selfdestruct": "uses SELFDESTRUCT",
+  "callcode": "uses CALLCODE",
   "loops": "loops over stored data",
   "assembly": "uses inline assembly"
  },
@@ -180,8 +189,10 @@
    "features": [
     "writes",
     "reachWrites",
-    "create"
+    "create",
+    "created"
    ],
+   "log": "state",
    "rules": [
     1,
     11,
@@ -248,8 +259,10 @@
     "refund"
    ],
    "features": [
-    "clears"
+    "clears",
+    "refunded"
    ],
+   "log": "refund",
    "rules": [
     5
    ],
@@ -338,7 +351,7 @@
   {
    "id": "opcodes",
    "title": "New instructions and reserved bytes",
-   "plain": "New instructions are for new code: a deployed contract keeps running as it does. What can change for it is a byte that used to be invalid and now means something, or an old instruction that stops working. Code written in assembly, and code that inspects or copies bytecode, is where that matters.",
+   "plain": "New instructions are for new code: a deployed contract keeps running as it does, also when it is written in assembly. What can change for it is a byte that used to be invalid and now means something, or an old instruction that stops working. That matters to code that reads or deploys bytecode, and to code that uses SELFDESTRUCT or CALLCODE. Bytes that a contract holds as data are not looked into: read by hand any bytecode written as a constant.",
    "eips": [
     7843,
     8024,
@@ -359,8 +372,9 @@
     "instruction"
    ],
    "features": [
-    "assembly",
-    "delegates",
+    "coderead",
+    "create",
+    "callcode",
     "selfdestruct"
    ],
    "rules": [
@@ -402,6 +416,7 @@
    "id": "identity",
    "title": "Who the caller is",
    "plain": "An account can already run code (EIP-7702), and frame transactions add a caller address that everybody can act as. A contract that gives a role, an ownership or a payout to `msg.sender` or `tx.origin` without asking who that can be is exposed.",
+   "general": "Every call has a caller, so these changes reach every contract: an address that holds no code today can hold some tomorrow, and an address that everybody can act as can call any function that is open to anyone. The functions named here are the ones where the caller decides something: they refuse some callers or treat one differently, they read `tx.origin`, or they read who called and can then write or pay. The others do the same whoever calls them.",
    "eips": [
     8141,
     7645,
@@ -421,9 +436,9 @@
     "ORIGIN"
    ],
    "features": [
-    "sender",
-    "origin",
-    "entry"
+    "callerRule",
+    "callerActs",
+    "origin"
    ],
    "rules": [
     8
@@ -545,6 +560,7 @@
    "id": "ordering",
    "title": "Which transactions are included, and in what order",
    "plain": "Who builds a block and what they must include changes. Nothing here gives a transaction a position: a call that is only safe at a certain place in a block stays unsafe.",
+   "general": "Every call lands somewhere in a block, and nothing promises where: the calls of two people can run in either order. That holds for every contract. The functions named here are the ones where the scan sees that the order decides something: they use a price, trade in a pool, change state after they read a number that other people's calls change, or read a random value or a hash of a block. The scan does not see a reward for whoever comes first, a limit that fills up, or a total kept separately for each pool or token: read those by hand.",
    "eips": [
     7805,
     7732,
@@ -564,12 +580,18 @@
     "builder"
    ],
    "features": [
-    "entry"
+    "price",
+    "trade",
+    "shared",
+    "blockvalue"
    ],
    "rules": [
     7
    ],
-   "checks": [],
+   "checks": [
+    "ORACLE-3",
+    "TIME-3"
+   ],
    "gas": false
   },
   {

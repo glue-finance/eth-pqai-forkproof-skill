@@ -10,7 +10,7 @@ const keep = (k, v) => { try { if (v === undefined) return sessionStorage.getIte
 async function other(id) {
   if (OTHERS[id]) return OTHERS[id];
   const x = await getJSON(`/api/index?of=${enc(id)}`);
-  return x.ok ? (OTHERS[id] = x) : null;
+  return x.ok ? (OTHERS[id] = olderShape(x)) : null;
 }
 /* run a drawing function on another project: the pictures all read D */
 function withD(d, draw) { const was = D; D = d; try { return draw(); } finally { D = was; } }
@@ -124,9 +124,9 @@ function facts(d) {
     level: { v: cr.level, say: `${cr.level} of ${cr.of}` },
     ...Object.fromEntries(cr.properties.map(x => [x.id, { v: { good: 3, medium: 2, transparent: 1, unknown: 0, bad: 0 }[x.rating] ?? 0, say: x.ratingTitle, rating: x.rating, title: x.title }])),
     upgrade: { v: cr.upgradeable ? 0 : 1, say: cr.upgradeable ? "yes" : "no" },
-    expiry: h ? { v: gates, say: h.ready ? "ready for ossification" : h.until && d.roadmap.ties.exists ? `until ${h.expiry}` : "no date yet", of: h.gates.length } : no(missingSay(d, "roadmap.horizon")),
+    expiry: h ? { v: gates, say: h.ready ? "ready for ossification" : h.until && answersWritten(d) ? `until ${h.expiry}` : "no date yet", of: h.gates.length } : no(missingSay(d, "roadmap.horizon")),
     forksOpen: { v: d.roadmap.summary.scheduledOpen, say: String(d.roadmap.summary.scheduledOpen) },
-    gas: q ? { v: q.share, say: `${q.share}% of a swap` } : no("not measured"),
+    gas: q ? { v: q.share, say: `${gasShare(q)} of a swap` } : no(g && gasMeasured(g).length ? "measured, and every measured call is done once: no grade" : "not measured"),
     top: top ? { v: gasAt(top, "amsterdam", g).paid, say: n0(gasAt(top, "amsterdam", g).paid), sub: top.name } : no("not measured"),
     fails: { v: fails, say: String(fails) },
     looks: { v: openHits.length - fails, say: String(openHits.length - fails) },
@@ -137,7 +137,7 @@ function facts(d) {
     plan: { v: p.items ? 100 * p.held / p.items : 0, say: `${p.held} of ${p.items}` },
     reached: { v: doors.length ? 100 * reached / doors.length : 0, say: `${reached} of ${doors.length}` },
     free: { v: doors.length ? 100 * free / doors.length : 0, say: `${free} of ${doors.length}` },
-    roles: { v: dep.roles.length, say: dep.roles.length ? `${dep.roles.length}` : "none" },
+    roles: (n => ({ v: n, say: n ? `${n}` : "none" }))(dep.roles.filter(r => (r.kind || "key") !== "setup").length),
     offchain: { v: kinds("offchain"), say: String(kinds("offchain")) },
     chain: { v: kinds("chain"), say: String(kinds("chain")) },
     asks: dep.ladder.map(x => ({ q: x.q, yes: x.yes })),
@@ -152,7 +152,7 @@ function facts(d) {
 const COMPARED = [
   ["CROPS", "crops", [["level", "CROPS level", "up", 4], ["upgrade", "Can somebody replace the code?", "word"]]],
   ["Ethereum's upgrades", "forks", [["expiry", "Expiry date", "up"], ["forksOpen", "Scheduled changes with no answer that holds", "down"]]],
-  ["Gas, under Glamsterdam", "gas", [["gas", "A usual call", "down"], ["top", "The dearest function", "down"]]],
+  ["Gas, under Glamsterdam", "gas", [["gas", "The call the gas grade rests on", "down"], ["top", "The dearest function", "down"]]],
   ["Audit checks", "checks", [["fails", "Places that break a rule", "down"], ["looks", "Places still to answer", "down"], ["clean", "Rules that found nothing", "up", 100], ["lists", "Rows of the auditors' lists answered", "up"], ["findings", "Open findings", "down"]]],
   ["Tests", "tests", [["tests", "Tests", ""], ["plan", "Lines of the test plan held", "up", 100], ["reached", "State-changing functions a test reaches", "up", 100]]],
   ["Who and what it needs", "layers", [["free", "Functions anyone may call", "up", 100], ["roles", "Roles with a power of their own", "down"], ["offchain", "Kinds of off-chain help", "down"], ["chain", "Kinds of other contracts it uses", ""]]],

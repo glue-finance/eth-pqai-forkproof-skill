@@ -48,9 +48,29 @@ entry point when a line of the test, or of a helper the test calls, calls it: di
 functions its suite's `setUp` names to `targetSelector`, or every state-changing function of a contract `setUp`
 passes to `targetContract`.
 
-Two calls the plan does not see: one built from a signature written as text
-(`abi.encodeWithSignature("f(uint256)")`), and one built from a selector written as a number. The plan then lists
-the entry point as reached by no test. Write such a call with `abi.encodeCall`, which the compiler also type-checks.
+A call built from a signature written as text (`abi.encodeWithSignature("f(uint256)")`) is read by its hash, and so
+is a log compared with `keccak256("Left(address,uint256)")`. A call to a function the contract does not declare
+reaches its fallback, and the function a fallback passes it to when `.forkproof/runtime-edges.json` says where; a
+plain transfer of the coin reaches `receive`. One call the plan does not see: a selector written as a number. Write
+such a call with `abi.encodeCall`, which the compiler also type-checks.
+
+### What "held", "to read" and "owed" mean on the Tests page
+
+Each line of the plan is one thing an entry point does: it lands, it refuses with one error, it emits one event.
+
+| The line says | When |
+| --- | --- |
+| held | a test calls THIS entry point and expects THIS error or event from that call: the expectation stands right before the call (`vm.expectRevert`, `vm.expectEmit`), or the check right after it |
+| to read | a test that calls the entry point names the error or the event, but not next to that call; or a test names it and reaches the entry point only through another call. The test may hold the line: the page cannot tell, so read it |
+| owed | no test that reaches the entry point names it |
+
+A test that reaches an entry point through a helper, a router or a callback does not hold its lines by naming them
+somewhere. A fuzz line is owed only for a number the function computes with: a number used only as a key (an id) is
+none. An entry point that only reads owes no test of a hostile token. The page proposes ids for new tests only when
+the tests that already call the entry point belong to one family.
+
+When the default profile of `foundry.toml` leaves test files out (`skip`, `no_match_path`, `match_path`), the page
+says how many tests the default run leaves out, and which profile runs them.
 
 ### What is general and what belongs to Foundry
 

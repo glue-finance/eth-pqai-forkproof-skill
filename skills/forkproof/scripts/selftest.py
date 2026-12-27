@@ -61,8 +61,10 @@ import urllib.request
 
 from _common import SKILL, read
 import _documents
+import _selftest_forks
 import _selftest_gas
 import _selftest_gates
+import _selftest_reader
 import _selftest_versions
 import compiler
 import indexer
@@ -916,6 +918,10 @@ def main():
 
     # 16
     _selftest_gas.run(bad)
+
+    # the page Coming forks, and the reader itself (who may call, what is written, which tests reach what)
+    _selftest_forks.run(bad)
+    _selftest_reader.run(bad)
 
     # 14
     _selftest_gates.run(bad)

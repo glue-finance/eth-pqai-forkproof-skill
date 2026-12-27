@@ -106,14 +106,22 @@ function dependsPart() {
       <p class="small muted" style="margin:10px 0 0">The bar and the number: how many of the ${plural(d.entries.length, "entry point")} need it.</p></div></div>`
     : `<div class="card">${st("good", OKG, "The contracts need nothing outside their own code.")}</div>`;
   const matrix = `<table class="matrix"><thead><tr><th>Entry point</th><th>Who may call</th>${used.map(k => `<th class="rot">${classDot(kinds[k].class)} ${esc(kinds[k].title)}</th>`).join("")}</tr></thead><tbody>
-    ${d.entries.map(e => `<tr><td>${fnLink(e.fn)}${e.mutating ? "" : ' <span class="muted small">read</span>'}</td><td class="small">${esc(e.open ? "anyone" : e.guard)}</td>
+    ${d.entries.map(e => `<tr><td>${fnLink(e.fn)}${e.mutating ? "" : ' <span class="muted small">read</span>'}</td><td class="small">${esc(whoMay(e))}</td>
       ${used.map(k => e.tags[k] ? `<td data-tip="${esc(e.tags[k].map(t => t.what).filter((x, i, a) => a.indexOf(x) === i).slice(0, 5).join("; "))}"><i class="dot ${esc(kinds[k].class)}"></i><span class="sr">yes</span></td>` : `<td class="muted">&middot;</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  const ways = d.exits.length ? `<div class="card ways">${d.exits.map(e => {
-    const needs = e.needs.filter(n => !(n.kind === "role" && !e.open)), fine = !needs.length && e.open;
-    return `<div class="way ${fine ? "fine" : "held"}"><span class="stop">${icon("user", 17)}${esc(e.open ? "anyone" : e.guard)}</span><span class="stop">${fnLink(e.fn, e.short.split(".").pop())}</span>
-      <span class="gate">${needs.length ? needs.map(n => `<span class="chip"${tipOf(n.what && n.kind !== "role" ? n.what : "")}>${classDot(n.class)}${esc(n.title)}</span>`).join("") : fine ? st("good", OKG, "no off-chain part and no key of this app") : st("warning", "?", "the key of the role that may call it")}</span>
-      <span class="stop">${icon("coin", 17)}value goes out</span>${e.runs.length ? `<small>It runs the code of: ${esc(e.runs.map(x => `${x.title} (${x.whats.join(", ")})`).join("; "))}</small>` : ""}</div>`; }).join("")}</div>`
-    : `<div class="card"><p style="margin:0">No entry point of these contracts sends tokens or the coin out.</p></div>`;
+  /* an entry point that pays somebody: a way out, an exchange, a way in that pays something back, a key's own payment */
+  const flowOf = e => e.flow || (e.open ? "out" : "key"), paid = { caller: "the caller", named: "a receiver the caller names", owner: "the owner of the entry", stored: "a stored address", unknown: "an address the scan could not place" };
+  const goes = e => { const m = (e.money || [])[0], f = flowOf(e); return (f === "in" ? "takes value in, and can pay back " : f === "swap" ? "takes value in, and pays " : "pays ") + (m ? paid[m.dest] || m.dest : "value out") + (m && m.sure === false ? " (read it)" : ""); };
+  const wayCard = e => {
+    const key = flowOf(e) === "key", needs = e.needs.filter(n => !(n.kind === "role" && key)), fine = !needs.length && !key;
+    return `<div class="way ${fine ? "fine" : "held"}"><span class="stop">${icon("user", 17)}${esc(key ? e.guard : whoMay(e))}</span><span class="stop">${fnLink(e.fn, e.short.split(".").pop())}</span>
+      <span class="gate">${needs.length ? needs.map(n => `<span class="chip"${tipOf(n.what && n.kind !== "role" ? n.what : "")}>${classDot(n.class)}${esc(n.title)}</span>`).join("") : fine ? st("good", OKG, "no off-chain part and no key of this app") : st("warning", "?", "the key that may call it")}</span>
+      <span class="stop"${tipOf((e.money || []).map(m => `${m.in}, line ${m.line}: ${m.what}`).slice(0, 3).join("; "))}>${icon("coin", 17)}${esc(goes(e))}</span>${e.runs.length ? `<small>It runs the code of: ${esc(e.runs.map(x => `${x.title} (${x.whats.join(", ")})`).join("; "))}</small>` : ""}</div>`; };
+  const group = (title, say, xs) => (xs.length ? `<h3>${esc(title)} <span class="muted small">${xs.length}</span></h3><p class="small muted">${esc(say)}</p><div class="card ways">${xs.map(wayCard).join("")}</div>` : "");
+  const outs = d.exits.filter(e => ["out", "swap"].includes(flowOf(e))), ins = d.exits.filter(e => flowOf(e) === "in"), keyed = d.exits.filter(e => flowOf(e) === "key");
+  const ways = d.exits.length ? (outs.length ? `<div class="card ways">${outs.map(wayCard).join("")}</div>` : `<div class="card"><p style="margin:0">No entry point pays the caller, a receiver the caller names or the owner of an entry.</p></div>`)
+    + group("Ways in that can pay something back", "They take value in from their caller, by what they pull and by their names, and pay it something: change, a reward. Read them as ways in.", ins)
+    + group("Payments a key makes", "Only the key named can call them, and they send value to an address.", keyed)
+    : `<div class="card"><p style="margin:0">No entry point of these contracts pays the caller, a receiver the caller names or the owner of an entry.</p></div>`;
   const sections = d.classes.filter(c => c.id !== "self").map(c => {
     const items = d.items.filter(i => i.class === c.id), decl = d.declared.filter(x => x.class === c.id);
     if (c.id !== "declared" && !items.length && !decl.length) return `<h2>${classDot(c.id)} ${esc(c.title)}</h2><div class="card">${st("good", OKG, "Nothing of this kind was found in the contracts.")}</div>`;
@@ -137,7 +145,7 @@ function dependsPart() {
     ${d.missing.length ? `<div class="notice bad">The declared file names functions that are not in the code: ${esc(d.missing.join("; "))}</div>` : ""}
     ${d.unknownKinds.length ? `<div class="notice bad">The declared file uses kinds this map does not know, so they are shown under "Outside the contracts": ${esc(d.unknownKinds.join("; "))}</div>` : ""}
     <h2>The ways out, and what each needs</h2>
-    <p class="lead">${ticked(d.exitsLine)} The list is every entry point that sends tokens or the coin out. Find the users' ways out among them (withdraw, redeem, claim). A way out that needs a feed, a signature, a message or a key can be held by whoever controls that part: that is the first design question of the app. A token whose issuer can pause it or block an address stops the call too.</p>
+    <p class="lead">${ticked(d.exitsLine)} The list is every entry point that pays the caller, a receiver the caller names or the owner of an entry. A payment into a fixed contract (a pool, another protocol) is no way out and is not listed. A way out that needs a feed, a signature, a message or a key can be held by whoever controls that part: that is the first design question of the app. A token whose issuer can pause it or block an address stops the call too.</p>
     ${ways}
     <h2>Entry points that need no off-chain part and no key of this app</h2>
     <div class="card"><p style="margin:0">${free.length ? `${free.map(e => fnLink(e.fn)).join(", ")}. Anyone may call them, and no feed, signature, bot or key of this app can stop them. They still run the code of the tokens and contracts they call: a token whose issuer can pause it or block an address can stop the ones that move it. If every way out of the app is in this list, nobody can hold a user's funds by stopping a feed, a bot or a server, or with a key of this app.`
@@ -147,9 +155,13 @@ function dependsPart() {
     <div class="card tablecard">${matrix}</div>
     <div class="legend" style="margin-top:8px">${d.classes.map(c => `<span>${classDot(c.id)}${esc(c.title)}</span>`).join("")}</div>
     ${sections}
-    ${d.roles.length ? `<h2>The keys, one by one</h2><div class="card tablecard"><table><thead><tr><th>Role</th><th>What it alone can call</th></tr></thead><tbody>
-      ${d.roles.map(r => `<tr><td class="mono">${esc(r.who)}</td><td>${r.entries.map(id => fnLink(id)).join(", ")}</td></tr>`).join("")}</tbody></table></div>
-      <p class="small muted">Read each of those functions and write, in the security document, the worst the role can do and what it can never do.</p>` : ""}`;
+    ${d.roles.length ? `<h2>The keys, one by one</h2><div class="card tablecard"><table><thead><tr><th>The caller is compared with</th><th>What that is</th><th>What it alone can call</th></tr></thead><tbody>
+      ${d.roles.map(r => `<tr><td class="mono">${esc(r.who)}</td><td class="small">${esc(r.kind === "unknown" ? "an address fixed for good; the code does not say who holds it" : r.kind === "setup" ? "a setup key: every function it can call works once" : "an address somebody holds")}</td><td>${r.entries.map(id => fnLink(id)).join(", ")}</td></tr>`).join("")}</tbody></table></div>
+      <p class="small muted">Read each of those functions and write, in the security document, the worst the key can do and what it can never do.</p>` : ""}
+    ${(d.callers || []).length ? `<h2>Contracts that call it</h2><p class="lead">No key: the caller is compared with a contract. A part of the app calls another part; a fixed contract of another protocol calls back.</p><div class="card tablecard"><table><thead><tr><th>The caller is compared with</th><th>What that is</th><th>What it alone can call</th></tr></thead><tbody>
+      ${d.callers.map(r => `<tr><td class="mono">${esc(r.who)}</td><td class="small">${esc(r.kind === "app" ? "a contract of the app" : "a fixed contract of another protocol, calling back")}</td><td>${r.entries.map(id => fnLink(id)).join(", ")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${(d.steps || []).length ? `<h2>Steps somebody can press</h2><p class="lead">Named like a step (a harvest, a settlement, a rotation). One is needed only when another person's call reads a value that only steps compute.</p><div class="card tablecard"><table><thead><tr><th>Step</th><th>Who may press it</th><th>Does it pay whoever presses</th><th>Who waits for it</th></tr></thead><tbody>
+      ${d.steps.map(x => `<tr><td>${fnLink(x.fn)}</td><td class="small">${esc(x.who === "anyone" ? "anyone" : x.holders.join(", ") || "a key")}</td><td class="small">${x.paid === true ? "yes" : x.paid === "unknown" ? "it pays somebody the scan could not name: read whether that is its caller" : "no payment to its caller was found"}</td><td class="small">${x.waits.length ? x.waits.map(w => `${fnLink(w.fn)} <span class="muted">reads ${esc(w.reads)}</span>`).join(", ") : "nothing was found waiting for it"}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
 }
 
 function pageCrops(parts, m) {

@@ -260,7 +260,7 @@ def main():
 
     # the guided tour and the ready-made gas mixes: a name the code or the ledger no longer has
     out += [f"OUT OF DATE  {x}" for x in tour.missing(index, project)]
-    out += [f"OUT OF DATE  {x}" for x in gas.missing(project)]
+    out += [f"OUT OF DATE  {x}" for x in gas.missing(project, index)]
 
     # answers written about code that changed since
     for h in C["hits"]:

@@ -7,8 +7,9 @@
 
 The plan is read from the code: every function somebody outside can call, each refusal it can raise, each event, each
 token it moves, each failure it tolerates, each clock it reads. Beside each line stands what the test tree shows today:
-held (a test that reaches the entry point names the error or the event, or is of the kind asked for), to read (tests
-reach it; read whether one covers the line), owed (nothing covers it). A generated plan is where the work starts: it
+held (a test calls the entry point itself and expects the error or the event from that call, or is of the kind asked
+for), to read (tests reach it, or name the error somewhere else than next to their call: read whether one covers the
+line), owed (no test that reaches it names the error or the event). A generated plan is where the work starts: it
 knows the shape of the code and nothing of what the app promises its users, so add the promises only you know.
 """
 import argparse

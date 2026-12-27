@@ -72,6 +72,74 @@
           "npx": "npx forkproof website"
         }
       ]
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-12-27",
+      "standard": 1,
+      "adds": [
+        {
+          "part": "depend.callers",
+          "page": "crops",
+          "what": "The contracts that call the app, apart from the keys people hold"
+        },
+        {
+          "part": "depend.steps",
+          "page": "crops",
+          "what": "The steps somebody must press, with who waits for each and whether it pays whoever presses it"
+        },
+        {
+          "part": "gas.reads",
+          "page": "gas",
+          "what": "The measured rows of reads, of functions that run inside another call, and the rows that fit two functions"
+        },
+        {
+          "part": "plan.profiles",
+          "page": "tests",
+          "what": "Which test profile runs which tests"
+        },
+        {
+          "part": "roadmap.points",
+          "page": "forks",
+          "what": "The points of the fork exposure document, each counted once, with the state it writes"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 or 1.1.0 is read where it is and as it is. Nothing has to be renamed or moved.",
+        "Every answer to an audit check stays in `.forkproof/review.json`. An answer about a place the corrected reader no longer lists is kept and shown nowhere.",
+        "A point of `audit/FORK-EXPOSURE.md` written `STATE: TO CHECK` is read as before: it sets the expiry date.",
+        "A gas row written without the last cell (`landed` or `refused`) is read as before."
+      ],
+      "once": [
+        {
+          "id": "checks",
+          "do": "Read the audit checks once more. The reader now follows the caller as a value and a write made through a storage pointer, so a few places may be new (a stored value written after a call out, a key replaced in one call) and a few may be gone (a contract that was called a role). Read each new place and answer it.",
+          "run": "review.py . --check",
+          "says": "it prints one line `LOOK` for each place that waits for an answer",
+          "npx": "npx forkproof review --check"
+        },
+        {
+          "id": "forks",
+          "do": "Read the coming forks once more. A function your gas log measured with a refund, or with state gas, is now tied to the changes that touch refunds and new state, also where the code shows neither. Answer a change that is new on the list.",
+          "run": "roadmap_ties.py .",
+          "says": "it lists the scheduled changes that touch the code and have no answer, and the expiry date",
+          "npx": "npx forkproof forks"
+        },
+        {
+          "id": "gas-evidence",
+          "do": "Look at the Gas page. Where it says \"not found in the form this page reads\" (the control of the meter, a measure at two lengths, the code the figures were measured on) and your project has it in a form of its own, name it under `evidence` in `.forkproof/gas.json`. Where a function has several rows, name the usual one under `functions`. Both are optional.",
+          "run": "review.py . --report --only gas",
+          "says": "it prints what the Gas page says about the gas log",
+          "npx": "npx forkproof review --report --only gas"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review (a folder `forkproof/`), write the folder again, so that the published copy has the pages of this version.",
+          "run": "website.py .",
+          "says": "until then `check_docs.py` names the folder as made with an older version",
+          "npx": "npx forkproof website"
+        }
+      ]
     }
   ]
 }

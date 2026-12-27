@@ -1,0 +1,23 @@
+{
+  "about": "A fixture of the self-test: the calls the compiler cannot see in these contracts.",
+  "edges": [
+    {
+      "from": "IHost.unlock",
+      "to": [
+        "Desk.unlockCallback",
+        "Router.unlockCallback"
+      ],
+      "why": "The host calls back the contract that unlocked it."
+    },
+    {
+      "from": "Who.dispatch",
+      "to": "@callers-of:Who.relay",
+      "why": "The contract calls itself with the calldata of the entry point that relayed."
+    },
+    {
+      "from": "Desk.fallback",
+      "to": "@external-of:Reads",
+      "why": "Every call the contract does not declare runs the read library."
+    }
+  ]
+}

@@ -22,13 +22,18 @@ How to use this file:
 - A row that still says "not answered yet" is open work, not a pass. In section 2 the functions named beside it are the
   ones the scan found when `init.py` made this file. Filled examples are in
   `references/working/filled-documents.md` of the forkproof skill.
-- The review app reads the state lines of sections 4 and 5. Each point carries exactly one, in one of these two forms,
-  and the reason is one sentence that ends with a full stop:
+- The review app reads the state lines of sections 4 and 5. Each point carries exactly one, in one of these three
+  forms, and the reason is one sentence that ends with a full stop:
 
   ```text
   STATE: FINE (who, YYYY-MM-DD): why.
   STATE: TO CHECK (who, YYYY-MM-DD): what.
+  STATE: TO CHECK BEFORE THE DEPLOY (who, YYYY-MM-DD): what.
   ```
+
+  `TO CHECK` is a change that may break the contracts after they are deployed: it holds the expiry date back.
+  `TO CHECK BEFORE THE DEPLOY` is something to look at on the day of the deploy (a block gas limit): a contract that
+  is already deployed does not stop working because of it, and it sets no date. When unsure, write `TO CHECK`.
 
 ## 1. The surfaces that meet the roadmap
 
@@ -88,12 +93,12 @@ figure that shows it. A weak point that breaks a guarantee of `audit/SECURITY.md
 
 A grep for an instruction does not settle these. Answer each one, also when the answer is that it does not apply.
 
-- **The deploy cost against the block gas limit.** STATE: TO CHECK (nobody yet, YYYY-MM-DD): read each target chain's
-  block gas limit on the day of the deploy. The largest runtime is (name), (len) bytes; its state gas is
-  `(len + 120) * 1,530` [derived from EIP-8037, scheduled] = (figure), and its regular gas (figure, measured by which
-  engine). The transaction's WHOLE gas limit must fit the state gas the block has left, so the block gas limit must be
-  above (figure). The transaction's gas limit is set by hand from a rehearsal, not by a tool that adds a percentage to
-  its estimate.
+- **The deploy cost against the block gas limit.** STATE: TO CHECK BEFORE THE DEPLOY (nobody yet, YYYY-MM-DD): read
+  each target chain's block gas limit on the day of the deploy. The largest runtime is (name), (len) bytes; its state
+  gas is `(len + 120) * 1,530` [derived from EIP-8037, scheduled] = (figure), and its regular gas (figure, measured by
+  which engine). The transaction's WHOLE gas limit must fit the state gas the block has left, so the block gas limit
+  must be above (figure). The transaction's gas limit is set by hand from a rehearsal, not by a tool that adds a
+  percentage to its estimate.
 - **A shared caller anyone can act as.** STATE: TO CHECK (nobody yet, YYYY-MM-DD): decide whether the contracts refuse
   `0xaa` as an owner, a payee and a role, or leave it alone, and write the reason in `audit/WHY.md`. A DEFAULT frame
   of a frame transaction (EIP-8141, scheduled for Hegotá, spec Draft) calls as `0xaa`, and everybody can call as that

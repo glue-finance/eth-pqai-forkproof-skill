@@ -341,17 +341,19 @@ def gas_lines(g):
                     "(`references/testing/gas-and-size.md`).", ""]
     q = g["quality"]
     if q:
-        L += [f"**{q['title']}:** {q['says']} (the middle one of the {q['of']} calls anyone may send: {q['paid']:,} gas, {q['share']}% of a "
-              "swap, under Glamsterdam's rules).", ""]
+        L += [f"**{q['title']}:** " + (f"{q['low']}%" if q["low"] == q["high"] else f"from {q['low']}% to {q['high']}%") + f" of a Uniswap swap, under Glamsterdam's rules. {q['rests']}", ""]
     L += ["What a function costs under Glamsterdam's rules, and that figure as a share of three calls measured under the same rules on "
           "Ethereum's own contracts: " + ", ".join(f"{m['one']} ({m['amsterdam']['paid']:,})" for m in marks) + ".", "",
+          "A function measured in several situations shows the cheapest and the dearest, unless the project names its usual call.", "",
           "| Function | Who may call | Gas | of it, new state | " + " | ".join(f"of {m['one']}" for m in marks) + " |",
           "| --- | --- | --- | --- |" + " --- |" * len(marks)]
     for f in measured:
-        x = f["now"]["amsterdam"]
-        L.append(f"| `{f['short']}` | {'anyone' if f['open'] else 'a role'} | {x['paid']:,} | {format(x['state'], ',') if 'state' in x else 'not split'} | "
-                 + " | ".join(f"{round(100 * x['paid'] / m['amsterdam']['paid'])}%" for m in marks) + " |")
-    missing = [f["short"] for f in g["functions"] if f["mutating"] and f not in measured]
+        x, rows = f["now"]["amsterdam"], gas.priced(f["rows"].get("amsterdam", []))
+        ends = sorted(rows, key=lambda r: r["paid"])[::len(rows) - 1] if x["pick"] == "one of them" and x["from"] == "ledger" and len(rows) > 1 else [x]
+        both = lambda say: " to ".join(dict.fromkeys(say(r) for r in ends))
+        L.append(f"| `{f['short']}` | {'anyone' if f['open'] else 'a role'} | {both(lambda r: format(r['paid'], ','))} | {both(lambda r: format(r['state'], ',')) if 'state' in x else 'not split'} | "
+                 + " | ".join(both(lambda r: f"{round(100 * r['paid'] / m['amsterdam']['paid'])}%") for m in marks) + " |")
+    missing = [f["short"] for f in g["functions"] if f["mutating"] and "inside" not in f and f not in measured]
     if missing:
         L += ["", "No gas test measured: " + ", ".join(f"`{n}`" for n in missing) + "."]
     return L + ["", "What can move a price later, and the reads, are on the app's page \"Gas\".", ""]
@@ -449,26 +451,41 @@ def report(d, only=None):
         for q in prop["questions"]:
             L.append(f"  - {q['title']}: {words[q['answer']]}. {q['text']}" + (f" (answered by the builder; the scan reads: {q['scan']})" if q.get("said") else ""))
     L += [f"- Not counted: {x}." for x in cr["refused"]] + [""]
-    # the ways out first: an entry point that sends value out, and what it needs before it can run
+    # the ways out first: an entry point that pays a user from what the app holds, and what it needs before it can run
     if dep["exits"]:
         L += ["### The ways out, and what each needs", "", dep["exitsLine"], "",
-              "The list is every entry point that sends tokens or the coin out. Find the users' ways out in it (withdraw, redeem, "
-              "claim, repay and take the collateral back). A way out that needs a feed, a signature, a message or a key can be held "
-              "by whoever controls that part: that is the first design question of the app, before any other finding "
-              "(`references/design/onchain-offchain.md`, section 4). \"It runs\" names the other contracts whose code runs in the "
-              "call: a token whose issuer can pause it or block an address stops the call too.", ""]
+              "A way out pays the caller, a receiver the caller names or the owner of an entry, from what the app holds. A way "
+              "out that needs a feed, a signature, a message or a key can be held by whoever controls that part: that is the first "
+              "design question of the app, before any other finding (`references/design/onchain-offchain.md`, section 4). \"It "
+              "runs\" names the other contracts whose code runs in the call: a token whose issuer can pause it or block an address "
+              "stops the call too. A payment the reader could not place for sure says so: read that line.", ""]
+        label = {"out": "a way out", "swap": "an exchange (it takes value in and pays value out)", "in": "a way in that can pay something back",
+                 "key": "a payment only a key can make"}
         for e in dep["exits"]:
             needs = "; ".join(n["title"] + (f" ({n['what']})" if n["what"] and n["kind"] not in ("role",) else "") for n in e["needs"]
                               if not (n["kind"] == "role" and not e["open"]))
             runs = "; ".join(f"{x['title']} ({', '.join(x['whats'])})" for x in e["runs"])
             if e["open"]:
-                text = "anyone may call it; " + (f"it needs: {needs}" if needs else "it needs no off-chain part and no key of this app")
+                who = "anyone may call it, for the entry that is theirs; " if e.get("who") == "own" else "anyone may call it; "
+                text = who + (f"it needs: {needs}" if needs else "it needs no off-chain part and no key of this app")
             else:
                 text = f"only {e['guard']} may call it, so it needs that key" + (f"; it also needs: {needs}" if needs else "")
-            L.append(f"- `{e['short']}`: {text}" + (f". It runs: {runs}" if runs else "") + ".")
+            unsure = "" if e.get("sure", True) else " The reader could not place whom it pays for sure."
+            L.append(f"- `{e['short']}`, {label.get(e.get('flow'), 'it sends value out')}: {text}" + (f". It runs: {runs}" if runs else "") + "." + unsure)
         L.append("")
     else:
         L += [dep["exitsLine"], ""]
+    if dep.get("roles") or dep.get("callers"):
+        L += ["### Who may call what only some may call", ""]
+        kind = {"key": "a key somebody holds", "unknown": "an address fixed for good; the code does not say who holds it",
+                "setup": "a setup key: its entry point works once"}
+        for x in dep.get("roles", []):
+            L.append(f"- `{x['who']}` ({kind.get(x['kind'], x['kind'])}): " + ", ".join(f"`{fns[str(i)]['short']}`" for i in x["entries"][:12])
+                     + (f" and {len(x['entries']) - 12} more" if len(x["entries"]) > 12 else "") + ".")
+        for x in dep.get("callers", []):
+            L.append(f"- `{x['who']}` ({'another contract of the app' if x['kind'] == 'app' else 'a fixed contract of another protocol, calling back'}; no key): "
+                     + ", ".join(f"`{fns[str(i)]['short']}`" for i in x["entries"][:12]) + (f" and {len(x['entries']) - 12} more" if len(x["entries"]) > 12 else "") + ".")
+        L.append("")
     L += ["### What the app depends on", ""]
     kinds = {k["id"]: k for k in dep["kinds"]}
     for it in dep["items"]:
@@ -529,7 +546,7 @@ def report(d, only=None):
     ps = p["summary"]
     L = S["tests"]
     L += ["## Tests", "", f"{ps['tests']} tests. The plan generated from the entry points has {ps['items']} lines: {ps['held']} held, "
-          f"{ps['read']} to read, {ps['owed']} owed; {ps['untested']} of {ps['entries']} entry points that change state are reached by no test.", "",
+          f"{ps['read']} to read, {ps['owed']} owed; no test was found to reach {ps['untested']} of {ps['entries']} entry points that change state.", "",
           "| Step of the framework | State | What the project shows |", "| --- | --- | --- |"]
     for st in p["ladder"]:
         L.append(f"| {st['n']}. {st['title']} | {st['state']} | {'; '.join(st['evidence'])} |")

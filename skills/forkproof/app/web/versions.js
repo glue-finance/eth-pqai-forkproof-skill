@@ -22,6 +22,16 @@ const hasPart = (d, part) => part.split(".").reduce((x, k) => (x == null ? x : x
 const tooOld = (d, part) => !!d && !hasPart(d, part) && !!madeWith(d) && vCmp(madeWith(d), sinceOf(part)) < 0;
 /* what a review cannot have, by this app's record: the parts of every version after the one that made it */
 const cameLater = d => ours().record.filter(v => vCmp(v.version, madeWith(d)) > 0).flatMap(v => v.adds.map(a => Object.assign({ version: v.version }, a)));
+/* a review written by an older version lacks the lists the pages learned to show since. Each is given empty, so that a page
+   draws what the review has and never stops at what it has not */
+function olderShape(d) {
+  const g = d && d.gas;
+  if (g) {
+    for (const k of ["reads", "unsure", "foreign", "series"]) if (!Array.isArray(g[k])) g[k] = [];
+    for (const x of g.moves || []) if (!Array.isArray(x.which)) x.which = [];
+  }
+  return d;
+}
 const missingSay = (d, part) => (tooOld(d, part) ? `not in Forkproof ${madeWith(d)}` : "not in this review");
 const longDay = iso => { const t = new Date(`${iso}T12:00:00`); return iso && !isNaN(t) ? t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""; };
 const tick = s => esc(s).replace(/`([^`]+)`/g, '<span class="mono">$1</span>');           // a name between backticks, as a name

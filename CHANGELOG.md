@@ -3,6 +3,111 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.2.0 (2026-12-27)
+
+A second reading of the large project of 1.1.0: every sentence of the pages CROPS, Gas, Tests and Coming forks was
+compared with that project's code, tests, gas log and registry, and this version corrects what the pages said that was
+not true. The dangers the pages missed come first: they made a project look safer than it is. Where the reader cannot
+tell, a page now says "not found in the form I read" or "read this place", never "no" or "bad".
+
+**In a project that uses the skill already,** `version.py` (`npx forkproof version`) lists four things to do once:
+read the audit checks again, read the coming forks again, name your own gas evidence if the Gas page asks for it, and
+write the published folder again if you publish one. Nothing has to be renamed, and every answer you wrote is kept.
+
+**Who may call a function**
+
+- **The caller is followed as a value:** through a helper that hands it back, a parameter of a library, a local
+  variable and transient storage. Before, only a comparison with `msg.sender` written in the function itself was seen,
+  and a function guarded any other way was called open to everybody.
+- **What the caller is compared with decides what it is,** one of: the contract itself; another contract of the app; a
+  fixed contract of another protocol that calls back; a setup key that works once and is used up; a key somebody holds
+  (a stored address that can be written again, `owner()`, a role); an address fixed for good whose holder the code does
+  not say, shown as "holder not said". Only a key somebody holds counts as a power on the CROPS page and in the checks
+  ACC-2 to ACC-5. A contract is listed as a caller, never as a person's role.
+- **A key is named by the place it is stored at** (`Settings.owner`), never by the local variable one function read it
+  into. Two functions that call two different keys `who` have two keys, and one key reached in two ways is one.
+- **An address kept for each id** (`owners[id]`, `ownerOf(id)`) belongs to whoever holds that entry: the page says
+  "anybody, for the entry that is theirs", and lists apart the holders who only decide about an entry, for you to read.
+- A key that is replaced by an argument in one call (ACC-4) and a key no function can hand over (ACC-5) are now also
+  found when the key sits in a struct that every function reaches through a pointer.
+
+**Storage, calls and assembly**
+
+- **A place in storage is named by its state variable or by `Struct.member`,** followed through local pointers, pointer
+  parameters and functions that hand a pointer back. A write through a pointer was lost before, or named by one letter:
+  the check "writes after a call out" (RE-1) now sees such writes, and no invariant is proposed over a local name.
+- **A call the contract passes on is followed to where it lands.** A call to a function the target does not declare
+  reaches its fallback, a plain transfer of the coin reaches `receive`, and `.forkproof/runtime-edges.json` takes
+  `"returnsTo": "caller"` for a contract that calls itself back with the calldata it was given: the call then returns
+  into the function that was called and into no sibling.
+- **A contract of the app reached through an interface is the app's own,** matched by inheritance or by its selectors.
+  What a call moves is read from the type of the contract that is called, not from the function's name.
+- **Inline assembly is read for the address it calls:** a linked library, a constant, an immutable and `address(this)`
+  are fixed; an address read from storage, a parameter or the calldata can change; anything else is "unknown".
+
+**CROPS**
+
+- **A pause is found by what it does:** a stored value that a key can write and that makes a user's function refuse.
+  A name such as `paused` decides nothing any more, in either direction.
+- **A way out pays the caller, a receiver the caller names, or the owner of an entry, from what the app holds for
+  them.** A deposit into another protocol, a fee sent to the owner's address and a token taken in are none. A token sent
+  from the contract itself with `transferFrom`, and a payment made through another protocol's function, are counted.
+- **Every licence file is read, and the app is under the one most of its sources carry** by their SPDX lines. A change
+  date and the licence that follows it are shown when the text has them.
+- An event that carries a token's or a pool's address names no account. What a token standard requires (`Transfer`,
+  `Approval`, `balanceOf`) is said apart: no choice of the builder.
+- **A step somebody must press** is an off-chain part only if another person's action waits for it. Each step says who
+  may press it and whether it pays whoever does.
+- A price read from a pool's raw storage is recognised, and the plan carries the test of a price moved inside one
+  transaction for the functions that use it.
+
+**Tests**
+
+- **"Held" means more:** a test calls THIS entry point and expects THIS error or event from that call. A test that only
+  reaches the entry point through another call, or names the error somewhere else, makes the line "to read". Expect the
+  number of held lines to go down: that is the right direction. `references/testing/framework.md` has the three words.
+- An event a test checks by its topic is found when the topic is a hash written out, or a constant that holds it; a call
+  built with `abi.encodeWithSignature` or `abi.encodeCall` in a helper is a call of that function.
+- A fuzz test is asked only for a number the function computes with: an id used as a key is none.
+- An entry point that only reads, also through a `view` function of a dependency, owes no test of a hostile token.
+- Ids for new tests are proposed only when the tests that call the entry point belong to one family.
+- **The page says which profile runs what:** how many tests the default profile of `foundry.toml` leaves out, and the
+  profile that runs them.
+
+**Gas**
+
+- **A row counts for the function it measures.** Two contracts with a function of the same name need the contract's
+  name at the beginning of the row (`Coin.transfer, first time`); a row that could be of either counts for neither, and
+  the page asks which one it is.
+- **A function that only runs inside another call** (a hook, a callback, a function only another contract of the app
+  may call) owes no row of its own: the page shows the rows of the calls that carry it. Rows that measure a read are
+  placed under the read.
+- **The grade rests on how people use the app:** the mixes of `.forkproof/gas.json` when you wrote some, and steps done
+  once stay out of it. A function measured in several situations shows its cheapest and its dearest row, or the one you
+  name as the usual one.
+- **New, all optional, in `.forkproof/gas.json`:** `functions` (`usual`, `rows`, `inside`, `often` for one function)
+  and `evidence` (`meter`, `lengths`, `code`: what holds the meter to a known cost, what measures at two lengths, what
+  shows which code was measured). `references/working/own-documents.md` has the table.
+- One more cell at the end of a row, `landed` or `refused`, says how the measured call ended.
+- The Gas page and the Tests page count the same thing, a function with a row of the gas log, and give the same number.
+
+**Coming forks**
+
+- **A point to check on the day of the deploy sets no expiry date.** `audit/FORK-EXPOSURE.md` takes a third state,
+  `STATE: TO CHECK BEFORE THE DEPLOY`; a point with no `STATE:` is shown as "no state written", neither open nor
+  answered. One point counts once, however many EIPs it names.
+- **Your gas log shows what a search of the code can miss:** a measured call that got a refund cleared storage, and a
+  measured call that paid state gas created state. Both tie the function to the changes that touch them, with the
+  figure.
+- A change that is true of every contract (every call has a caller and a place in a block) is said once and ties no
+  function. A new instruction ties only code that reads or deploys bytecode.
+
+**Corrected**
+
+- A review made with 1.1.0, looked at or compared in the app of 1.2.0, is shown with the lists it has: the pages that
+  learned new lists draw them empty.
+- The help of `test_plan.py` said "held" in the words of the older rule.
+
 ## 1.1.0 (2026-12-27)
 
 What installing the skill in a large project that already had its own audit system taught it: about 90 contracts and

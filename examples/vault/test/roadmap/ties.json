@@ -16,6 +16,13 @@
       ],
       "note": "Dearer state access makes calls dearer and breaks none: no source reads the gas left or gives a call a fixed amount of it, and no call's work grows with the number of holders."
     },
+    "Glamsterdam|7778": {
+      "tests": [
+        "VR1",
+        "VG10"
+      ],
+      "note": "A block counts a call's gas before its refund, and the sender still gets the refund. The vault clears a slot in a full withdrawal, in a taken credit and in a change of owner; no source reads the gas left or writes a gas number, so no entry point needs a refund to land, and the gas log gives each figure before its refund with the refund beside it."
+    },
     "Glamsterdam|2780": {
       "tests": [
         "VR1"

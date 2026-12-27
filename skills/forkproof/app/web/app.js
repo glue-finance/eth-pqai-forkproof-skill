@@ -64,7 +64,16 @@ function kindChip(kindId, href) {
 function guardText(f) {
   const g = f.guard || { open: true, by: [], modifiers: [] };
   if (g.open) return (g.own || []).length ? "anyone, for what is their own" : "anyone";
-  return [...g.by.map(b => (b.to.replace(/\s/g, "") === "address(this)" ? "the contract itself" : b.to)), ...g.modifiers].filter((x, i, a) => a.indexOf(x) === i).join(", ");
+  /* what the caller is compared with says who that is: a key somebody holds is named bare; a contract is said to be one */
+  const say = b => (b.kind === "self" || b.to.replace(/\s/g, "") === "address(this)" ? "the contract itself" : b.kind === "app" ? `${b.to} (a contract of the app)`
+    : b.kind === "outside" ? `${b.to} (another protocol's contract, calling back)` : b.kind === "unknown" ? `${b.to} (fixed for good, holder not said)` : b.to);
+  return [...g.by.map(say), ...g.modifiers].filter((x, i, a) => a.indexOf(x) === i).join(", ");
+}
+/* Who may call an entry point of the dependency map, in words. A review written by an older version has no `who`. */
+function whoMay(e) {
+  const who = e.who || (e.open ? "anyone" : "key");
+  return who === "anyone" ? "anyone" : who === "own" ? "anyone, for what is their own" : who === "self" ? "the contract itself" : who === "app" ? `${e.guard} (a contract of the app)`
+    : who === "outside" ? `${e.guard} (another protocol's contract, calling back)` : who === "unknown" ? `${e.guard} (fixed for good, holder not said)` : e.guard;
 }
 
 /* Shared line icons. The names and counts beside them carry the meaning. */
@@ -126,7 +135,7 @@ async function load() {
   // the compiler numbers the functions again at every change: the address keeps the same function by its name
   const named = /^#\/(fn|map|tests|gas)\/(\d+)$/.exec(location.hash), before = named && D && D.ok && F(named[2]);
   const wait = LIVE && !MINE ? waitForReading() : null;             // nothing is on the screen yet: the steps of the reading
-  try { MINE = await getJSON("/api/index"); } finally { if (wait) wait.stop(); }
+  try { MINE = olderShape(await getJSON("/api/index")); } finally { if (wait) wait.stop(); }        // the review of before may be an older version's
   STAMP = MINE.stamp || "";
   D = (VIEW && await other(VIEW)) || MINE;
   if (D === MINE) VIEW = "";
@@ -162,7 +171,7 @@ async function poll() {
     if (MINE && s.projectId && s.projectId !== MINE.projectId) { location.replace("/"); return; }
     if (s.marks !== undefined && s.marks !== MARKS.stamp && !VIEW && s.stamp === STAMP) { await loadMarks(); repaint(); }      // marked in another window
     if (s.stamp && s.stamp !== STAMP) {
-      if (VIEW) { MINE = await getJSON("/api/index"); STAMP = MINE.stamp || ""; }        // another project is on the screen: leave it
+      if (VIEW) { MINE = olderShape(await getJSON("/api/index")); STAMP = MINE.stamp || ""; }        // another project is on the screen: leave it
       else {
         const y = main().scrollTop, src = $("#source"), sy = src ? src.scrollTop : 0;
         await load();
@@ -194,7 +203,7 @@ function nav() {
       checks: open.length ? `${fails ? st("critical", "!", String(fails)) : ""} ${open.length - fails ? st("warning", "?", String(open.length - fails)) : ""}` : st("good", OKG, "0"),
       forks: D.roadmap.summary.scheduledOpen ? st("serious", "!", String(D.roadmap.summary.scheduledOpen)) : st("good", OKG, "0"),
       tests: `${D.plan.summary.held}/${D.plan.summary.items}`,
-      gas: D.gas?.quality ? `<span title="A usual call, as a share of one Uniswap swap" aria-label="A usual call costs ${esc(D.gas.quality.share)}% of a Uniswap swap">${esc(D.gas.quality.share)}%</span>` : "",
+      gas: D.gas?.quality ? `<span title="${esc(gasSubject(D.gas.quality))} as a share of one Uniswap swap" aria-label="${esc(gasSubject(D.gas.quality))} costs ${esc(gasShare(D.gas.quality))} of a Uniswap swap">${esc(gasShare(D.gas.quality).replace("% to ", "–"))}</span>` : "",
       auditors: D.auditors?.summary.total ? `<span title="Rows answered in the lists that were started">${D.auditors.summary.answered}/${D.auditors.summary.total}</span>` : "",
       tour: tourSteps().length ? `<span title="Steps">${tourSteps().length}</span>` : "",
       why: `<span title="Reasons written down">${D.docs.why.length}</span>`,
@@ -261,7 +270,7 @@ function pageOverview(parts, m) {
   if (!ix.testsOk) todo.push(["The tests do not compile, so the contracts were read alone. Fix the test build first.", "#/tests"]);
   if (fails) todo.push([`${plural(fails, "place breaks", "places break")} a rule. Fix each, or write why it is right.`, "#/checks"]);
   if (looks) todo.push([`${plural(looks, "place")} to read and answer in the audit checks.`, "#/checks"]);
-  if (ps.untested) todo.push([`${plural(ps.untested, "entry point that changes", "entry points that change")} state ${ps.untested === 1 ? "is" : "are"} reached by no test.`, "#/tests"]);
+  if (ps.untested) todo.push([`No test was found to reach ${plural(ps.untested, "entry point that changes", "entry points that change")} state.`, "#/tests"]);
   const next = D.plan.ladder.find(s => s.n === ps.next);
   if (next) todo.push([`Next step of the test framework: ${next.n}. ${next.title}.`, "#/tests"]);
   const au = D.auditors;                                     // an imported review of an older version has none
@@ -359,8 +368,8 @@ function fromZero() {
     ["docs/guarantees", "Hold the guarantees against their tests", D.docs.guarantees.length ? "" : "None is written yet.", D.docs.guarantees.length ? [held, D.docs.guarantees.length, "held by a test"] : null],
     ["checks", "Read what the scan found", must.length ? "" : "It found nothing to read.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "answered"] : null],
     ["auditors", "Go through the known kinds of bugs", au && au.summary.total ? "" : "The sweep is not started.", au && au.summary.total ? [au.summary.answered, au.summary.total, "answered"] : null],
-    ["forks", "Ask what Ethereum's next upgrades change", rs.scheduled ? "" : "No scheduled change is observable.", rs.scheduled ? [rs.scheduled - rs.scheduledOpen, rs.scheduled, "scheduled changes answered or touching nothing"] : null],
-    ["gas", "Look at what each call costs", doors ? "" : "No function changes state.", doors ? [gasMeasured().length, doors, "measured"] : null],
+    ["forks", "Ask what Ethereum's next upgrades change", rs.scheduled ? "" : "No scheduled change is observable.", rs.scheduled ? [rs.scheduledHeld === undefined ? Math.max(0, rs.scheduled - rs.scheduledOpen) : rs.scheduledHeld + rs.scheduledUntouched, rs.scheduled, "scheduled changes answered or touching nothing"] : null],
+    ["gas", "Look at what each call costs", doors ? "" : "No function changes state.", doors ? [gasRowed().length, doors, "measured by a row of the gas log"] : null],
   ];
   return `<div class="card from-zero"><ol>${steps.map(([k, title, say, n]) => `<li><a href="#/${k === "code" && b.implemented[0] ? `fn/${b.implemented.slice().sort((x, y) => y.entry - x.entry)[0].id}` : k}">${icon(k.split("/")[0], 17)}<b>${title}</b>${n ? `<span class="meter"><span style="width:${100 * n[0] / n[1]}%"></span></span><small>${n0(n[0])} of ${n0(n[1])} ${n[2]}</small>` : `<small class="only">${say}</small>`}</a></li>`).join("")}</ol>${own ? `<p class="small muted">Your marks and notes are on <a href="#/review">My review</a>.</p>` : ""}</div>`;
 }

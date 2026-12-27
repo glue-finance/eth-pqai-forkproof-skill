@@ -74,6 +74,22 @@ def _who(guard):
     return _code([guard.replace(" (read from tx.origin)", "")]) + (" (read from `tx.origin`)" if "(read from tx.origin)" in guard else "")
 
 
+def _may(e, f):
+    """Who may call an entry point, in the words of the table: anybody, the holder of the entry, a key, or a contract."""
+    who, guard = e.get("who"), e.get("guard") or "a role"
+    if (f.get("guard") or {}).get("own") and e.get("open", True):
+        return "anyone, for what is their own"
+    if e.get("open", True):
+        return "anyone"
+    if who in ("app", "outside"):
+        return f"the contract {_who(guard)} ({'a part of the app' if who == 'app' else 'another protocol, calling back'})"
+    if who == "self":
+        return "the contract itself"
+    if who == "unknown":
+        return f"{_who(guard)} (fixed for good; the code does not say who holds it)"
+    return _who(guard) + (" (it works once)" if e.get("once") else "")
+
+
 def fill(data, project):
     """{slot: Markdown} for every `{{slot}}` of the templates."""
     ix, dep, road, hits = data["index"], data["depend"], data["roadmap"], data["checks"]["hits"]
@@ -104,10 +120,20 @@ def fill(data, project):
                                                 if calls else "the scan found no call to another contract")],
         ["Out of scope", OPEN]])
 
-    everyone = [f["short"] for f in entries if by_fn.get(f["id"], {}).get("open", True)]
+    who_of = lambda f: by_fn.get(f["id"], {}).get("who") or ("anyone" if by_fn.get(f["id"], {}).get("open", True) else "key")
+    everyone = [f["short"] for f in entries if who_of(f) == "anyone"]
+    theirs = [f["short"] for f in entries if who_of(f) == "own"]
     actors = [["Anyone", ("call " + _code(everyone)) if everyone else "call no entry point that changes state", OPEN]]
+    if theirs:
+        actors.append(["Anyone, for the entry that is theirs", "call " + _code(theirs), OPEN])
     for r in dep["roles"]:
-        actors.append([f"The key behind {_who(r['who'])}", "call " + _code(fns[str(i)]["short"] for i in r["entries"]), OPEN])
+        label = {"unknown": f"Whoever holds {_who(r['who'])} (fixed for good; the code does not say who)",
+                 "setup": f"The setup key {_who(r['who'])} (its entry point works once)"}.get(r.get("kind"), f"The key behind {_who(r['who'])}")
+        actors.append([label, "call " + _code(fns[str(i)]["short"] for i in r["entries"]), OPEN])
+    for r in dep.get("callers", []):
+        # a contract that may call is no key: another part of the app, or a fixed contract of another protocol calling back
+        actors.append([f"The contract {_who(r['who'])} ({'a part of the app' if r['kind'] == 'app' else 'another protocol, calling back'})",
+                       "call " + _code(fns[str(i)]["short"] for i in r["entries"]), OPEN])
     out["actors"] = _table(["Actor", "Can", "Cannot"], actors)
 
     rows = []
@@ -119,7 +145,7 @@ def fill(data, project):
         moved = [("in: " + " and ".join(_comes_in(f, fns))) if _comes_in(f, fns) else "", ("out: " + _goes_out(f, fns)) if e.get("pays") else ""]
         writes = set(f.get("reach", {}).get("writes", []))
         same = [g["short"] for g in entries if g["id"] != f["id"] and writes & set(g.get("reach", {}).get("writes", []))]
-        rows.append([name, ("anyone, for what is their own" if (f.get("guard") or {}).get("own") else "anyone") if e.get("open", True) else _who(e.get("guard") or "a role"),
+        rows.append([name, _may(e, f),
                      "; ".join((["it can refuse with " + _code(errors)] if errors else [])
                                + (["it has a `require`: say what it refuses"] if asks else [])) or "the scan found no refusal of its own",
                      "; ".join(m for m in moved if m) or "none found", _code(same) if same else "none"])

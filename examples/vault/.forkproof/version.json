@@ -1,6 +1,6 @@
 {
   "about": "The version of the forkproof skill this project's files are in step with. `version.py --stamp` writes it; the review app and the published review show it. `history` is every version the project was stamped with, the oldest first.",
-  "forkproof": "1.1.0",
+  "forkproof": "1.2.0",
   "at": "2026-12-27",
   "history": [
     {
@@ -10,6 +10,10 @@
     },
     {
       "forkproof": "1.1.0",
+      "at": "2026-12-27"
+    },
+    {
+      "forkproof": "1.2.0",
       "at": "2026-12-27"
     }
   ]

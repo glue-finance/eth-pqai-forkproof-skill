@@ -24,6 +24,8 @@ THE LINES a gas test prints (test/kit/GasMeter.sol writes them):
   GAS|<id>|<what>|<regular>|<state>|<refund>|<paid>                                         one measured call
   GAS|<id>|<what>|<regular>|<state>|<refund>|<paid>|<cold>|<changed>|<created>|<cleared>    the same, with why it is dear:
                                              accounts met cold, slots changed, slots created, slots cleared
+  GAS|...|refused   or   GAS|...|landed      either form with one more cell: whether the measured call landed. Write it when the
+                                             call reverts. A row whose text only speaks of a refusal cannot say whose it was
   + <contract> <slot>                        after it, one for each slot the call created
   GASCAP|<id>|<what>|<most>|<regular>        the longest list one transaction carries, and what it uses
 They are kept in audit/gas/ledger.txt, so that a figure can be traced to the run it came from. The tables are written between
@@ -57,7 +59,7 @@ STAMPS = os.path.join("audit", "gas", "measured.json")
 EVERY = os.path.join("audit", "gas", "functions.json")
 START, END = "<!-- gas-table:start -->", "<!-- gas-table:end -->"
 S_START, S_END = "<!-- sizes:start -->", "<!-- sizes:end -->"
-LINE = re.compile(r"GAS\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)\|(\d+)\|(\d+)(?:\|(\d+)\|(\d+)\|(\d+)\|(\d+))?")
+LINE = re.compile(r"GAS\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)\|(\d+)\|(\d+)(?:\|(\d+)\|(\d+)\|(\d+)\|(\d+))?(?:\|(landed|refused)\b)?")
 SLOT = re.compile(r"^\s*\+ (.+?) (0x[0-9a-fA-F]{64})\s*$")
 FIT = re.compile(r"GASCAP\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)")
 REASON = re.compile(r"^\W*Dearer:\s*`?([\w.-]+)`?\s+now\s+([\d,]+)\b.*?\bbecause\s+\S", re.M)
@@ -246,6 +248,8 @@ def parse(text):
                    "refund": int(m.group(5)), "paid": int(m.group(6))}
             if m.group(7):
                 row.update({k: int(m.group(7 + i)) for i, k in enumerate(WHY)}, fresh=[])
+            if m.group(11):
+                row["outcome"] = m.group(11)
             seen[(row["id"], row["what"])] = row   # a test may measure several calls: one row for each (id, what)
         elif slot and row is not None and "fresh" in row:
             row["fresh"].append((slot.group(1), slot.group(2)))
@@ -266,7 +270,7 @@ def raw(rows, fits=()):
     """The lines a ledger keeps, in the form they were printed in."""
     out = []
     for r in rows:
-        out.append("|".join(["GAS", r["id"], r["what"]] + [str(r[k]) for k in ("regular", "state", "refund", "paid") + (WHY if "cold" in r else ())]))
+        out.append("|".join(["GAS", r["id"], r["what"]] + [str(r[k]) for k in ("regular", "state", "refund", "paid") + (WHY if "cold" in r else ())] + ([r["outcome"]] if "outcome" in r else [])))
         out += [f"+ {name} {slot}" for name, slot in r.get("fresh", ())]
     out += [f"GASCAP|{r['id']}|{r['what']}|{r['most']}|{r['regular']}" for r in fits]
     return "".join(line + "\n" for line in out)
@@ -301,16 +305,16 @@ def environment(project, rules):
 
 
 def table(rows, env, rules=None):
-    """The ledger's table. The four counts have columns when a row has them."""
-    L, why = [], any("cold" in r for r in rows)
+    """The ledger's table. The four counts, and whether the call landed, have columns when a row has them."""
+    L, why, said = [], any("cold" in r for r in rows), any("outcome" in r for r in rows)
     if env:
         L += [f"Measured under {named(rules or gas.RULES)} with: {env}.", ""]
-    L += ["| Id | What | Regular gas | State gas | Refund | Paid |" + (" Cold accounts | Slots changed | Slots created | Slots cleared |" if why else ""),
-          "| --- | --- | ---: | ---: | ---: | ---: |" + (" ---: | ---: | ---: | ---: |" if why else "")]
+    L += ["| Id | What | Regular gas | State gas | Refund | Paid |" + (" Cold accounts | Slots changed | Slots created | Slots cleared |" if why else "") + (" Outcome |" if said else ""),
+          "| --- | --- | ---: | ---: | ---: | ---: |" + (" ---: | ---: | ---: | ---: |" if why else "") + (" --- |" if said else "")]
     for r in rows:
         over = " (over 2^24)" if r["regular"] > CAP else ""
         L.append(f"| {r['id']} | {r['what']} | {r['regular']:,}{over} | {r['state']:,} | {r['refund']:,} | {r['paid']:,} |" +
-                 ("".join(f" {r[k]} |" if k in r else " |" for k in WHY) if why else ""))
+                 ("".join(f" {r[k]} |" if k in r else " |" for k in WHY) if why else "") + ((f" {r['outcome']} |" if "outcome" in r else " |") if said else ""))
     if not rows:
         L.append("| | no measured row yet | | | | |")
     return "\n".join(L)
@@ -384,16 +388,17 @@ def compare(old, new, old_fits, new_fits, why):
                 row(r, f"{r[field]:>12,}  new")
                 continue
             by = r[field] - o[field]
-            if not by:
+            turned = [f"{o['outcome']} -> {r['outcome']}"] if "outcome" in o and "outcome" in r and o["outcome"] != r["outcome"] else []
+            if not by and not turned:
                 same += 1
                 continue
-            moved = [f"{k} {o[k]} -> {r[k]}" for k in WHY if k in o and k in r and o[k] != r[k]]
+            moved = turned + [f"{k} {o[k]} -> {r[k]}" for k in WHY if k in o and k in r and o[k] != r[k]]
             row(r, f"{o[field]:>12,} -> {r[field]:>12,}  {by:+,} ({100 * by / o[field]:+.2f}%)" if o[field] else f"0 -> {r[field]:,}")
             if field == "most":
                 out[-1] += "  items in one transaction"
             if moved:
                 out[-1] += "  " + ", ".join(moved)
-            if (by > 0) == (field == "paid"):          # more gas, or fewer items
+            if by and (by > 0) == (field == "paid"):   # more gas, or fewer items
                 owe(r, r[field])
         for r in before:
             if key(r) not in now:

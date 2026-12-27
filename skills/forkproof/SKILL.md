@@ -4,7 +4,7 @@ description: Build, test, audit and review smart contracts for Ethereum and EVM 
 license: MIT
 metadata:
   author: lalilulel0x and Glue Finance
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Forkproof
@@ -361,8 +361,9 @@ For a question about one pattern, start from this table. The verdict is the defa
 | `selfdestruct` | no longer destroys anything | 13 | scheduled (EIP-4758) |
 | verifies a proof of Ethereum's state, or reads old block hashes | exposed: the tree and the formats are due to change | 14 | candidate and research |
 
-**The expiry date.** The app and `roadmap_ties.py` name the first upgrade that has a change nobody answered: the contracts
-hold until then, by the project's own answers. When every change to the end of the roadmap has an answer, the project is
+**The expiry date.** The app and `roadmap_ties.py` name the first upgrade that has a change nobody answered, or one a
+point of `audit/FORK-EXPOSURE.md` still marks `TO CHECK`: the contracts hold until then, by the project's own answers. A
+point marked `TO CHECK BEFORE THE DEPLOY` sets no date and is named beside it. When every change to the end of the roadmap has an answer, the project is
 **ready for ossification**. Never write an answer to move the date: an answer is a test, or a sentence that says why the
 change does nothing here, and `"breaks": true` in `ties.json` is the honest answer when it does. Say the date with what it
 counts: answers, not bugs.

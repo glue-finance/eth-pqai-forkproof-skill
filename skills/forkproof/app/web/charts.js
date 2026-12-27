@@ -153,8 +153,9 @@ function forkTouches(f) {
 function reachWall(mc) {
   const by = new Map();
   for (const f of D.index.entryPoints.map(F).filter(f => f && f.where === "src")) (by.get(f.contract) || by.set(f.contract, []).get(f.contract)).push(f);
-  const owns = f => mc.fns.includes(f.id);
-  return by.size ? wall([...by].map(([c, fs]) => { const n = fs.filter(f => mc.entries.includes(f.id)).length; return { html: `<span class="mono">${esc((D.index.contracts[c] || {}).short || c)}</span>`, cells: fs.map(f => (mc.entries.includes(f.id) ? cell(owns(f) ? "self" : "reach", `${f.name} ${owns(f) ? "does it itself" : "reaches it through what it runs"}`, `#/fn/${f.id}`) : cell("none", `${f.name} does not reach it`, `#/fn/${f.id}`))), show: `${n}/${fs.length}` }; })) + key([["self", "does it itself"], ["reach", "reaches it through what it runs"], ["none", "does not reach it"]]) : none("No entry point changes state.");
+  const owns = f => mc.fns.includes(f.id), logged = mc.logged || [];
+  const how = f => (owns(f) ? "does it itself" : logged.includes(f.id) ? "is here by the project's own gas log only: the scan found nothing in its code" : "reaches it through what it runs");
+  return by.size ? wall([...by].map(([c, fs]) => { const n = fs.filter(f => mc.entries.includes(f.id)).length; return { html: `<span class="mono">${esc((D.index.contracts[c] || {}).short || c)}</span>`, cells: fs.map(f => (mc.entries.includes(f.id) ? cell(owns(f) ? "self" : "reach", `${f.name} ${how(f)}`, `#/fn/${f.id}`) : cell("none", `${f.name}: the scan found nothing that reaches it`, `#/fn/${f.id}`))), show: `${n}/${fs.length}` }; })) + key([["self", "does it itself"], ["reach", logged.length ? "reaches it through what it runs, or the gas log shows it" : "reaches it through what it runs"], ["none", "nothing found that reaches it"]]) : none("No entry point changes state.");
 }
 function forkGrid() {
   const short = t => { const s = t.replace(/\s*\(.*\)$/, "").replace(/^The /, ""); return s.length > 19 ? s.slice(0, 18) + "\u2026" : s; };

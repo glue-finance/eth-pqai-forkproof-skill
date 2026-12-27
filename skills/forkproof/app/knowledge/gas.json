@@ -43,11 +43,11 @@
   { "key": "amsterdam", "title": "Glamsterdam", "says": "the rules from 26 January 2027: creating state has a price of its own" }
  ],
  "quality": {
-  "says": "How the middle one of the calls anyone may send compares with one Uniswap swap, under Glamsterdam's rules.",
+  "says": "How one call compares with one Uniswap swap, under Glamsterdam's rules: the average call of each scenario the project wrote, or else the middle one of the functions anyone may call.",
   "levels": [
-   { "to": 100, "id": "light", "title": "Light", "says": "a usual call costs no more than one Uniswap swap" },
-   { "to": 250, "id": "medium", "title": "Medium", "says": "a usual call costs one to two and a half Uniswap swaps" },
-   { "to": null, "id": "heavy", "title": "Heavy", "says": "a usual call costs more than two and a half Uniswap swaps" }
+   { "to": 100, "id": "light", "title": "Light", "says": "that call costs no more than one Uniswap swap" },
+   { "to": 250, "id": "medium", "title": "Medium", "says": "that call costs one to two and a half Uniswap swaps" },
+   { "to": null, "id": "heavy", "title": "Heavy", "says": "that call costs more than two and a half Uniswap swaps" }
   ]
  },
  "moves": [

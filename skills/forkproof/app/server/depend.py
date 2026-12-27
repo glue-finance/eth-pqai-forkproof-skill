@@ -4,6 +4,13 @@ Read from the same facts as the checks. For every entry point and for the app as
 does this run from its own state alone, does it call other contracts, does something outside the chain have to bring
 a fact in or press a step, and does a key held outside the chain decide anything.
 
+Who may call an entry point is said by what the caller is compared with, never by a name: `anyone`; `own`, anybody for
+the entry that is theirs; `key`, an address somebody holds (it can be written again, it is read from a call such as
+`owner()`, it is an access-control role); `unknown`, an address fixed for good whose holder the code does not say; `app`,
+another contract of the project; `outside`, a fixed contract of another protocol that calls back; `self`. Only `key` and
+`unknown` are powers of a person. A pause is a stored value that makes an entry point refuse and that a key can write. A
+way out pays the caller, a receiver the caller names or the owner of an entry; a payment into a fixed contract is none.
+
 What a scan of the contracts cannot see (a website, an indexer, a server, a bot) is written by the builder in
 `.forkproof/dependencies.json` and shown beside what was found.
 """
@@ -42,8 +49,17 @@ UPGRADE_NEW = re.compile(r"\b(ERC1967\w*Proxy|Transparent\w*Proxy|UUPS\w*Proxy|\
 UPGRADE_SCRIPT = re.compile(r"\bnew\s+" + UPGRADE_NEW.pattern[2:] + r"|\b(deployProxy|deployBeacon(?:Proxy)?|upgradeProxy|upgradeBeacon|deployUUPSProxy|"
                             r"deployTransparentProxy|Upgrades\.\w+)\s*\(|\bproxyContract\s*:")
 BEHIND_PROXY = re.compile(r"^(Initializable|\w+Upgradeable)$")
-PAUSE = re.compile(r"paus|frozen|freez|shutdown|halt|emergenc|killswitch|circuit", re.I)
-CORE_TOKEN_FNS = {"transfer", "transferFrom", "balanceOf", "approve", "totalSupply", "decimals", "permit", "allowance"}
+# a modifier with such a name is said to look like a pause only where the scan could not read what it checks
+PAUSE = re.compile(r"paus|frozen|freez|shutdown|halt|killswitch|circuit", re.I)
+RAW_PRICE = re.compile(r"slot0|price|sqrt|tick|reserve|spot|liquidity|rate", re.I)
+# an entry point that takes value in under such a name is read as a way in, whatever it pays back (change, a reward)
+ENTERS = re.compile(r"^(stake|deposit|donate|lock|add|supply|mint|wrap|buy|fund|provide|join|bond|create|open|launch|feed|"
+                    r"contribute|subscribe|register|enter|top)", re.I)
+LEAVES = re.compile(r"^(withdraw|redeem|exit|claim|leave|remove|sell|burn|release|refund|un[a-z]{3,})", re.I)
+USER = ("caller", "named", "owner")
+AUDIENCE = {"anyone": "anybody", "own": "anybody, each for the entry that is theirs", "key": "an address somebody holds",
+            "unknown": "an address fixed for good, whose holder the code does not say", "app": "another contract of the app",
+            "outside": "a fixed contract of another protocol, calling back", "self": "the contract itself"}
 VRF = re.compile(r"vrf|randomness|randomwords|fulfillrandom|requestrandom", re.I)
 
 
@@ -52,13 +68,22 @@ def load():
         return json.load(fh)
 
 
+def audience_of(g):
+    """Who may call, from the guard the index read: see the head of this file."""
+    kinds = [b.get("kind", "key") for b in g.get("by", [])]
+    if g.get("modifiers") or "key" in kinds:
+        return "key"
+    return next((k for k in ("unknown", "outside", "app", "self") if k in kinds), "own" if g.get("own") else "anyone")
+
+
 def run(index, project):
     know = load()
     kinds = {k["id"]: k for k in know["kinds"]}
     fns = index["functions"]
     contracts = index["contracts"]
     src_fns = {i: f for i, f in fns.items() if f["where"] == "src" and f["contractKind"] != "interface"}
-    own_contracts = {c["name"] for c in contracts.values() if c["where"] == "src" and c["kind"] == "contract"}
+    own_types = set(index.get("ownTypes") or ()) | {c["name"] for c in contracts.values() if c["where"] == "src" and c["kind"] == "contract"}
+    standard = lambda t: bool(contracts.get(t, {}).get("standard"))
 
     # evidence per function: kind -> [ {line, what} ]
     ev = {}
@@ -70,6 +95,8 @@ def run(index, project):
             ev[fid][kind].append({"line": line, "what": what})
 
     def classify(fid, line, to, fn, label):
+        """What a call to another contract is, by the type of the contract that receives it. The name of the function
+        alone says nothing: a pool has a `transfer` and a `balanceOf` of its own."""
         if fn in ORACLE_FNS or ORACLE_NAMES.search(to):
             mark(fid, "oracle", line, f"{to}.{fn}()")
         elif fn in AMM_FNS:
@@ -78,17 +105,23 @@ def run(index, project):
             mark(fid, "random", line, f"{to}.{fn}()")
         elif BRIDGE.search(to) or BRIDGE.search(fn):
             mark(fid, "bridge", line, f"{to}.{fn}()")
-        elif fn in TOKEN_FNS and (TOKEN_NAMES.search(to) or fn in CORE_TOKEN_FNS):
+        elif standard(to) or (fn in TOKEN_FNS and TOKEN_NAMES.search(to)):
             mark(fid, "token", line, label)
-        elif to not in own_contracts:
+        elif to not in own_types:
             mark(fid, "protocol", line, f"{to}.{fn}()")
 
     for fid, f in src_fns.items():
         for ft in f["facts"]:
             k = ft["k"]
-            if k == "extcall" and not ft.get("self"):
+            if k == "extcall" and not ft.get("self") and not ft.get("ours"):
                 to, fn = ft.get("to", ""), ft.get("fn", "")
-                classify(fid, ft["line"], to, fn, f"{ft.get('toText') or to}.{fn}()")
+                if ft.get("raw"):
+                    # a word of another contract's storage, read raw: what it holds can move inside one transaction
+                    sure = RAW_PRICE.search(f["name"] or "")
+                    mark(fid, "ammprice", ft["line"], f"{ft.get('toText') or to}.{fn}(), a raw read of that contract's storage"
+                         + ("" if sure else ": read whether it is a price, a reserve or a balance"))
+                else:
+                    classify(fid, ft["line"], to, fn, f"{ft.get('toText') or to}.{fn}()")
             elif k == "safeerc":
                 mark(fid, "token", ft["line"], f"{ft.get('fn')}()")
             elif k in ("ecrecover", "sig1271"):
@@ -99,9 +132,9 @@ def run(index, project):
                 mark(fid, "random", ft["line"], "a value of the block itself (" + ("the beacon randomness" if k == "prevrandao" else "a block hash") + ")")
             elif k == "timestamp":
                 mark(fid, "clock", ft["line"], "block.timestamp")
-            elif k == "delegatecall" and not ft.get("fixed"):
-                mark(fid, "upgrade", ft["line"], "delegatecall to an address that can change")
-            elif k == "lowcall" and "delegatecall" not in ft.get("op", ""):
+            elif _runs(ft) == "changeable":
+                mark(fid, "upgrade", ft["line"], f"delegatecall to an address that can change ({ft.get('why') or 'not fixed in the code'})")
+            elif k == "lowcall" and "delegatecall" not in ft.get("op", "") and ft.get("why") != "the contract itself" and not ft.get("ours"):
                 # a call whose data another function built is named where the data is built (`encodes`, below);
                 # a call that forwards bytes it was given is a wrapper and says nothing by itself
                 wrapper = any(p and p[0].startswith("bytes") for p in f.get("params", [])) and not f.get("encodes")
@@ -111,7 +144,7 @@ def run(index, project):
         # a call built by hand (abi.encodeCall / encodeWithSelector) names the function it calls
         for en in f.get("encodes", []):
             target = fns.get(str(en["to"]))
-            if target and target.get("contract") not in own_contracts:
+            if target and target.get("contract") not in own_types:
                 classify(fid, en["line"], target["contract"], target["name"], f"{target['contract']}.{target['name']}()")
         name = f["name"]
         if MERKLE.search(name) or any(MERKLE.search(fns.get(str(c["to"]), {}).get("contract", "")) for c in f["calls"]):
@@ -138,18 +171,106 @@ def run(index, project):
                 hit = UPGRADE.search(bases).group(0)
                 mark(str(fid), "upgrade", c["line"], f"{c['name']} inherits {hit}-style code")
 
-    upgrade = upgrade_signs(index, project, src_fns)
+    ids_of = lambda f: [str(f["id"])] + [str(x) for x in f.get("reach", {}).get("ids", [])]
+    pk = lambda q, name: q.get("part") or q.get("decl") or q.get(name)
+    doors = [f for f in src_fns.values() if f.get("entry")]
+    who_of = {f["id"]: audience_of(f.get("guard", {"open": True})) for f in doors}
+    of_key = lambda f: who_of[f["id"]] in ("key", "unknown")
+
+    def holders(f):
+        g = f.get("guard", {})
+        return [b["to"] for b in g.get("by", []) if b.get("kind", "key") in ("key", "unknown")] + g.get("modifiers", [])
+
+    # ── a pause, by what it does: a stored value that makes an entry point refuse, and that a key can write ──
+    # A key's entry point that checks a value, sets it and clears it holds a lock for the length of one call: no switch.
+    switch = {}                                                 # place -> [{fn, short, who, sets}]
+    for f in doors:
+        if not f.get("mutating") or not of_key(f):
+            continue
+        wrote, cleared, gated = {}, {}, set()
+        for x in ids_of(f):
+            fx = fns.get(x) or {"writes": [], "facts": []}
+            for w in fx["writes"]:
+                wrote[pk(w, "field")] = wrote.get(pk(w, "field"), 0) + w.get("n", 1)
+            for q in fx["facts"]:
+                if q["k"] == "clear":
+                    cleared[pk(q, "what")] = cleared.get(pk(q, "what"), 0) + 1
+                elif q["k"] == "gate":
+                    gated.add(pk(q, "what"))
+        for at, n in wrote.items():
+            sets = n > cleared.get(at, 0)
+            if not (at in gated and sets and cleared.get(at)):
+                switch.setdefault(at, []).append({"fn": int(f["id"]), "short": f["short"], "who": ", ".join(holders(f)), "sets": sets})
+
+    def stops(f):
+        """The switches that can hold this entry point: [(the gate, the key's entry points that write the value)]."""
+        out, seen = [], set()
+        for x in ids_of(f):
+            for q in (fns.get(x) or {"facts": []})["facts"]:
+                if q["k"] != "gate" or q.get("how") == "limit" or pk(q, "what") in seen:
+                    continue
+                by = [w for w in switch.get(pk(q, "what"), []) if w["fn"] != int(f["id"]) and (w["sets"] or not q.get("set"))]
+                if by:
+                    seen.add(pk(q, "what"))
+                    out.append((int(x), q, by))
+        return out
+
+    def named_pause(f):
+        """A modifier named like a pause in which the scan read no check of a stored value."""
+        for x in ids_of(f):
+            for c in (fns.get(x) or {"calls": []})["calls"]:
+                m = fns.get(str(c["to"])) if c.get("kind") == "modifier" else None
+                if m and PAUSE.search(m["name"] or "") and not any(q["k"] == "gate" for y in ids_of(m) for q in (fns.get(y) or {"facts": []})["facts"]):
+                    return m, c
+        return None
+
+    upgrade = upgrade_signs(index, project, src_fns, who_of)
     for sign in upgrade["sure"]:
         if sign["fn"] is not None:
             mark(str(sign["fn"]), "upgrade", sign["line"], sign["what"])
 
+    # ── a step somebody presses: named like one, and another person's entry point reads what only it writes ──
+    # A value is a step's own when only entry points named like a step compute it: one that a user's own call also
+    # writes is settled in that call, and one that is handed in is a setting. Somebody waits for the step when their
+    # entry point, which changes state itself, reads that value.
+    wrote_by, read_by, handed_in, writes_state = {}, {}, set(), set()
+    is_step = lambda f: bool(PRESS.match(f["name"] or "") or AUTOMATION.match(f["name"] or ""))
+    for f in doors:
+        if f.get("mutating"):
+            for x in ids_of(f):
+                fx = fns.get(x) or {"writes": [], "reads": []}
+                for w in fx["writes"]:
+                    wrote_by.setdefault(pk(w, "field"), {})[int(f["id"])] = w["field"]
+                    writes_state.add(int(f["id"]))
+                    if w.get("arg"):
+                        handed_in.add(pk(w, "field"))
+                for r_ in fx["reads"]:
+                    read_by.setdefault(r_.get("decl") or r_["field"], set()).add(int(f["id"]))
+    steps = {}
+    for f in doors:
+        if not f.get("mutating") or who_of[f["id"]] not in ("anyone", "key", "unknown") or not is_step(f):
+            continue
+        waits = {}
+        for at, by in wrote_by.items():
+            if int(f["id"]) in by and at not in handed_in and all(is_step(fns[str(o)]) for o in by):
+                for other in read_by.get(at, ()):
+                    g = fns[str(other)]
+                    if other not in by and other in writes_state and who_of.get(g["id"]) in ("anyone", "own"):
+                        waits.setdefault(other, by[int(f["id"])])
+        every = (f.get("money") or {}).get("pays", [])
+        pays = [m for m in every if m["dest"] == "caller" and m.get("sure", True)]
+        # a payment whose receiver the scan could not name may be the presser's: said as that, never as "no payment"
+        unsure = [m for m in every if m["dest"] == "unknown" or (m["dest"] == "caller" and not m.get("sure", True))]
+        steps[int(f["id"])] = {"fn": int(f["id"]), "short": f["short"], "who": who_of[f["id"]], "holders": holders(f),
+                               "paid": True if pays else "unknown" if unsure else False,
+                               "waits": [{"fn": o, "short": fns[str(o)]["short"], "reads": w} for o, w in sorted(waits.items())][:8]}
+
     # entry points: union over what each can reach in its own compiled code
     entries = []
-    roles = {}
-    for fid, f in src_fns.items():
-        if not f.get("entry"):
-            continue
-        reach = [fid] + [str(x) for x in f.get("reach", {}).get("ids", [])]
+    roles, callers = {}, {}
+    for f in doors:
+        fid = str(f["id"])
+        reach = ids_of(f)
         tags = {}
         for x in reach:
             for kind, items in ev.get(x, {}).items():
@@ -157,33 +278,61 @@ def run(index, project):
                 for it in items:
                     tags[kind].append({"fn": int(x), "line": it["line"], "what": it["what"]})
         g = f.get("guard", {"open": True, "by": [], "modifiers": []})
+        who = who_of[f["id"]]
+        once = g.get("once", [])
+        money = f.get("money", {}) if f.get("mutating") else {}
+        out = [m for m in money.get("pays", []) if m["dest"] in USER]
+        sent = [m for m in money.get("pays", []) if m["dest"] in USER + ("stored", "unknown")]
+        takes = f["mutability"] == "payable" or bool(money.get("takes"))
         if f.get("mutating"):
             for by in g.get("by", []):
-                who = by["to"]
-                if who.replace(" ", "") in ("address(this)",):
-                    continue
-                roles.setdefault(who, []).append(int(fid))
+                kind = by.get("kind", "key")
+                if kind in ("key", "unknown"):
+                    roles.setdefault(by["to"], {"kind": kind, "fns": [], "once": []})
+                    roles[by["to"]]["kind"] = "key" if "key" in (kind, roles[by["to"]]["kind"]) else "unknown"
+                    roles[by["to"]]["fns"].append(int(fid))
+                    roles[by["to"]]["once"] += [int(fid)] * bool(once)
+                elif kind in ("app", "outside"):
+                    callers.setdefault(by["to"], {"kind": kind, "fns": []})["fns"].append(int(fid))
             for m in g.get("modifiers", []):
-                roles.setdefault(m, []).append(int(fid))
-            keys = [b["to"] for b in g.get("by", []) if b["to"].replace(" ", "") != "address(this)"] + g.get("modifiers", [])
-            if keys:                       # a function only the contract itself may call waits for no key
-                tags.setdefault("role", []).append({"fn": int(fid), "line": f["line"], "what": ", ".join(keys)})
-            paused = []
-            for x in reach:
-                fx = fns.get(x)
-                if fx:
-                    paused += [m for m in fx.get("modifiers", []) if PAUSE.search(m)] + [r["field"] for r in fx["reads"] if PAUSE.search(r["field"])]
-            if paused:
-                tags.setdefault("pause", []).append({"fn": int(fid), "line": f["line"], "what": "stops while `" + paused[0] + "` says so"})
-            if g["open"] and (PRESS.match(f["name"]) or AUTOMATION.match(f["name"])) and "automation" not in tags:
-                tags.setdefault("press", []).append({"fn": int(fid), "line": f["line"], "what": f"{f['name']}() can be called by anyone"})
+                roles.setdefault(m, {"kind": "key", "fns": [], "once": []})
+                roles[m]["fns"].append(int(fid))
+                roles[m]["once"] += [int(fid)] * bool(once)
+            if of_key(f):                    # a function another contract or the contract itself calls waits for no key
+                tags.setdefault("role", []).append({"fn": int(fid), "line": f["line"], "what": ", ".join(holders(f)) + (" (works once)" if once else "")})
+            if who in ("anyone", "own"):   # a key that stops its own entry point stops nobody else
+                for x, q, by in stops(f):
+                    one = " for one entry among many (an account, an id)" if q.get("keyed") else ""
+                    tags.setdefault("pause", []).append({"fn": x, "line": q["line"], "on": q["what"], "one": bool(q.get("keyed")),
+                                                         "what": f"refuses on `{q['what']}`{one}, which "
+                                                         + " and ".join(f"`{w['short']}` ({w['who'] or 'a key'})" for w in by[:2]) + " can write"})
+                if "pause" not in tags and named_pause(f):
+                    m, c = named_pause(f)
+                    tags["pause"] = [{"fn": int(fid), "line": c.get("line") or f["line"], "sure": False,
+                                      "what": f"its modifier `{m['name']}` is named like a pause, and no check of a stored value was read in it: read it"}]
+            step = steps.get(int(fid))
+            if step and step["waits"] and "automation" not in tags:
+                w = step["waits"][0]
+                tags.setdefault("press", []).append({"fn": int(fid), "line": f["line"], "what": f"`{w['short']}` reads `{w['reads']}`, which it does not write and "
+                                                     f"`{f['name']}()` does; " + ("anyone can press it" if step["who"] == "anyone" else f"only {', '.join(step['holders']) or 'a key'} can press it")
+                                                     + {True: ", and it pays whoever does", "unknown": ", and it pays somebody the scan could not name: read whether that is its caller"}.get(
+                                                         step["paid"], ", and no payment to its caller was found")})
         classes = {kinds[k]["class"] for k in tags if k in kinds}
         top = "key" if "key" in classes else "offchain" if "offchain" in classes else "chain" if "chain" in classes else "self"
-        pays = bool(f.get("mutating")) and any(_sends(fns.get(x), fns) for x in reach)
-        entries.append({"fn": int(fid), "short": f["short"], "mutating": bool(f.get("mutating")), "open": g["open"],
+        # what a call of it moves: `out` pays a user and takes nothing, `swap` takes value in and pays a user, `in` does the
+        # same under the name of a way in, `key` is a payment a key's entry point makes; "" moves nothing to anybody
+        words = re.findall(r"[A-Za-z][a-z0-9]*", f["name"] or "")
+        way_in = bool(words) and bool(ENTERS.match(words[0])) and not any(LEAVES.match(w) for w in words)
+        flow = "" if not f.get("mutating") else ("key" if sent else "") if of_key(f) else "" if who not in ("anyone", "own") or not out else \
+            "out" if not takes else "in" if way_in else "swap"
+        entries.append({"fn": int(fid), "short": f["short"], "mutating": bool(f.get("mutating")), "open": g["open"], "who": who,
                         "guard": ", ".join([b["to"] for b in g.get("by", [])] + g.get("modifiers", [])),
+                        "by": [{"to": b["to"], "kind": b.get("kind", "key"), "in": b.get("in", ""), "line": b.get("line")} for b in g.get("by", [])]
+                              + [{"to": m, "kind": "key", "in": "", "line": None} for m in g.get("modifiers", [])],
+                        "own": g.get("own", []), "once": once,
                         "payable": f["mutability"] == "payable", "tags": {k: v[:12] for k, v in tags.items()}, "top": top,
-                        "pays": pays})
+                        "pays": flow in ("out", "swap", "key"), "takes": takes, "flow": flow,
+                        "money": [dict(m, sure=m.get("sure", True)) for m in (sent if of_key(f) else out)][:6]})
 
     # the app's items, one per kind, with every place
     items = []
@@ -194,8 +343,8 @@ def run(index, project):
                 f = fns[fid]
                 places.append({"fn": int(fid), "short": f["short"], "file": f["file"], "line": it["line"], "what": it["what"]})
         if kid == "role":
-            for who, ids in sorted(roles.items()):
-                for i in ids:
+            for who, rec in sorted(roles.items()):
+                for i in rec["fns"]:
                     f = fns[str(i)]
                     places.append({"fn": i, "short": f["short"], "file": f["file"], "line": f["line"], "what": who})
         if kid in ("press", "pause"):
@@ -241,14 +390,14 @@ def run(index, project):
                 missing.append(f"{rec['title']}: `{u}`")
         declared.append(rec)
 
-    # the entry points that send value out, and what each needs before it can run. `needs`: the off-chain parts and
-    # the keys, found in the code or declared for this entry point: whoever controls one of them can hold this way
-    # out. `runs`: the other contracts whose code runs in it (a token, a pool); their own rules apply too. A step
-    # anyone presses is not a need of the step itself.
+    # The entry points that pay somebody, and what each needs before it can run. `needs`: the off-chain parts and the
+    # keys, found in the code or declared for this entry point: whoever controls one of them can hold this way out.
+    # `runs`: the other contracts whose code runs in it (a token, a pool); their own rules apply too. `flow` says what
+    # the entry point is: a way out, an exchange, a way in that pays something back, a payment a key makes.
     order = [x["id"] for x in know["kinds"]]
     exits = []
     for e in entries:
-        if not e["pays"]:
+        if not e["flow"]:
             continue
         needs = [{"kind": k, "title": kinds[k]["title"], "class": kinds[k]["class"],
                   "what": (e["tags"][k][0]["what"] if e["tags"][k] else "")}
@@ -260,34 +409,55 @@ def run(index, project):
                               "declared": True})
         runs = [{"kind": k, "title": kinds[k]["title"], "whats": sorted({t["what"] for t in e["tags"][k]})[:4]}
                 for k in order if k in e["tags"] and kinds[k]["class"] == "chain"]
-        exits.append({"fn": e["fn"], "short": e["short"], "open": e["open"], "guard": e["guard"], "needs": needs, "runs": runs})
-    held = [x for x in exits if [n for n in x["needs"] if not (n["kind"] == "role" and not x["open"])] or not x["open"]]
-    clear = [x for x in exits if x not in held]
+        exits.append({"fn": e["fn"], "short": e["short"], "open": e["flow"] != "key", "guard": e["guard"], "needs": needs, "runs": runs,
+                      "flow": e["flow"], "who": e["who"], "takes": e["takes"], "money": e["money"],
+                      "sure": any(m["sure"] for m in e["money"])})
+    ways = [x for x in exits if x["flow"] in ("out", "swap")]
+    held = [x for x in ways if x["needs"]]
+    clear = [x for x in ways if x not in held]
     names = lambda xs: ", ".join("`" + x["short"] + "`" for x in xs[:8]) + (f" and {len(xs) - 8} more" if len(xs) > 8 else "")
-    if not exits:
-        exits_line = "No entry point of these contracts sends tokens or the coin out."
+    also = [x for x in exits if x["flow"] == "in"]
+    keyed = [x for x in exits if x["flow"] == "key"]
+    tail = (f" {names(also)} {'takes' if len(also) == 1 else 'take'} value in and also {'pays' if len(also) == 1 else 'pay'} something back (change, a "
+            f"reward). Named like a way in, {'it is' if len(also) == 1 else 'they are'} not counted as a way out: read {'it' if len(also) == 1 else 'each'} if a "
+            "user leaves through it." if also else "") \
+        + (f" A key's own entry {'point pays' if len(keyed) == 1 else 'points pay'}: {names(keyed)}." if keyed else "")
+    if not ways:
+        exits_line = "No entry point of these contracts pays the caller, a receiver the caller names or the owner of an entry." + tail
     elif not held:
-        exits_line = (f"The one entry point that sends value out needs no off-chain part and no key of this app before it can "
-                      f"run: {names(clear)}." if len(exits) == 1 else
-                      f"None of the {len(exits)} entry points that send value out needs an off-chain part or a key of this app "
-                      f"before it can run: {names(clear)}.")
+        exits_line = (f"The one entry point that pays a user needs no off-chain part and no key of this app before it can "
+                      f"run: {names(clear)}." if len(ways) == 1 else
+                      f"None of the {len(ways)} entry points that pay a user needs an off-chain part or a key of this app "
+                      f"before it can run: {names(clear)}.") + tail
     elif not clear:
-        exits_line = (f"{'The one' if len(exits) == 1 else 'Every'} entry point that sends value out{'' if len(exits) == 1 else f' ({len(exits)})'} needs an off-chain part or a key before it can "
-                      f"run: {names(held)}.")
+        exits_line = (f"{'The one' if len(ways) == 1 else 'Every'} entry point that pays a user{'' if len(ways) == 1 else f' ({len(ways)})'} needs an off-chain part or a key before it can "
+                      f"run: {names(held)}.") + tail
     else:
-        exits_line = (f"Of the {len(exits)} entry points that send value out, these need an off-chain part or a key before "
-                      f"they can run: {names(held)}. These need none: {names(clear)}.")
+        exits_line = (f"Of the {len(ways)} entry points that pay a user, these need an off-chain part or a key before "
+                      f"they can run: {names(held)}. These need none: {names(clear)}.") + tail
 
+    # the keys, one by one: an address somebody holds, one whose holder the code does not say, one used up by its one step
+    role_list = [{"who": w, "kind": "setup" if rec["fns"] and set(rec["fns"]) <= set(rec["once"]) else rec["kind"],
+                  "entries": sorted(set(rec["fns"])), "once": sorted(set(rec["once"]))} for w, rec in sorted(roles.items())]
+    sure_key = any(r["kind"] == "key" for r in role_list) or bool(upgrade["sure"] or upgrade["delegate"]) \
+        or any(i["kind"] in ("upgrade", "pause") for i in items) or any(d["class"] == "key" for d in declared)
+    untold = [f"`{r['who']}`: " + ("fixed for good, and the code does not say who holds it" if r["kind"] == "unknown" else
+                                  "a setup key, which " + ", ".join("`" + fns[str(i)]["short"] + "`" for i in r["entries"][:3]) + " uses once")
+              for r in role_list if r["kind"] != "key"] \
+        + [x["what"] + ": the scan cannot place the code it runs" for x in upgrade["unplaced"][:2]]
     present = {i["class"] for i in items} | {d["class"] for d in declared} | ({"key"} if upgrade["sure"] else set())
     present.discard("self")
+    if not sure_key:
+        present.discard("key")
     ladder = [
         {"q": "Does it run without any other contract?", "yes": "chain" not in present,
          "because": _because(items, "chain")},
         {"q": "Does it run without anything off-chain bringing data in or pressing a step?", "yes": "offchain" not in present,
          "because": _because(items, "offchain") + [d["title"] for d in declared if d["class"] == "offchain"]},
-        {"q": "Is it free of keys that can change its rules, stop it or change its code?", "yes": "key" not in present,
-         "because": _because(items, "key") + [d["title"] for d in declared if d["class"] == "key"]
-                    + [f"{x['what']} in {x['file']}" for x in upgrade["sure"] if not any(i["kind"] == "upgrade" for i in items)][:3]},
+        {"q": "Is it free of keys that can change its rules, stop it or change its code?",
+         "yes": False if sure_key else None if untold else True,
+         "because": (_because(items, "key") + [d["title"] for d in declared if d["class"] == "key"]
+                     + [f"{x['what']} in {x['file']}" for x in upgrade["sure"] if not any(i["kind"] == "upgrade" for i in items)][:3]) if sure_key else untold},
         {"q": "Can people use it without a website, an indexer or a server of the project?",
          "yes": None if not answered else not [d for d in declared if d["class"] == "declared" and d["required"]],
          "because": [d["title"] for d in declared if d["class"] == "declared" and d["required"]]
@@ -304,18 +474,35 @@ def run(index, project):
         headline = "Fully on-chain. It depends on other contracts' code, and on nothing outside the chain that the contracts show."
     else:
         headline = "Fully on-chain and self-contained, as far as the contracts show."
+    if untold and not sure_key:
+        headline += " Not known: " + "; ".join(untold[:2]) + "."
     return {"classes": know["classes"], "kinds": know["kinds"], "items": items, "entries": entries, "declared": declared,
             "declaredFile": answered, "missing": missing, "unknownKinds": unknown, "ladder": ladder, "headline": headline,
-            "exits": exits, "exitsLine": exits_line, "upgrade": upgrade,
-            "roles": [{"who": w, "entries": sorted(set(ids))} for w, ids in sorted(roles.items())]}
+            "exits": exits, "exitsLine": exits_line, "upgrade": upgrade, "audiences": AUDIENCE,
+            "roles": role_list,
+            "callers": [{"who": w, "kind": rec["kind"], "entries": sorted(set(rec["fns"]))} for w, rec in sorted(callers.items())],
+            "steps": sorted(steps.values(), key=lambda x: x["short"])}
 
 
-def upgrade_signs(index, project, src_fns):
+def _runs(q):
+    """Whose code a `delegatecall` runs, where this fact is one: `fixed`, `changeable`, `unknown`; "" for any other fact."""
+    if q["k"] == "delegatecall":
+        return q.get("target") or ("fixed" if q.get("fixed") else "changeable")
+    return (q.get("target") or "unknown") if q.get("op") == "assembly delegatecall" else ""
+
+
+def upgrade_signs(index, project, src_fns, who_of=None):
     """What shows that the app's code can be replaced. `sure`: an upgrade function, an upgradeable base, a proxy the
-    contracts or a deploy script create. `delegate`: a delegatecall to an address that can change. `maybe`: a contract
-    written to sit behind a proxy, with no proxy in sight. `parts`: a role can point the app at another contract, which
-    replaces a part of what it runs and leaves its own code as it is."""
-    sure, delegate, maybe, parts = [], [], [], []
+    contracts or a deploy script create. `delegate`: a delegatecall to an address that can change (read from storage,
+    from a parameter, from the call's own data). `unplaced`: a delegatecall whose target the scan cannot place: read
+    that line. `maybe`: a contract written to sit behind a proxy, with no proxy in sight. `parts`: a key can write an
+    address the app calls, which replaces a part of what it runs and leaves its own code as it is. `setup`: the same
+    write by an entry point that works once. A delegatecall to a linked library, a constant, an immutable or the
+    contract itself is no sign: that code is fixed."""
+    sure, delegate, unplaced, maybe, parts, setup = [], [], [], [], [], []
+    fns = index["functions"]
+    if who_of is None:
+        who_of = {f["id"]: audience_of(f.get("guard", {"open": True})) for f in src_fns.values() if f.get("entry")}
 
     def add(to, f, line, what):
         rec = {"fn": int(f["id"]) if f else None, "short": f["short"] if f else "", "file": f["file"] if f else "", "line": line, "what": what}
@@ -323,8 +510,7 @@ def upgrade_signs(index, project, src_fns):
             to.append(rec)
         return rec
 
-    runs_other = {f["contract"] for f in src_fns.values() for q in f["facts"]
-                  if (q["k"] == "delegatecall" and not q.get("fixed")) or q.get("op") == "assembly delegatecall"}
+    runs_other = {f["contract"] for f in src_fns.values() for q in f["facts"] if _runs(q) == "changeable"}
     for c in index["contracts"].values():
         if c["where"] != "src" or c["kind"] != "contract":
             continue
@@ -342,10 +528,10 @@ def upgrade_signs(index, project, src_fns):
         for q in f["facts"]:
             if q["k"] == "create" and UPGRADE_NEW.search(q.get("what", "")):
                 add(sure, f, q["line"], f"{f['short']} creates `{UPGRADE_NEW.search(q['what']).group(0)}`")
-            elif q["k"] == "delegatecall" and not q.get("fixed"):
-                add(delegate, f, q["line"], f"{f['short']} runs the code of an address that can change")
-            elif q.get("op") == "assembly delegatecall":
-                add(delegate, f, q["line"], f"{f['short']} runs another contract's code by an assembly `delegatecall`, whose target the scan cannot read")
+            elif _runs(q) == "changeable":
+                add(delegate, f, q["line"], f"{f['short']} runs the code of an address that can change ({q.get('why') or 'not fixed in the code'}, line {q['line']})")
+            elif _runs(q) == "unknown":
+                add(unplaced, f, q["line"], f"{f['short']} runs another contract's code by a `delegatecall` (line {q['line']})")
     # a proxy is often seen only where the app is deployed
     for folder in ("script", "scripts", "deploy", "ignition"):
         for at, dirs, names in os.walk(os.path.join(project.root, folder)):
@@ -358,14 +544,21 @@ def upgrade_signs(index, project, src_fns):
                     if m:
                         rec = add(sure, None, text.count("\n", 0, m.start()) + 1, f"`{m.group(0).strip().rstrip('(:').strip()}`")
                         rec["file"] = os.path.relpath(os.path.join(at, n), project.root)
-    called = [(q.get("toText") or q.get("to", "")) for f in src_fns.values() for q in f["facts"] if q["k"] in ("extcall", "lowcall")]
+    # an address the app calls, by its declaration: the place in storage a call is made on
+    called = {}
     for f in src_fns.values():
-        if f.get("entry") and f.get("mutating") and not f.get("guard", {"open": True})["open"]:
+        for q in f["facts"]:
+            if q.get("at") is not None and q["k"] in ("extcall", "lowcall") and not q.get("view"):
+                called.setdefault(q["at"], f["short"])
+    for f in src_fns.values():
+        if f.get("entry") and f.get("mutating") and who_of.get(f["id"]) in ("key", "unknown"):
             for x in [f["id"]] + list(f.get("reach", {}).get("ids", [])):
-                for w in src_fns.get(str(x), {"writes": []})["writes"]:
-                    if re.match(r"^\w+$", w["field"]) and any(re.search(r"\b" + re.escape(w["field"]) + r"\b", t) for t in called):
-                        add(parts, f, w["line"], f"`{f['short']}` writes `{w['field']}`")
-    return {"sure": sure, "delegate": delegate, "maybe": maybe, "parts": parts}
+                for w in (fns.get(str(x)) or {"writes": []})["writes"]:
+                    at = w.get("part") or w.get("decl") or w["field"]
+                    if at in called:
+                        add(setup if f.get("guard", {}).get("once") else parts, f, w["line"],
+                            f"`{f['short']}` writes `{w['field']}`, which `{called[at]}` calls" + (", and works once" if f.get("guard", {}).get("once") else ""))
+    return {"sure": sure, "delegate": delegate, "unplaced": unplaced, "maybe": maybe, "parts": parts, "setup": setup}
 
 
 def _here(kind, entries, src_fns):
@@ -398,17 +591,6 @@ def _here(kind, entries, src_fns):
     elif kind in ("signature", "bridge", "merkle", "random", "automation") and paying:
         out.append(f"These entry points that send value out need it: {tick([e['short'] for e in paying])}.")
     return out
-
-
-def _sends(fx, fns):
-    """Does this function send tokens or the coin out of the contract?"""
-    if not fx or fx.get("where") != "src":
-        return False
-    for q in fx["facts"]:
-        if q["k"] in ("valuecall", "stipend") or (q["k"] == "extcall" and q.get("fn") == "transfer") \
-                or (q["k"] == "safeerc" and q.get("fn") == "safeTransfer"):
-            return True
-    return any(fns.get(str(e["to"]), {}).get("name") == "transfer" for e in fx.get("encodes", []))
 
 
 def _because(items, cls):

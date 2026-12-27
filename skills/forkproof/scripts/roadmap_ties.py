@@ -18,8 +18,13 @@ fork. `mechanisms` answers every row of one mechanism that has no answer of its 
 so: `"breaks": true` beside its note, and the contracts expire at that upgrade. Exit 1 when a tie names a row,
 a mechanism or a test that does not exist: a tie that points at nothing claims an answer nobody can read.
 
-The last lines give the contracts' expiry date: the first upgrade that has a change nobody answered. A project that
-answers every upgrade to the end of the roadmap is ready for ossification.
+The last lines give the contracts' expiry date: the first upgrade that has a change nobody answered, or a point of
+audit/FORK-EXPOSURE.md whose state is TO CHECK. A point counts once, however many EIPs it names. A point whose state is
+TO CHECK BEFORE THE DEPLOY sets no date, and a point with no state is named as that: both follow the date in the same
+sentence. A project that answers every upgrade to the end of the roadmap is ready for ossification.
+
+Under each row, "found" names what the scan found and in which functions. What only the project's own gas log shows
+(a refund, or gas paid for new state) is named the same way, and its line says that the log measured it.
 
 The list is not a verdict on the contract. It says which changes somebody still has to read against this code.
 """
@@ -43,11 +48,13 @@ def main():
     index = indexer.build(project)
     if not index.get("ok"):
         sys.exit("the contracts do not compile, so nothing can be tied:\n" + "\n".join(str(e) for e in index.get("errors", [])[:10]))
-    R = roadmap.run(index, project, docs=docs.run(index, project), hits=checks.run(index, project)["hits"])
+    written = docs.run(index, project)
+    R = roadmap.run(index, project, docs=written, hits=checks.run(index, project)["hits"])
     fns = index["functions"]
     s, t = R["summary"], R["ties"]
     tied = sum(1 for r in R["rows"] if r["state"] == "tied")
-    print(f"registry {R['registry'] + ' (the project\'s own), ' if R.get('registry') else ''}checked {R['checked']}: {s['rows']} rows; "
+    whose = f"{R['registry']} (the project's own), " if R.get("registry") else ""
+    print(f"registry {whose}checked {R['checked']}: {s['rows']} rows; "
           + (f"{tied} rows name their tests; " if R.get("registry") else "")
           + f"{t['file']} " + (f"answers {t['count']}" if t["exists"] else "does not exist yet"))
     if not index.get("testsOk", True):
@@ -69,9 +76,7 @@ def main():
         out = {}
         for mid in r["mech"]:
             for k in mech_by[mid]["features"]:
-                if k == "entry":
-                    continue  # every entry point has it: it says nothing about this code
-                where = [fns[fid]["short"] for fid, x in feats.items() if x.get(k) == "own" and fid in fns]
+                where = [fns[fid]["short"] for fid, x in feats.items() if x.get(k) in ("own", "measured") and fid in fns]
                 if where:
                     out[k] = where
         return out
@@ -95,7 +100,7 @@ def main():
                 more = f" and {len(where) - 4} more" if len(where) > 4 else ""
                 print(f"      found: {feat_name.get(k, k)}, in {', '.join(where[:4])}{more}")
         else:
-            print("      found: nothing but entry points that anyone can call (the row is about who calls, or in what order)")
+            print(f"      found: in no function of the project itself, only in other code that {r['entries']} of its entry points and reads run")
 
     if first:
         print(f"\nScheduled or live, touching this code, without an answer ({len(first)}):")
@@ -129,10 +134,14 @@ def main():
           f"touching nothing the scan found {st.get('untouched', 0)}, no answer needed (not observable, or declined) {st.get('nothing', 0)}")
     print("\n" + roadmap.expiry_line(R))
     gate = next((g for g in R["horizon"]["gates"] if g["key"] == R["horizon"]["expiry"]), None)
-    kept = [(R["rows"][x["row"]], x["why"]) for x in (gate["broken"] + gate["open"] if gate else [])]
-    for r, why in kept:                            # an answer that is there and does not hold: say which, and why
-        if r["state"] != "owed":
-            print(f"  {r['key']}  {r['title']}: {why}")
+    for x in (gate["broken"] + gate["open"] + gate["also"] if gate else []):
+        r = R["rows"][x["row"]] if x["row"] is not None else None
+        if "point" in x:                           # one point of the document, once, with every change it names here
+            p = R["points"][x["point"]]
+            names = ", ".join(R["rows"][i]["key"] for i in p["rows"])
+            print(f"  {written['names']['forkExposure']}:{p['line']}  still to check: {x['title']}" + (f" (it names {names})" if names else " (it names no change of the registry)"))
+        elif r["state"] != "owed":                 # an answer that is there and does not hold: say which, and why
+            print(f"  {r['key']}  {r['title']}: {x['why']}")
     if first:
         print("For each row: write the test and name it in `tests`, or write in `note` why the row changes nothing here.")
         groups = {}

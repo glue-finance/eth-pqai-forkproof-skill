@@ -225,6 +225,13 @@ A weak point (section 4):
   the vault is in seconds, so shorter slots (EIP-8198, 12 s to 10 s, candidate K*) change none of them. Pinned by
   `VLT21`, which runs one deposit across the wrap.
 
+A point about the day of the deploy (section 5). Contracts that are already deployed do not stop working because of it, so
+it sets no expiry date:
+
+- **The deploy cost against the block gas limit.** STATE: TO CHECK BEFORE THE DEPLOY (the builder, 2026-12-24): read the
+  block gas limit of the target chain on that day. The creation needs 10,526,222 gas in all under Glamsterdam's rules
+  (EIP-8037, scheduled), and the limit of mainnet's block reads 60,000,000 (2026-12-22).
+
 ## ARCHITECTURE.md
 
 `init.py` fills the first three tables from the compiler. What only a person knows is the purpose of each contract, what a unit

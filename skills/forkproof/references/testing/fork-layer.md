@@ -118,21 +118,41 @@ It lists:
 
 - **the rows that touch something your code does and have no test.** Each is a decision to make: write the test, or
   write in the note why the row changes nothing for this code. A search of the source cannot see everything (a call
-  made by a library, a contract you deploy at run time), so read the rows of the next fork once yourself as well;
+  made by a library, a contract you deploy at run time), so read the rows of the next fork once yourself as well. The
+  project's own gas log shows two of the things a search can miss: a measured call that got a refund cleared storage, and
+  a measured call that paid state gas created state. Both are named with their figure in the review app;
 - **the ties that name a test which no longer exists**: it was renamed or removed. Correct the tie in the same change.
+
+What holds for every contract is said once and ties no function: every call has a caller and a place in a block, and a
+new instruction changes nothing for code that is already deployed. The functions named beside those rows are the ones
+where it decides something. They refuse some callers, store or pay the caller, use a price another transaction can move,
+change state after reading a number that everybody shares, or read or deploy bytecode, for example.
 
 It is not a verdict on the contract. A list with nothing in it says that each touching row has a test; whether the
 test asserts the right thing is for you and your reviewer. The review app shows the same rows beside the functions
 they touch.
 
-**The expiry date.** The last line of the script, the box at the top of the app and the report all say the same thing: the
+**The expiry date.** The last lines of the script, the box at the top of the app and the report all say the same thing: the
 first upgrade with a change that touches your code and has no answer that holds. Walk the upgrades in their order, today's
 rules first; the contracts hold until the first one that fails one of these:
 
 1. every change of it that touches the code has a test or a note, whatever the change's level is;
 2. no change of it has `"breaks": true`;
-3. `audit/FORK-EXPOSURE.md` marks no point about it as still to check;
+3. no point of `audit/FORK-EXPOSURE.md` that names one of its EIPs has the state `TO CHECK`;
 4. no broken audit rule without an answer is about what it changes.
+
+A point of that document says one of three things, and a point that says none of them is shown as that:
+
+| What is written | What it means | The expiry date |
+| --- | --- | --- |
+| `STATE: FINE (who, YYYY-MM-DD): why.` | read, and nothing breaks | sets none |
+| `STATE: TO CHECK (who, YYYY-MM-DD): what.` | a coming change may break the contracts after they are deployed | the first upgrade that has a change the point names. A point that names no EIP of the registry stands at the end of the road |
+| `STATE: TO CHECK BEFORE THE DEPLOY (who, YYYY-MM-DD): what.` | something to look at on the day of the deploy, a block gas limit for example. Contracts that are already deployed do not stop working because of it | sets none. The app lists it under "To check before the deploy" |
+| no `STATE:` | nobody can tell from the document whether it is settled | sets none. The app says "no state written" and asks you to read it |
+
+One point is one thing left to do, and it counts once, however many EIPs it names and however many upgrades have them.
+When you are not sure which of the two TO CHECK forms is right, write `TO CHECK`: a contract that could stop working after
+its deploy must not lose its date.
 
 When every upgrade to the end of the roadmap passes, the app says **ready for ossification**: the day Ethereum's base layer
 stops changing. The date moves in both directions. A new row in the registry can bring it closer, and a test or a note

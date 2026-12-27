@@ -29,9 +29,21 @@ function testReach() {
 function untouched() {
   const fs = reachOf().flatMap(([, x]) => x.no);
   if (!fs.length) return `<div class="card">${st("good", "\u2713", "A test reaches every function of the contracts.")} <span class="small muted">That a test runs a function does not say that it checks what the function promises: the plan below does.</span></div>`;
-  return `<div class="card tablecard"><table><tbody>${fs.map(f => `<tr><td>${fnLink(f.id, f.key)}</td><td class="small muted">${esc(role(f)[1])}</td><td class="small muted">${esc(f.file)}:${f.line}</td></tr>`).join("")}</tbody></table></div>`;
+  const raw = fs.some(f => f.kind === "receive" || f.kind === "fallback");                // reached by a call that names no function
+  return `<div class="card tablecard"><table><tbody>${fs.map(f => `<tr><td>${fnLink(f.id, f.key)}</td><td class="small muted">${esc(role(f)[1])}</td><td class="small muted">${esc(f.file)}:${f.line}</td></tr>`).join("")}</tbody></table></div>`
+    + (raw ? `<p class="small muted">A <span class="mono">receive</span> or a fallback is also reached by a plain transfer, or a raw call, to an address this page cannot tie to its contract (an address a test computed). Read the tests before you count it as untested.</p>` : "");
 }
 const folderCards = () => `<div class="grid g3 folder-cards">${[...book().folders].map(([dir, ts]) => { const suites = new Set(ts.map(suiteKey)).size, n = canMark() ? tally(ts.map(t => ({ s: onFn(F(t.fn)) }))) : null; return `<a class="card tile" data-tone="tests" href="#/tests/f/${enc(dir)}"><div class="label">${icon("folder")}<span class="mono">${esc(dir)}/</span></div><div class="value">${ts.length.toLocaleString("en-US")}</div>${seg(kindParts(ts), dir)}<div class="sub">${plural(suites, "suite")}${n && n.done ? `, ${n.done} marked by you` : ""}</div></a>`; }).join("")}</div>`;
+
+// Which profile of the build configuration runs which tests: said only when the default one leaves some out.
+function profileNote(p) {
+  if (!p || !p.leftOut || !p.leftOut.length) return "";
+  const n = x => x.toLocaleString("en-US");
+  return `<div class="notice"><b>${n(p.all)} tests compile, and the default profile runs ${n(p.default)} of them.</b> ${p.leftOut.map(g =>
+    `${n(g.tests)} ${g.tests === 1 ? "is" : "are"} left out by <code>${esc(g.key)}</code> <code>${esc(g.pattern)}</code>: ${g.under.length
+      ? `${g.under.length === 1 ? "the profile" : "the profiles"} ${g.under.map(u => `<code>${esc(u)}</code>`).join(", ")} ${g.under.length === 1 ? "runs" : "run"} them`
+      : "no profile of the build configuration runs them"}.`).join(" ")}</div>`;
+}
 
 function pageTests(parts, m) {
   if (parts[1] === "f") return pageFolder(parts.slice(2).join("/"), m);
@@ -44,15 +56,16 @@ function pageTests(parts, m) {
       test tree shows today. <a href="#/ref/${enc("references/testing/framework.md")}">The framework, step by step</a> says how to build each layer.</p>
     ${ix.testsOk ? "" : `<div class="notice bad"><b>The tests do not compile</b>, so the contracts were read alone and no test is counted. The compiler said:<pre class="codeline">${esc((ix.testErrors || []).join("\n").slice(0, 1500))}</pre></div>`}
     <div class="grid g4">
-      <div class="card tile" data-tone="tests"><div class="label">${icon("tests")}<span>Tests</span></div><div class="value">${s.tests.toLocaleString("en-US")}</div><div class="sub">${plural(P.invariantTests, "invariant")}, ${plural(P.coverageWalks, "coverage walk")}</div></div>
+      <div class="card tile" data-tone="tests"><div class="label">${icon("tests")}<span>Tests</span></div><div class="value">${s.tests.toLocaleString("en-US")}</div><div class="sub">${plural(P.invariantTests, "invariant")}, ${plural(P.coverageWalks, "coverage walk")}${P.profiles && P.profiles.leftOut ? `, ${P.profiles.default.toLocaleString("en-US")} run by the default profile` : ""}</div></div>
       <div class="card tile" data-tone="checks"><div class="label">${icon("checks")}<span>Lines of the plan held</span></div><div class="value">${s.held} of ${s.items}</div>${seg(planParts, "Lines of the plan")}<div class="sub">${s.read} to read, ${s.owed} owed</div></div>
-      <div class="card tile" data-tone="forks"><div class="label">${icon("entry")}<span>Entry points no test reaches</span></div><div class="value">${s.untested}</div><div class="sub">of ${s.entries} that change state</div></div>
+      <div class="card tile" data-tone="forks"><div class="label">${icon("entry")}<span>Entry points no test was found to reach</span></div><div class="value">${s.untested}</div><div class="sub">of ${s.entries} that change state</div></div>
       <div class="card tile" data-tone="docs"><div class="label">${icon("map")}<span>Next step of the framework</span></div><div class="value">${s.next == null ? "All done" : s.next}</div><div class="sub">${esc((P.ladder.find(x => x.n === s.next) || { title: "every step is done or optional" }).title)}</div></div>
     </div>
+    ${profileNote(P.profiles)}
     <h2>What the tests are, and what they reach</h2>
     <div class="grid g2 charts">${chartCard("The tests of each folder, by kind", "Click a folder to read its suites", testFolders())}
       ${chartCard("How much of each contract the tests reach", "Functions that at least one test runs, itself or through another. Modifiers and constructors are not counted", testReach())}</div>
-    <h2>Functions no test reaches</h2>
+    <h2>Functions no test was found to reach</h2>
     ${untouched()}
     <h2>The framework, step by step</h2>
     <div class="card" style="margin-bottom:12px">${stepPath()}</div>
@@ -61,9 +74,9 @@ function pageTests(parts, m) {
     <h2>The plan in one look</h2>
     ${chartCard("One square for each promise a test owes", "By entry point. Point at a square to read its line.", planWall())}
     <h2>The plan, entry point by entry point</h2>
-    <div class="legend" style="margin-bottom:8px"><span>${st(...PLAN.held)}: a test that reaches the entry point names the error or the event, or is of the kind asked for</span>
-      <span>${st(...PLAN.read)}: tests reach it; read whether one covers the line</span><span>${st(...PLAN.owed)}: nothing covers it</span></div>
-    <div class="card">${P.entries.map(e => `<details class="fold plan" data-plan="${e.fn}" ${focus === e.fn ? "open" : ""} id="plan-${e.fn}"><summary><span style="flex:1">${fnLink(e.fn)} <span class="muted small">ids ${esc(e.family)}n, ${plural(e.tests, "test")}</span></span>
+    <div class="legend" style="margin-bottom:8px"><span>${st(...PLAN.held)}: a test calls the entry point itself and expects this error or this event from that call, or a test of the kind asked for calls it</span>
+      <span>${st(...PLAN.read)}: tests reach it, or one names the error away from its call; read whether one covers the line</span><span>${st(...PLAN.owed)}: nothing covers it</span></div>
+    <div class="card">${P.entries.map(e => `<details class="fold plan" data-plan="${e.fn}" ${focus === e.fn ? "open" : ""} id="plan-${e.fn}"><summary><span style="flex:1">${fnLink(e.fn)} <span class="muted small">${e.family ? `ids ${esc(e.family)}n, ` : ""}${plural(e.tests, "test")}</span></span>
       <span style="width:160px">${seg([["good", e.held, "held"], ["warning", e.read, "to read"], ["none", e.owed, "owed"]], e.short)}</span><span class="small muted" style="width:120px;text-align:right">${e.held} / ${e.items.length} held</span></summary>
       <div class="body">${focus === e.fn ? planLines(e) : ""}</div></details>`).join("") || '<span class="muted">No entry point changes state.</span>'}</div>
     <h2>Invariants the state suggests</h2>

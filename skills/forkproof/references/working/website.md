@@ -52,9 +52,9 @@ owner/project
 ## Compare two projects
 
 **Compare**, at the top, puts your project beside one you imported: the CROPS level and its four parts, the expiry date,
-the gas of a usual call, what a key can do, what the app needs from outside, the audit checks and the tests. Read each
-line with the code in mind: a small vault and a lending market are not the same work, and a line that is better is not a
-judgement of the whole.
+the gas grade and the call it rests on, what a key can do, what the app needs from outside, the audit checks and the
+tests. Read each line with the code in mind: a small vault and a lending market are not the same work, and a line that
+is better is not a judgement of the whole.
 
 ## What is in the folder
 

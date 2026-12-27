@@ -92,9 +92,11 @@ its holder can do to users, and what you did to harden or remove it.
 The review app prints two lists, under the same headings on its page and in the terminal
 (`review.py --report --only crops`):
 
-- **"The ways out, and what each needs"**: every entry point that sends tokens or the coin out. Beside each one stand
-  the off-chain parts and the keys it needs before it can run (found in the code, or declared for it in
-  `dependencies.json`), and, under "it runs", the other contracts whose code runs in the call.
+- **"The ways out, and what each needs"**: every entry point that pays the caller, or a recipient the caller names,
+  from what the app holds. An entry point that only takes value in (a deposit, a stake, a donation) is not one, also
+  when it hands change back, and a payment only a key can make is listed apart. Beside each one stand the off-chain
+  parts and the keys it needs before it can run (found in the code, or declared for it in `dependencies.json`), and,
+  under "it runs", the other contracts whose code runs in the call.
 - **"Entry points that need no off-chain part and no key of this app"**: the entry points anyone may call that no
   feed, signature, bot or key of this app can stop.
 
@@ -141,6 +143,27 @@ user's own terms ("while the price feed is stale, nobody can withdraw collateral
 The scan reads what the code does: a call to a token, a read of `latestRoundData`, a comparison with `msg.sender`, an
 `ecrecover`, a modifier that pauses. It follows calls inside the contract, so an entry point that reaches a price read
 through an internal function shows the dependency.
+
+**Who may call a function** is read from what the function compares its caller with. The caller is followed as a
+value: `msg.sender`, a helper that returns it, the argument an entry point passes down, a word a relay keeps for the
+call.
+
+| The caller is compared with | The page says | A power somebody holds? |
+| --- | --- | --- |
+| the contract itself | a call the contract makes to itself | no |
+| another contract of the project, by its type or bound once at setup | a part of the app | no |
+| a fixed contract outside the project that calls back (an immutable or a constant of a contract type) | a callback of that contract | no: it is something the app needs |
+| an address kept per entry (`ownerOf(id)`, the owner in a row picked by an id) | anyone, for the entry that is theirs | no |
+| a deployer's address whose one function works once | a setup key, used up | not after it ran |
+| a stored address a function can replace, `owner()`, a role of an access-control list | a key | yes |
+| an immutable plain `address`, or a comparison the code does not settle | unknown: read this place | shown as unknown, never as none |
+
+**A pause** is read by what it does: a stored flag (a bool, an enum, a bit, a deadline) that a key can write and whose
+value makes a function revert. Its name decides nothing. A lock set and cleared inside one call is none, and neither
+is a flag of one entry that the entry's own holder writes.
+
+**A step somebody must press** (a harvest, a rotation, a settlement) counts as something the app needs only when
+another entry point waits for it. The page says who may press it.
 
 It cannot see:
 

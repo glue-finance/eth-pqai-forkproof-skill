@@ -37,11 +37,6 @@ DETECTORS = set(SIMPLE.values()) | {"CALL-1", "CALL-2", "CALL-4", "STORE-2", "DE
 # solc 0.8.28 to 0.8.33 with the IR pipeline: `delete` of a transient variable and of a storage variable of the same
 # type share one helper, so one of the two clears the wrong kind of storage (fixed in 0.8.34)
 BAD_DELETE = {(0, 8, m) for m in range(28, 34)}
-# a name a key held by people usually carries: the role of ACC-5 (an address of the system's own contracts, a pool or a
-# factory fixed at creation, is no key and is left alone)
-ROLE_NAME = re.compile(r"owner|admin|govern|guardian|manager|operator|keeper|treasur|multisig|council|pauser|curator|"
-                       r"controller|authority", re.I)
-
 
 def _name(text):
     """`feed` out of `feed`, `IFeed(feed)` or `IERC20(address(token))`; an empty string for anything longer."""
@@ -52,6 +47,12 @@ def _name(text):
             break
         t = m.group(1)
     return t if re.match(r"^\w+$", t) else ""
+
+
+def _key(b):
+    """The name a guard's address goes by: the place it is stored at when the reader found one (`Seats.chair`), else the
+    bare name in the comparison's own text."""
+    return b["to"] if b.get("place") else _name(b["to"])
 
 
 def load_rules():
@@ -96,8 +97,11 @@ def run(index, project):
             continue
         for f in fn["facts"]:
             nm = _name(f.get("toText", "")) if f["k"] == "extcall" else _name(f.get("to", "")) if f["k"] in ("lowcall", "valuecall", "stipend") else ""
-            if nm and nm not in ("this", "msg"):
-                callees.setdefault(nm, fn["short"])
+            # a call made on a local copy of a stored address (`address to = implementation; … delegatecall(…, to, …)`) is a
+            # call of the stored address
+            for nm in {nm, f.get("atName", "") if f["k"] in ("extcall", "lowcall") else ""}:
+                if nm and nm not in ("this", "msg"):
+                    callees.setdefault(nm, fn["short"])
 
     # the stored addresses that say who may call: contract -> {variable: one function it guards}. A contract shares them
     # with the contracts it inherits from and with those that inherit from it
@@ -105,8 +109,8 @@ def run(index, project):
     for fn in fns.values():
         if fn["where"] == "src" and fn.get("entry"):
             for b in fn["guard"]["by"]:
-                if b.get("state") and _name(b["to"]):
-                    own_roles.setdefault(fn["contract"], {}).setdefault(_name(b["to"]), fn["short"])
+                if (b.get("state") or b.get("place")) and _key(b):
+                    own_roles.setdefault(fn["contract"], {}).setdefault(_key(b), fn["short"])
     for cname, c in index["contracts"].items():
         role_of.setdefault(cname, {}).update(own_roles.get(cname, {}))
         for base in c.get("linearNames", []):
@@ -153,7 +157,11 @@ def run(index, project):
             if k in SIMPLE:
                 msg = ""
                 if k == "downcast":
+                    if f.get("fits"):
+                        continue                    # the code shows that the value fits: shifted, masked, or compared with the width's largest value
                     msg = f"{f.get('frm', '?')} to {f.get('to', '?')}"
+                    if f.get("near"):
+                        msg += f"; the value is compared with `{f['near'][1]}` on line {f['near'][0]}: read whether that bound fits the narrower type"
                 elif k in ("muldiv", "divmul"):
                     msg = f.get("text", "")
                 elif k == "create":
@@ -282,10 +290,16 @@ def run(index, project):
                     if gated and w["field"] not in read:
                         add("ACC-1", fn, w["line"] if x is fn else fn["line"],
                             f"anyone may call it, and it writes `{w['field']}`, which says who may call `{gated}`")
-        # a role that can send value out: the entry point is guarded, and it or a function it runs moves tokens or coin
+        # A key that can send value out: only an address somebody holds may call the entry point (a stored address that can
+        # be written again, `owner()`, a role, or an address fixed for good whose holder the code does not say), and it or
+        # a function it runs moves tokens or coin. Another contract of the project, a fixed outside contract calling
+        # back and the contract itself are no key. An entry point that works once is a step of the setup, no power.
         if fn.get("entry") and fn.get("mutating") and not fn["guard"]["open"] and fn["kind"] == "function":
+            keys = [g for g in fn["guard"]["by"] if g.get("kind", "key") in ("key", "unknown")]
+            people = [g["to"] for g in keys] + fn["guard"]["modifiers"]
+            once = bool(fn["guard"].get("once"))
             sent = None
-            for x in [fn] + [fns.get(str(i)) for i in (fn.get("reach") or {}).get("ids", [])]:
+            for x in ([fn] + [fns.get(str(i)) for i in (fn.get("reach") or {}).get("ids", [])]) if people and not once else []:
                 if not x or x["where"] != "src":
                     continue
                 f2 = next((q for q in x["facts"] if (q["k"] == "extcall" and q.get("fn") == "transfer") or q["k"] == "valuecall"
@@ -296,21 +310,28 @@ def run(index, project):
                     sent = (x, f2["line"])
                     break
             if sent:
-                who = ", ".join([b["to"] for b in fn["guard"]["by"]] + fn["guard"]["modifiers"]) or "a role"
+                who = ", ".join(people)
                 add("ACC-2", fn, sent[1] if sent[0] is fn else fn["line"],
                     f"only {who} may call it" + ("" if sent[0] is fn else f"; the send is in `{sent[0]['short']}`"))
-            # what the role can replace: an address this contract calls (ACC-3), or the role itself in one step (ACC-4)
-            held = {_name(b["to"]) for b in fn["guard"]["by"]}
+            # what the key can replace: an address this contract calls (ACC-3), or the key itself in one step (ACC-4)
+            held = {_key(g): g.get("kind", "key") for g in keys}
+            moved = {_key(g) for g in keys if g.get("moved")}
             for nm in sorted(held):
-                if nm and ROLE_NAME.search(nm) and nm not in rewritten:
+                # a key whose every entry point works once is used up by the setup: nothing is left to hand over; a key an
+                # entry point that can be used again writes can be handed over, whatever name that function reaches it by
+                if nm and nm not in rewritten and nm not in moved and not once:
                     first = fixed_roles.get((fn["contract"], nm))
-                    if first is None or fn["line"] < first["line"]:
-                        fixed_roles[(fn["contract"], nm)] = fn
-            for x in [fn] + [fns.get(str(i)) for i in (fn.get("reach") or {}).get("ids", [])]:
+                    if first is None or fn["line"] < first[0]["line"]:
+                        fixed_roles[(fn["contract"], nm)] = (fn, held[nm])
+            for x in ([fn] + [fns.get(str(i)) for i in (fn.get("reach") or {}).get("ids", [])]) if people and not once else []:
                 for q in (x or {}).get("facts", []):
                     if q["k"] != "assignParam":
                         continue
                     if q["what"] in held:
+                        # written in a function this one runs: an entry point that takes no argument of that type passes
+                        # a value of its own (`_seat(address(0))` gives the key up), and replaces it by no argument
+                        if x is not fn and not any(p_[0] == q.get("type") for p_ in fn.get("params", [])):
+                            continue
                         add("ACC-4", fn, q["line"], f"`{q['what']}` is replaced by an argument, in one call")
                     elif q["what"] in callees:
                         add("ACC-3", fn, q["line"], f"`{q['what']}` is set here and called in `{callees[q['what']]}`")
@@ -332,8 +353,9 @@ def run(index, project):
             hits[f"ACC-6|{msg}"].update(file=d["file"], line=d["line"], lines=[d["line"]], contract=d["contract"])
 
     # a role that is set at creation and that no function replaces or gives up
-    for (cname, nm), fn in sorted(fixed_roles.items()):
-        add("ACC-5", fn, fn["line"], f"`{nm}` is set when {cname} is created, and no function replaces it or gives it up")
+    for (cname, nm), (fn, kind) in sorted(fixed_roles.items()):
+        add("ACC-5", fn, fn["line"], f"`{nm}` is set when {cname} is created, and no function replaces it or gives it up" if kind == "key" else
+            f"`{nm}` is fixed when {cname} is created and no function replaces it. The code does not say whether a person or a contract holds it")
 
     # a floating pragma, when the build pins no compiler either
     if not project.solc_version:

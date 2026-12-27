@@ -385,7 +385,7 @@ The same few marks stand on every page and beside the names in the menu:
 | 🟩 **✓** | nothing was found, or it is answered | nothing |
 | ⬜ **i** | a note, or a subject your app does not have | nothing |
 
-**A number in the menu** is what is open on that page, or how far you are: `64/117` beside **Tests** means that 64 of the 117
+**A number in the menu** is what is open on that page, or how far you are: `57/117` beside **Tests** means that 57 of the 117
 things your functions have to be tested for are surely covered.
 
 > [!TIP]
@@ -482,6 +482,10 @@ flower holds and counts one, so the level goes from 0 to 4. Each one says what h
 - **"On-chain and off-chain"** answers four questions: does the app run without other contracts, without anything from
   outside, without keys, without a website?
 - **"The ways out"** lists every function that pays somebody, and what could stop that payment.
+- **"The keys, one by one"** names each address a function compares its caller with, and what that key alone can call. A
+  contract that calls your app stands apart, under **"Contracts that call it"**: nobody holds it as a key.
+- **"Steps somebody can press"** lists the functions named like a step (a harvest, a settlement): who may press each one,
+  whether it pays whoever presses it, and who waits for it.
 
 The level is a preview by [ETHBEAT's public criteria](https://ethbeat.org/crops), made on your computer. It is not a review by
 ETHBEAT.
@@ -495,7 +499,7 @@ ETHBEAT.
 ![The coming forks](docs/screenshots/forks.png)
 
 The line at the top runs from today to the day Ethereum stops changing. Your **expiry date** is the first upgrade with a change
-that touches your code and has no answer yet. With an answer for all of them, the page says **ready for ossification**: ready
+that touches your code and has no answer yet, or that your own fork notes still mark as to check. With an answer for all of them, the page says **ready for ossification**: ready
 for an Ethereum that has stopped changing.
 
 - **"By what it touches in your code"** is the best place to begin: signatures, time, gas, storage. Open one, and you see your
@@ -524,7 +528,8 @@ easier to judge than "90,000 gas".
 - **Ready-made mixes** add up a user's life: "stake once, claim every week for a year, leave". You write them in
   `.forkproof/gas.json`.
 
-A figure appears once a gas test measured that function. Your AI writes those tests.
+A figure appears once a gas test measured that function. Your AI writes those tests. A read, and a function that only runs
+inside another call, have their own parts of the page and owe no figure of their own.
 
 </details>
 

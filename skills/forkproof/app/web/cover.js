@@ -4,19 +4,24 @@
 "use strict";
 
 const gateName = k => (k === "Today" ? "today" : k);
+/* the gas grade in a few words: whose cost it is, and one share or the span between its cheapest and its dearest reading */
+const gasSubject = q => (q.basis === "mixes" ? "A call, as people use the app," : "The middle function");
+const gasShare = q => (q.low === undefined || q.low === q.high ? `${q.share}%` : `${q.low}% to ${q.high}%`);
 /* the points of the cover, for the project `d`: the share of its ring, what it says in one or two words, and the page behind it */
 function coverPoints(d) {
   const h = d.roadmap.horizon, c = d.checks.summary, p = d.plan.summary, cr = d.crops, g = d.gas;
   const out = [{ key: "crops", name: "CROPS", say: `${cr.level} of ${cr.of}`, share: cr.level / cr.of, href: "#/crops", tip: `CROPS level ${cr.level} of ${cr.of}. ${cr.line}` }];
   if (h) {
     const reached = h.gates.filter(x => x.reached).length;
-    out.push({ key: "forks", name: "Fork security", say: h.ready ? "ready" : h.until && d.roadmap.ties.exists ? `until ${h.expiry}` : "no date yet", share: reached / h.gates.length, href: "#/forks",
+    out.push({ key: "forks", name: "Fork security", say: h.ready ? "ready" : h.until && answersWritten(d) ? `until ${h.expiry}` : "no date yet", share: reached / h.gates.length, href: "#/forks",
       tip: h.ready ? "Every change of Ethereum in the registry has an answer in this project" : `${reached} of ${h.gates.length} stretches of Ethereum's road have every change answered. The first that does not: ${h.expiry}` });
   }
   if (g) {
     const q = g.quality, all = g.functions.filter(f => f.mutating && f.open && gasAt(f, "amsterdam", d.gas)), swap = gasMarks("amsterdam", g).find(m => m.id === "swap"), under = all.filter(f => gasAt(f, "amsterdam", g).paid <= swap.paid).length;
-    out.push({ key: "gas", name: "Gas", say: q ? q.title.toLowerCase() : "not measured", share: q && all.length ? under / all.length : 0, href: "#/gas",
-      tip: q ? `A usual call costs ${q.share}% of a Uniswap swap. ${under} of the ${all.length} calls anyone may send cost no more than one` : "No gas figure has been measured yet" });
+    const some = gasMeasured(g).length;                    // measured, and no grade: every measured call is done once
+    out.push({ key: "gas", name: "Gas", say: q ? q.title.toLowerCase() : some ? "no grade" : "not measured", share: q && all.length ? under / all.length : 0, href: "#/gas",
+      tip: q ? `${gasSubject(q)} costs ${gasShare(q)} of a Uniswap swap. ${under} of the ${all.length} calls anyone may send cost no more than one`
+        : some ? "The calls that are measured are each done once, so they say nothing of what using the app costs: no grade is given" : "No gas figure has been measured yet" });
   }
   const openHits = d.checks.hits.filter(isOpen), marked = new Set(openHits.map(x => x.rule)).size;
   out.push({ key: "checks", name: "Audit checks", say: openHits.length ? `${openHits.length} open` : "none open", share: c.rulesRun ? (c.rulesRun - marked) / c.rulesRun : 0, href: "#/checks",
@@ -44,21 +49,35 @@ function coverRings(d, small) {
 
 /* ── the expiry date: up to which upgrade every change that touches this code has an answer ── */
 const DATED = { set: "", open: "", drawn: "as Ethereum's roadmap draws it" };
-function rowsOf(d, gate) { return [...gate.broken, ...gate.open].map(x => d.roadmap.rows[x.row]).filter(Boolean); }
+const answersWritten = d => (d.roadmap.horizon.told === undefined ? d.roadmap.ties.exists : d.roadmap.horizon.told || d.roadmap.ties.exists);      // in the ties file, or by a registry of the project's own
+/* what is left at one upgrade: a change by its name, a point of the project's own document by its title and every EIP it names */
+function namesLeft(d, gate) {
+  const say = x => { const r = d.roadmap.rows[x.row], eips = [...new Set((x.rows || []).map(i => (d.roadmap.rows[i] || {}).eip).filter(Boolean))];
+    return x.title != null ? `${x.title}${eips.length ? ` (${eips.map(e => `EIP-${e}`).join(", ")})` : ""}` : r ? `${r.title.replace(/\s*\(.*$/, "")}${r.eip ? ` (EIP-${r.eip})` : ""}` : ""; };
+  const list = xs => { const names = xs.map(say).filter(Boolean); return names.slice(0, 2).join(", ") + (names.length > 2 ? ` and ${names.length - 2} more` : ""); };
+  const points = gate.open.filter(x => x.title != null), changes = [...gate.broken, ...gate.open.filter(x => x.title == null)];
+  return { points: points.length ? list(points) : "", changes: changes.length ? list(changes) : "", all: list([...changes, ...points]) };
+}
+/* the points of that document that set no date, and still have to be read */
+function besideDate(d) {
+  const h = d.roadmap.horizon, name = i => (d.roadmap.points[i] || {}).title || "", list = ids => ids.slice(0, 2).map(name).join("; ") + (ids.length > 2 ? `; and ${ids.length - 2} more` : "");
+  return ((h.deploy || []).length ? ` Before the deploy, ${plural(h.deploy.length, "point is", "points are")} still to check: ${list(h.deploy)}.` : "")
+    + ((h.unstated || []).length ? ` ${plural(h.unstated.length, "point has", "points have")} no state written${h.unstated.some(i => (d.roadmap.points[i] || {}).unread) ? " that can be read" : ""}, so nobody can tell whether ${h.unstated.length === 1 ? "it is" : "they are"} settled: ${list(h.unstated)}.` : "");
+}
 function expiryWords(d) {
   const h = d.roadmap.horizon, at = h.gates.find(g => g.key === h.expiry), last = h.gates[h.gates.length - 1];
-  if (h.ready) return { state: "ready", over: "Fork security", big: "Ready for ossification", say: `Every change of Ethereum on the registry that touches this code has an answer, up to the day its base layer stops changing (${last.when}). There is no expiry date.` };
-  const rows = rowsOf(d, at), names = rows.slice(0, 2).map(r => `${r.title.replace(/\s*\(.*$/, "")}${r.eip ? ` (EIP-${r.eip})` : ""}`).join(", ") + (rows.length > 2 ? ` and ${rows.length - 2} more` : "");
-  if (!d.roadmap.ties.exists) return { state: "unknown", over: "Expiry date", big: "No date yet", say: `Nobody has written yet what this code answers to Ethereum's changes. ${plural(h.open, "change")} of the registry ${h.open === 1 ? "touches" : "touch"} it. Answer them, one by one or a group at a time, and the date appears here.` };
-  if (!h.until) return { state: at.broken.length ? "breaks" : "unknown", over: "Expiry date", big: at.broken.length ? "Broken today" : "No date yet", say: at.broken.length ? `A change that is live on Ethereum now breaks this code: ${names}.` : `The date appears once every change that is live on Ethereum now has an answer that holds. Still open: ${names}${at.open.length === 1 ? `, because ${at.open[0].why}` : ""}.` };
+  if (h.ready) return { state: "ready", over: "Fork security", big: "Ready for ossification", say: `Every change of Ethereum on the registry that touches this code has an answer, up to the day its base layer stops changing (${last.when}). There is no expiry date.${besideDate(d)}` };
+  const left = namesLeft(d, at), names = left.all;
+  if (!answersWritten(d)) return { state: "unknown", over: "Expiry date", big: "No date yet", say: `Nobody has written yet what this code answers to Ethereum's changes. ${plural(h.open - (h.openPoints || 0), "change")} of the registry ${h.open - (h.openPoints || 0) === 1 ? "touches" : "touch"} it. Answer them, one by one or a group at a time, and the date appears here.${besideDate(d)}` };
+  if (!h.until) return { state: at.broken.length ? "breaks" : "unknown", over: "Expiry date", big: at.broken.length ? "Broken today" : "No date yet", say: at.broken.length ? `A change that is live on Ethereum now breaks this code: ${names}.` : `The date appears once every change that is live on Ethereum now has an answer that holds. Still open: ${names}${at.open.length === 1 && !left.points ? `, because ${at.open[0].why}` : ""}.${besideDate(d)}` };
   return { state: at.broken.length ? "breaks" : "dated", over: "Expiry date", big: `Secure until ${h.expiry}`, when: at.when + (DATED[at.dated] ? `, ${DATED[at.dated]}` : ""),
-    say: `Every change planned before ${h.expiry} that touches this code has an answer that holds. ${h.expiry} is the first upgrade ${at.broken.length ? "that breaks it" : "with one that has none"}: ${names}.` };
+    say: `Every change planned before ${h.expiry} that touches this code has an answer that holds. ${at.broken.length ? `${h.expiry} is the first upgrade that breaks it: ${names}.` : left.points ? `${h.expiry} is the first upgrade with something left open.${left.changes ? ` Changes with no answer that holds: ${left.changes}.` : ""} Written down by the project as still to check: ${left.points}.` : `${h.expiry} is the first upgrade with one that has none: ${names}.`}${besideDate(d)}` };
 }
 function road(d) {
   const h = d.roadmap.horizon, n = h.gates.length, far = h.gates.filter(g => g.reached).length;
   return `<ol class="road" style="--n:${n};--far:${h.ready ? n - 1 : Math.max(0, far - .5)}">${h.gates.map((g, i) => {
-    const end = !h.ready && g.key === h.expiry && d.roadmap.ties.exists, last = i === n - 1, left = g.open.length + g.broken.length;
-    const say = `${g.key}, ${g.when}: ${g.touch ? `${plural(g.touch, "change")} ${g.touch === 1 ? "touches" : "touch"} this code, ${g.answered} answered` : "nothing touches this code"}${g.broken.length ? `, ${g.broken.length} breaks it` : ""}`;
+    const end = !h.ready && g.key === h.expiry && answersWritten(d), last = i === n - 1, left = g.open.length + (g.also || []).length + g.broken.length;
+    const say = `${g.key}, ${g.when}: ${g.touch ? `${plural(g.touch, "change")} ${g.touch === 1 ? "touches" : "touch"} this code, ${g.answered} answered` : "nothing touches this code"}${g.broken.length ? `, ${g.broken.length} breaks it` : ""}${(g.also || []).length ? `; ${plural(g.also.length, "point")} still to check, counted at an earlier upgrade, ${g.also.length === 1 ? "names" : "name"} a change of this one too` : ""}`;
     return `<li class="${g.reached ? "reached" : ""}${end ? " end" : ""}${last ? " last" : ""} ${g.state}"${tipOf(say)}><a href="${last || i === 0 ? "#/forks" : `#/forks/f/${enc(g.forks[0])}`}" aria-label="${esc(say)}">
       ${end ? `<em>${icon("flag", 13)}${h.until ? "expiry date" : "first one open"}</em>` : ""}<i aria-hidden="true">${last ? '<img src="mark.svg" alt="">' : g.reached || g.state === "holds" ? OKG : g.state === "breaks" ? "!" : left}</i><b>${esc(g.key)}</b><small>${esc(g.when.replace(/, as the roadmap.*$/, ""))}</small></a></li>`; }).join("")}</ol>`;
 }
