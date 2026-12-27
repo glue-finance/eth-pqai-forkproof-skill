@@ -8,6 +8,10 @@ What is read:
   <skill>/references/forks/forkproof-rules.md   the fifteen rules (Rule, Why, Smell, Instead)
   <skill>/app/knowledge/mechanisms.json         the upgrades in order, and the mechanisms that tie a row to code
   <project>/test/roadmap/ties.json              the project's own answers: which of its tests answers which row
+  <project>/<its own registry>                  a project that follows the roadmap itself names its registry in
+                                                .forkproof/config.json (`"registry": "test/fixtures/roadmap/eips.json"`):
+                                                the same rows, read in place of the skill's, and a row may name the
+                                                tests that answer it (`tests`, `existing`), which ties it
   <project>/audit/FORK-EXPOSURE.md              where the project says it stands (read by docs.py)
 
 Every function gets the features a change can touch, from the facts the indexer read in its code and in the code it
@@ -41,9 +45,16 @@ FACT_FEATURES = {
 NOTHING_OWED = ("NOT OBSERVABLE", "DECLINED")
 
 
+def registry_path(project):
+    """The registry of changes: the skill's own, or the one the project keeps and names in its settings (`registry`)."""
+    cfg = project._read_json(os.path.join(project.root, ".forkproof", "config.json")) or {}
+    own = os.path.join(project.root, str(cfg["registry"])) if cfg.get("registry") else ""
+    return own if own and os.path.isfile(own) else REGISTRY
+
+
 def stamp(project):
     t = 0.0
-    for p in (KNOW, REGISTRY, SNAPSHOT, RULES, ties_path(project)):
+    for p in (KNOW, REGISTRY, registry_path(project), SNAPSHOT, RULES, ties_path(project)):
         try:
             t = max(t, os.path.getmtime(p))
         except OSError:
@@ -180,7 +191,10 @@ def features(index):
 
 def run(index, project, docs=None, hits=None):
     know = json.loads(_read(KNOW))
-    reg = json.loads(_read(REGISTRY) or "{}")
+    base = json.loads(_read(REGISTRY) or "{}")
+    rpath = registry_path(project)
+    own = rpath != REGISTRY                     # the project keeps its own registry: its rows, its dates, its tests
+    reg = json.loads(_read(rpath) or "{}") if own else base
     rows = row_keys([dict(r) for r in reg.get("rows", [])])
     mech = know["mechanisms"]
     fns = index["functions"]
@@ -220,6 +234,16 @@ def run(index, project, docs=None, hits=None):
                 touched.update(m["entries"])
         r["entries"] = len(touched)
         tie = ties.get(r["key"]) or {}
+        named = list(dict.fromkeys(list(r.get("tests") or []) + list(r.get("existing") or [])))
+        if not tie and own and named:
+            # a row of the project's own registry names the tests that answer it: that is its tie
+            tie = {"tests": named, "note": str(r.get("note") or "")}
+        if own and not r.get("test") and str(r.get("limit") or "").strip(" -—"):
+            r["test"] = "What the test engine cannot show: " + str(r["limit"])
+        # a registry's own `breaks` is a sentence (what the change would break if it were adopted); the project's word that a
+        # change breaks it is `"breaks": true` in its ties
+        if isinstance(r.get("breaks"), str):
+            r["wouldBreak"] = r["breaks"]
         r["tests"] = list(tie.get("tests", []))
         r["note"] = tie.get("note", "")
         r["breaks"] = tie.get("breaks") is True         # the project's own word that this change breaks it
@@ -294,7 +318,8 @@ def run(index, project, docs=None, hits=None):
         m["points"] = [i for i, p in enumerate(exposure.get("points", [])) if set(p.get("eips", [])) & set(m.get("eips", []))]
     return {
         "refreshed": reg.get("refreshed"), "checked": checked.group(1) if checked else reg.get("refreshed"),
-        "source": reg.get("source", ""), "levels": reg.get("levels", {}), "kinds": reg.get("kinds", {}),
+        "source": reg.get("source", ""), "levels": reg.get("levels") or base.get("levels", {}), "kinds": reg.get("kinds") or base.get("kinds", {}),
+        "registry": os.path.relpath(rpath, project.root) if own else "",
         "forks": forks, "rows": rows, "mechanisms": mech, "featureNames": know["features"], "features": feats,
         "rules": rules(), "unchanged": unchanged, "summary": summary, "horizon": road,
         "ties": {"file": os.path.relpath(tpath, project.root), "exists": os.path.exists(tpath), "unknownKeys": unknown_keys,

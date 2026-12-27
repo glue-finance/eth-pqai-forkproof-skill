@@ -1,0 +1,39 @@
+/* Versions: the sign in the header, the notes that say a review or a project is of another version, and the page. */
+#ver { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink2); font: 500 12px var(--mono); white-space: nowrap; }
+#ver[hidden] { display: none; }
+#ver:hover { text-decoration: none; border-color: var(--axis); background: var(--wash); }
+#ver svg { color: var(--green); } #ver b { font-weight: 600; color: var(--ink); }
+#ver span { padding-left: 7px; border-left: 1px solid var(--line); font-family: var(--sans); }
+#ver.older { border-color: color-mix(in srgb, var(--warning) 45%, transparent); } #ver.older span { color: var(--warning); }
+#ver.newer { border-color: color-mix(in srgb, var(--serious) 45%, transparent); } #ver.newer span { color: var(--serious); }
+/* the chip takes room in the bar: the search field takes what is left, so that the name of the project stays whole */
+@media (min-width: 1241px) { #find { flex: 1 1 112px; width: auto; min-width: 112px; max-width: clamp(150px, 19vw, 300px); } }
+@media (max-width: 1340px) { #ver span { display: none; } #ver.older::after, #ver.newer::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); } #ver.newer::after { background: var(--serious); } }
+@media (max-width: 760px) { #ver { display: none; } }
+
+.version-note { display: flex; align-items: flex-start; gap: 14px; color: var(--ink); }
+a.version-note:hover { text-decoration: none; border-color: color-mix(in srgb, var(--color) 55%, transparent); }
+.version-note > svg:first-child { flex: none; margin-top: 2px; color: var(--color); } .version-note > svg:last-child { flex: none; align-self: center; color: var(--ink2); }
+.version-note > div { flex: 1; min-width: 0; } .version-note b { display: block; } .version-note p { margin: 4px 0 0; color: var(--ink2); font-size: 13px; }
+.version-note.warn { --color: var(--serious); }
+.version-note .copy { max-width: 520px; margin-top: 10px; }
+.version-note a { display: inline-block; margin-top: 8px; font-size: 13px; }
+
+.version-cards .card { padding: 20px 22px; }
+.version-cards .caption { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 600; color: var(--ink2); overflow-wrap: anywhere; }
+.version-cards .caption svg { color: var(--blue); } .version-cards .card + .card .caption svg { color: var(--pink); }
+.version-cards .value { margin: 8px 0 6px; font-size: 26px; font-weight: 650; letter-spacing: -.035em; }
+.version-cards .st { margin-top: 6px; }
+.version-steps { padding: 6px 22px; }
+.version-steps ol { margin: 0; padding: 0; list-style: none; counter-reset: once; }
+.version-steps li { counter-increment: once; position: relative; padding: 16px 0 16px 40px; } .version-steps li + li { border-top: 1px solid var(--line); }
+.version-steps li::before { content: counter(once); position: absolute; left: 0; top: 15px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 600 12px var(--mono); background: var(--accent-wash); color: var(--accent); }
+.version-steps p { margin: 0; max-width: 88ch; } .version-steps .copy { max-width: 520px; margin-top: 9px; } .version-steps small { display: block; margin-top: 6px; }
+.version-list { margin: 0 0 6px; padding-left: 20px; max-width: 96ch; } .version-list li { margin: 4px 0; }
+.version-record { list-style: none; margin: 0 0 18px; padding: 0 0 0 22px; border-left: 2px solid var(--line); }
+.version-record > li { position: relative; padding: 2px 0 20px; }
+.version-record > li::before { content: ""; position: absolute; left: -29px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--axis); }
+.version-record > li.on::before { border-color: var(--green); background: var(--green); }
+.version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; } .version-head b { font-size: 16px; } .version-head span { color: var(--ink2); font-size: 13px; }
+.version-record ul { margin: 2px 0 8px; padding-left: 20px; } .version-record p { margin: 6px 0 2px; }
+.side-top .made-with { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--ink2); } .side-top .made-with svg { color: var(--green); }

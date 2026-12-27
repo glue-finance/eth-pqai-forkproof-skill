@@ -6,7 +6,9 @@
   python3 roadmap_ties.py [project] --strict   exit 1 also when a scheduled or live change has no answer
 
 The registry of changes is data/roadmap/eips.json of the skill (its date is printed first: a level or a date may have
-moved since). The answers are the project's own file test/roadmap/ties.json:
+moved since). A project that follows the roadmap itself names its own registry in .forkproof/config.json
+(`"registry": "test/fixtures/roadmap/eips.json"`): the same rows, and a row that names its tests (`tests`, `existing`)
+is tied by them, with no entry in the ties file. The answers are the project's own file test/roadmap/ties.json:
 
   {"rows": {"Glamsterdam|8037": {"tests": ["VR1"], "note": "one sentence: what the code relies on"}},
    "mechanisms": {"signatures": {"tests": [], "note": "the app verifies no signature"}}}
@@ -44,7 +46,10 @@ def main():
     R = roadmap.run(index, project, docs=docs.run(index, project), hits=checks.run(index, project)["hits"])
     fns = index["functions"]
     s, t = R["summary"], R["ties"]
-    print(f"registry checked {R['checked']}: {s['rows']} rows; {t['file']} " + (f"answers {t['count']}" if t["exists"] else "does not exist yet"))
+    tied = sum(1 for r in R["rows"] if r["state"] == "tied")
+    print(f"registry {R['registry'] + ' (the project\'s own), ' if R.get('registry') else ''}checked {R['checked']}: {s['rows']} rows; "
+          + (f"{tied} rows name their tests; " if R.get("registry") else "")
+          + f"{t['file']} " + (f"answers {t['count']}" if t["exists"] else "does not exist yet"))
     if not index.get("testsOk", True):
         print("NOTE: the tests do not compile, so a tie's tests cannot be looked up. Fix the build first.")
     bad = False

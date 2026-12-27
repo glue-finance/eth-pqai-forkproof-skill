@@ -11,9 +11,10 @@
 The folder is also a standard: anybody who has the app can import the project from its GitHub link, to look at it or to
 compare it with their own (references/working/website.md says what is in the folder).
 
-It is the same review app a builder sees at 127.0.0.1, as plain files: the code, the map, the audit checks with their
-answers, the CROPS level with what the app needs off-chain, the coming forks with the expiry date, the gas of every
-function, the tests and the audit documents. It needs no server and loads nothing from outside; `forkproof/index.html` also opens by a double click. This script writes
+It is the same review app a builder sees at 127.0.0.1, as plain files: the guided tour, the code, the map, the audit
+checks with their answers, the reasons, the CROPS level with what the app needs off-chain, the coming forks with the
+expiry date, the gas of every function, the tests and the audit documents. The builder's own marks and notes
+(.forkproof/marks.json) are never in it: its pages "My review" and "Changes" say so. It needs no server and loads nothing from outside; `forkproof/index.html` also opens by a double click. This script writes
 files and nothing else: it makes no commit, pushes nothing and switches nothing on.
 
 The folder holds the project's source code and its audit documents, so it becomes public together with the code, not
@@ -92,7 +93,7 @@ def documents(project):
 def inputs(project, files, documents_):
     """{path: SHA-256} of everything the site is made from. The website is out of date when one of them changed."""
     paths = list(files) + list(documents_)
-    for folder, wanted in ((".forkproof", r"\.json$"), (os.path.join("test", "roadmap"), r"\.json$"), (os.path.join("audit", "gas"), r"\.(json|txt)$"), ("", r"^(foundry\.toml|remappings\.txt|hardhat\.config\.[jt]s|(un)?licen[sc]e.*|copying.*)$")):
+    for folder, wanted in ((".forkproof", r"^(?!marks\.json$).*\.json$|^tour\.md$"), (os.path.join("test", "roadmap"), r"\.json$"), (os.path.join("audit", "gas"), r"\.(json|txt)$"), ("", r"^(foundry\.toml|remappings\.txt|hardhat\.config\.[jt]s|(un)?licen[sc]e.*|copying.*)$")):
         base = os.path.join(project.root, folder)
         for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
             if re.search(wanted, name, re.I) and os.path.isfile(os.path.join(base, name)):
@@ -185,8 +186,9 @@ This folder is a website: the review of this project's own code, made with [Fork
 - **See it:** {see}
 - **On your computer:** download the repository and open `{folder}/index.html`.
 
-It shows the contracts, who may call what, the audit checks with their answers, what the app needs besides the chain,
-its CROPS level from 0 to 4, what Ethereum's coming forks change for it, the tests, and the audit documents.
+It shows a guided tour of the code, the contracts, who may call what, the audit checks with their answers, the reasons
+behind the design, what the app needs besides the chain, its CROPS level from 0 to 4, what Ethereum's coming forks
+change for it, the gas of every function, the tests, and the audit documents.
 
 **It is the project's own review, not an independent audit.** A scan finds patterns and does not prove that no bug is
 there. To check it yourself, run Forkproof on this repository and compare.

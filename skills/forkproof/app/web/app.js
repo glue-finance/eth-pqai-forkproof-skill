@@ -1,5 +1,6 @@
-/* The review app: state, loading, routing and the overview. The code reader is in reader.js, the page CROPS in crops.js,
-   the other pages in pages.js, the pictures in charts.js. Everything shown is read from the project by the server. */
+/* The review app: state, loading, routing and the overview. The code reader is in reader.js, the other pages each in the
+   file of its name, the map and the audit checks in pages.js, the pictures in charts.js. Everything shown is read from the
+   project by the server, but the reader's own marks (marks.js) and the prices typed on the page Gas. */
 "use strict";
 
 let D = null;            // the project the pages show: everything the server read
@@ -7,6 +8,7 @@ let MINE = null;         // the reader's own project. D is this one, unless anot
 let VIEW = (() => { try { return sessionStorage.getItem("view") || ""; } catch (e) { return ""; } })();           // the id of that other project, or nothing
 const LIVE = !window.FORKPROOF;      // the app on somebody's computer; a published copy has no server to ask
 let STAMP = "";
+let READING = null;      // the steps of the reading that runs now, or nothing (loading.js)
 const FILES = {};        // path -> {text, sha256, ok}
 const $ = (s, r) => (r || document).querySelector(s);
 const main = () => $("#main");
@@ -107,6 +109,9 @@ function icon(name, size = 18) {
 }
 
 $("#theme").innerHTML = icon("sun") + icon("moon");
+$("#menu").innerHTML = icon("menu") + icon("close");
+$("#find-sign").innerHTML = icon("search", 16);
+$("#find-link").innerHTML = icon("search", 18);
 $("#project").insertAdjacentHTML("afterbegin", icon("cube", 17));
 // Contour lines in the navigation footer.
 $(".terrain").innerHTML = Array.from({ length: 24 }, (_, i) =>
@@ -120,7 +125,8 @@ async function getJSON(url) {
 async function load() {
   // the compiler numbers the functions again at every change: the address keeps the same function by its name
   const named = /^#\/(fn|map|tests|gas)\/(\d+)$/.exec(location.hash), before = named && D && D.ok && F(named[2]);
-  MINE = await getJSON("/api/index");
+  const wait = LIVE && !MINE ? waitForReading() : null;             // nothing is on the screen yet: the steps of the reading
+  try { MINE = await getJSON("/api/index"); } finally { if (wait) wait.stop(); }
   STAMP = MINE.stamp || "";
   D = (VIEW && await other(VIEW)) || MINE;
   if (D === MINE) VIEW = "";
@@ -128,6 +134,8 @@ async function load() {
     const now = Object.values(D.index.functions).find(f => f.key === before.key && f.file === before.file);
     history.replaceState(null, "", now ? `#/${named[1]}/${now.id}` : named[1] === "fn" ? `#/code/${enc(before.file)}` : `#/${named[1]}`);
   }
+  await loadMarks();
+  rememberVisit();
   await showProject();
 }
 /* the frame around the pages, for the project shown, and then the page */
@@ -139,14 +147,20 @@ async function showProject() {
   $("#watch").classList.toggle("ready", !D.of);
   document.title = `Review of ${pr.name}`;
   for (const k of Object.keys(FILES)) delete FILES[k];
+  $("#find").hidden = !D.ok || !!D.sample;
   frame();
+  versionSign();
+  if (LIVE) readingSign(READING);
   await route();
 }
 async function poll() {
   try {
     const s = await getJSON("/api/stamp");
+    READING = s.reading || null;
+    readingSign(READING);
     // the example gave its address to a real project: open that one from its first page
     if (MINE && s.projectId && s.projectId !== MINE.projectId) { location.replace("/"); return; }
+    if (s.marks !== undefined && s.marks !== MARKS.stamp && !VIEW && s.stamp === STAMP) { await loadMarks(); repaint(); }      // marked in another window
     if (s.stamp && s.stamp !== STAMP) {
       if (VIEW) { MINE = await getJSON("/api/index"); STAMP = MINE.stamp || ""; }        // another project is on the screen: leave it
       else {
@@ -157,18 +171,19 @@ async function poll() {
       }
     }
   } catch (e) { /* the server stopped: keep the page */ }
-  setTimeout(poll, 2000);
+  setTimeout(poll, READING ? 700 : 2000);                            // closer together while a reading runs, to draw how far it is
 }
 
 /* ── navigation ── */
 const PAGES = [
-  ["", "Overview"], ["code", "Code"], ["map", "Map"], ["checks", "Audit checks"], ["auditors", "Auditors"], ["crops", "CROPS"],
-  ["forks", "Coming forks"], ["gas", "Gas"], ["tests", "Tests"], ["docs", "Documents"],
+  ["", "Overview", "Workspace"], ["tour", "Guided tour"], ["code", "Code"], ["map", "Map"],
+  ["checks", "Audit checks", "Review"], ["auditors", "Auditors"], ["why", "Why"], ["crops", "CROPS"], ["forks", "Coming forks"], ["gas", "Gas"], ["tests", "Tests"], ["docs", "Documents"],
+  ["review", "My review", "Yours"], ["changes", "Changes"],
 ];
 function nav() {
   const cur = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "";
-  const section = { fn: "code", doc: "docs", ref: "docs", chain: "crops" }[cur] || cur;
-  $("#current").textContent = section === "compare" ? "Compare" : (PAGES.find(([k]) => k === section) || PAGES[0])[1];
+  const section = { fn: "code", doc: "docs", ref: "docs", chain: "crops" }[cur] || cur, mine = !!D && canMark() && !D.sample;
+  $("#current").textContent = section === "compare" ? "Compare" : section === "find" ? "Search" : section === "version" ? "Versions" : (PAGES.find(([k]) => k === section) || PAGES[0])[1];
   let counts = {};
   $("#build").replaceChildren();
   if (D && D.ok && !D.sample) {
@@ -181,12 +196,19 @@ function nav() {
       tests: `${D.plan.summary.held}/${D.plan.summary.items}`,
       gas: D.gas?.quality ? `<span title="A usual call, as a share of one Uniswap swap" aria-label="A usual call costs ${esc(D.gas.quality.share)}% of a Uniswap swap">${esc(D.gas.quality.share)}%</span>` : "",
       auditors: D.auditors?.summary.total ? `<span title="Rows answered in the lists that were started">${D.auditors.summary.answered}/${D.auditors.summary.total}</span>` : "",
+      tour: tourSteps().length ? `<span title="Steps">${tourSteps().length}</span>` : "",
+      why: `<span title="Reasons written down">${D.docs.why.length}</span>`,
       crops: `<span title="CROPS level" aria-label="CROPS level ${D.crops.level} of ${D.crops.of}">${D.crops.level}/${D.crops.of}</span>`,
     };
-    $("#build").innerHTML = `${icon("chip", 19)}<div>${esc(D.index.how)}<small>Read in ${esc(D.index.buildSeconds)} s${D.index.project.commit ? ` · ${esc(D.index.project.commit)}` : ""}</small></div>`;
+    if (mine) {
+      const n = tally(book().implemented.map(f => ({ s: onFn(f) }))), marks = Object.values(MARKS.all), asked = marks.filter(x => x.state === "question").length, wrong = marks.filter(x => x.state === "issue").length;
+      counts.review = `${wrong ? st("critical", "!", String(wrong)) : ""} ${asked ? st("warning", "?", String(asked)) : ""}` + (wrong || asked ? "" : `<span title="Functions you marked">${n.done}/${n.all}</span>`);
+      counts.changes = n.stale ? st("warning", "?", String(n.stale)) : "";
+    }
+    $("#build").innerHTML = `${icon("chip", 19)}<div>${esc(D.index.how)}<small>${D.index.kept ? "No source changed since it was read" : `Read in ${esc(D.index.buildSeconds)} s`}${D.index.project.commit ? ` · ${esc(D.index.project.commit)}` : ""}</small></div>`;
   }
-  $("#links").innerHTML = PAGES.map(([k, label]) =>
-    (k === "" || k === "checks" ? `<div class="nav-title">${k ? "Review" : "Workspace"}</div>` : "") +
+  $("#links").innerHTML = PAGES.filter(([k]) => mine || !["review", "changes"].includes(k)).map(([k, label, group]) =>
+    (group ? `<div class="nav-title">${group}</div>` : "") +
     `<a href="#/${k}" title="${esc(label)}" ${section === k ? 'class="on" aria-current="page"' : ""}>${icon(k || "overview")}<span>${esc(label)}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a>`).join("");
 }
 
@@ -206,12 +228,12 @@ function route() {
   if (D.sample && !["docs", "doc", "ref"].includes(page)) return pageSample(m);
   const table = {
     "": pageOverview, code: pageCode, fn: pageCode, map: pageMap, checks: pageChecks, auditors: pageAuditors, crops: pageCrops, chain: pageCrops, forks: pageForks, gas: pageGas,
-    tests: pageTests, docs: pageDocs, doc: pageReader, ref: pageReader,
+    tests: pageTests, docs: pageDocs, doc: pageReader, ref: pageReader, tour: pageTour, why: pageWhy, review: pageReview, changes: pageChanges, find: pageFind, version: pageVersion,
   };
   const draw = () => (table[page] || pageOverview)(parts, m);
   if (!D.of) return draw();
   // an imported review may come from another version, or from somebody who wrote it by hand: a page it cannot fill says so
-  const sorry = () => { m.innerHTML = `<div class="page"><h1>This page cannot be shown</h1><p class="lead">The review of ${esc(D.of.name)} was made by another version of Forkproof (${esc(D.of.version)}), and what this page needs is not in it. The other pages may still open.</p></div>`; };
+  const sorry = () => { m.innerHTML = `<div class="page"><h1>This page cannot be shown</h1><p class="lead">The review of ${esc(D.of.name)} was made with Forkproof ${esc(D.of.version || "of a version it does not say")}, and this app is ${esc(appVersion())}. What this page needs is not in that review. The other pages may still open, and <a href="#/version">Versions</a> says what differs.</p></div>`; };
   try { const drawn = draw(); return drawn && drawn.catch ? drawn.catch(sorry) : drawn; } catch (e) { return sorry(); }
 }
 
@@ -249,9 +271,10 @@ function pageOverview(parts, m) {
   if (rs.scheduledOwed) todo.push([`${plural(rs.scheduledOwed, "scheduled change")} of Ethereum ${rs.scheduledOwed === 1 ? "touches" : "touch"} this code and ${rs.scheduledOwed === 1 ? "has" : "have"} no answer yet.`, "#/forks"]);
   const missing = D.docs.expected.filter(e => !e.exists);
   if (missing.length) todo.push([`${plural(missing.length, "audit document")} not written yet: ${missing.map(e => e.path).join(", ")}.`, "#/docs"]);
-  const templates = D.docs.expected.filter(e => e.exists && e.placeholders), unwritten = templates.filter(e => e.path !== "audit/SWEEP.md");
+  const templates = D.docs.expected.filter(e => e.exists && e.placeholders), unwritten = templates.filter(e => !/(^|\/)SWEEP\.md$/.test(e.path));
   if (unwritten.length) todo.push([`${plural(unwritten.length, "audit document has", "audit documents have")} parts not answered yet: ${unwritten.map(e => e.path).join(", ")}.`, "#/docs"]);
   if (!dep.declaredFile) todo.push(["The parts outside the contracts (a website, an indexer, a server) are not declared yet.", "#/crops/parts"]);
+  for (const o of (D.tour ? D.tour.missing : []).slice(0, 2)) todo.push([`The guided tour is out of step with the code. ${o}`, "#/tour"]);
   for (const o of D.docs.outOfStep.slice(0, 4)) todo.push([`A document is out of step with the code. ${o}`, "#/docs"]);
 
   const tag = Object.fromEntries(dep.entries.map(e => [e.fn, e]));
@@ -292,12 +315,13 @@ function pageOverview(parts, m) {
         <div class="facts"><span>${icon("layers")}${plural(srcContracts.length, "contract")}</span>
           <span>${icon("entry")}${plural(ix.entryPoints.length, "entry point")}</span>
           <span>${icon("tests")}${plural(ix.tests.length, "test")}</span></div>
-        <div class="compact-build">Read by ${esc(ix.how)} in ${esc(ix.buildSeconds)} s<span> · Auto-refresh on</span></div>
+        <div class="compact-build">Read by ${esc(ix.how)}${ix.kept ? "" : ` in ${esc(ix.buildSeconds)} s`}<span> · Auto-refresh on</span></div>
         ${pr.commit || pr.dirty?.length ? `<div class="revision">${pr.commit ? `Commit <span class="mono">${esc(pr.commit)}</span>` : ""}${pr.dirty?.length ? ` · ${plural(pr.dirty.length, "source file")} changed` : ""}</div>` : ""}
         ${D.example ? `<div class="example-note">${icon("info", 15)}<span>Viewing Forkproof’s example. To review your own project, run <code>review.py &lt;your app's folder&gt;</code></span></div>` : ""}
       </div>
       ${coverRings(D)}
     </section>
+    ${versionNotice()}
     ${expiryBox(D)}
     <div class="grid g4 metrics">${metrics.map(metric).join("")}</div>
     <div class="grid insights">
@@ -310,6 +334,9 @@ function pageOverview(parts, m) {
     </div>
     <h2>The project at a glance</h2>
     <div class="grid g3 charts">${whoMayCall()}${whereTheCodeIs()}${whatTestsReach()}</div>
+    <h2>Reviewing it from zero</h2>
+    <p class="lead">An order that works for somebody who has never seen this code. Each line says how far it is.</p>
+    ${fromZero()}
     <h2>What to do next</h2>
     <div class="card next">${todo.length ? `<ol>${todo.map(t => `<li><a href="${t[1]}">${esc(t[0])}${icon("arrow", 15)}</a></li>`).join("")}</ol>`
       : `<p>${st("good", OKG, "Nothing is open in what this app can see.")} A scan finds patterns and does not replace an audit.</p>`}</div>
@@ -318,6 +345,24 @@ function pageOverview(parts, m) {
     <div class="card tablecard entries"><table><thead><tr><th>Entry point</th><th>Kind</th><th>Who may call</th><th>Needs</th><th class="num">Tests</th><th class="num">Open checks</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
   </div>`;
+}
+
+/* the order of a review, with how far each part of it is */
+function fromZero() {
+  const ix = D.index, own = canMark(), b = book(), code = tally(own ? b.implemented.map(f => ({ s: onFn(f) })) : []), why = tally(own ? D.docs.why.map(w => ({ s: onWhy(w) })) : []), must = D.checks.hits.filter(h => h.sev !== "note"), au = D.auditors, rs = D.roadmap.summary;
+  const held = D.docs.guarantees.filter(g => (g.tests || []).length && !g.red).length, doors = D.gas ? gasDoors().length : 0;
+  const steps = [
+    ["tour", "Walk the guided tour", tourSteps().length ? `${plural(tourSteps().length, "step")} through the code, in the order it makes sense.` : "Nobody wrote one yet: the page has a first draft.", null],
+    ["map", "See who calls whom", `${plural(ix.entryPoints.length, "entry point")}, and what each one runs.`, null],
+    ["code", "Read every function, and mark it", own ? "" : `${plural(b.implemented.length, "function")} with code.`, own ? [code.done, code.all, "marked"] : null],
+    ["why", "Read why it is built this way", own ? "" : `${plural(D.docs.why.length, "reason")}.`, own && why.all ? [why.done, why.all, "marked"] : null],
+    ["docs/guarantees", "Hold the guarantees against their tests", D.docs.guarantees.length ? "" : "None is written yet.", D.docs.guarantees.length ? [held, D.docs.guarantees.length, "held by a test"] : null],
+    ["checks", "Read what the scan found", must.length ? "" : "It found nothing to read.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "answered"] : null],
+    ["auditors", "Go through the known kinds of bugs", au && au.summary.total ? "" : "The sweep is not started.", au && au.summary.total ? [au.summary.answered, au.summary.total, "answered"] : null],
+    ["forks", "Ask what Ethereum's next upgrades change", rs.scheduled ? "" : "No scheduled change is observable.", rs.scheduled ? [rs.scheduled - rs.scheduledOpen, rs.scheduled, "scheduled changes answered or touching nothing"] : null],
+    ["gas", "Look at what each call costs", doors ? "" : "No function changes state.", doors ? [gasMeasured().length, doors, "measured"] : null],
+  ];
+  return `<div class="card from-zero"><ol>${steps.map(([k, title, say, n]) => `<li><a href="#/${k === "code" && b.implemented[0] ? `fn/${b.implemented.slice().sort((x, y) => y.entry - x.entry)[0].id}` : k}">${icon(k.split("/")[0], 17)}<b>${title}</b>${n ? `<span class="meter"><span style="width:${100 * n[0] / n[1]}%"></span></span><small>${n0(n[0])} of ${n0(n[1])} ${n[2]}</small>` : `<small class="only">${say}</small>`}</a></li>`).join("")}</ol>${own ? `<p class="small muted">Your marks and notes are on <a href="#/review">My review</a>.</p>` : ""}</div>`;
 }
 
 /* ── events ── */
@@ -343,5 +388,10 @@ $("#theme").addEventListener("click", () => {
 });
 try { const t = localStorage.getItem("review-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
 { const q = /[?&]theme=(light|dark)\b/.exec(location.search); if (q) document.documentElement.dataset.theme = q[1]; }
-window.addEventListener("hashchange", () => { route(); if (!/^#\/(code|fn|(crops|tests|checks|map|gas)\/)/.test(location.hash)) main().scrollTop = 0; });
+window.addEventListener("hashchange", () => { menu(false); route(); if (!/^#\/(code|fn|crops\/|tests\/(?![fs]\/)|checks\/|map\/|gas\/|why\/|docs\/|doc\/|ref\/)/.test(location.hash)) main().scrollTop = 0; });
+/* on a narrow window the list of the pages opens from the header */
+function menu(open) { $("#nav").classList.toggle("open", open); $("#menu").setAttribute("aria-expanded", String(open)); }
+$("#menu").addEventListener("click", () => menu(!$("#nav").classList.contains("open")));
+document.addEventListener("click", e => { if (!e.target.closest("#nav, #menu")) menu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
 load().then(() => { start(); poll(); }).catch(e => { main().innerHTML = `<p class="pad">The app could not read the project: ${esc(e.message)}</p>`; });

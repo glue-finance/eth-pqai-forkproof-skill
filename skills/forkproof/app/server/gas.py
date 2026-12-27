@@ -6,8 +6,15 @@ not shown: the page says that it is old and which command measures it again.
 What is read, and nothing is estimated:
   <project>/audit/gas/ledger.txt              the gas tests' own lines, under Glamsterdam's rules
   <project>/audit/gas/ledger-<rules>.txt      the same tests under other rules, for a chain that has not adopted them
+  the log the project names itself            a project that already keeps the log of its gas tests in another file, with
+                                              another word in front of each line, says so in .forkproof/config.json
+                                              (`gasLedger`, see own()); it is then read in place of audit/gas/ledger.txt
+  <project>/audit/GAS-COSTS.md                only when there is no such file: its tables whose columns are regular gas,
+                                              state gas, refund and paid. The page says that it read them there
   <project>/audit/gas/functions.json          every call the whole test suite makes, by function (gas_table.py --functions)
   <project>/audit/gas/measured.json           when each of them was measured, and on which code
+  <project>/.forkproof/gas.json               ready-made mixes of actions the project wrote ("a first day": three deposits and
+                                              a withdrawal), each naming rows of the ledger, and the prices the page opens with
   <skill>/app/knowledge/gas.json              three calls everybody knows, measured on mainnet's own contracts, and what is
                                               known to move a price after Glamsterdam
 
@@ -23,13 +30,18 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOW = os.path.join(os.path.dirname(HERE), "knowledge", "gas.json")
 FOLDER = os.path.join("audit", "gas")
+MIXES = os.path.join(".forkproof", "gas.json")
+TABLE = os.path.join("audit", "GAS-COSTS.md")
 LINE = re.compile(r"GAS\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)\|(\d+)\|(\d+)(?:\|(\d+)\|(\d+)\|(\d+)\|(\d+))?")
+SLOT = re.compile(r"^\s*\+ (\S+) (0x[0-9a-fA-F]{1,64})\s*$")      # a storage slot the call of the line above created, and where
 FIT = re.compile(r"GASCAP\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)")
 CAP = 1 << 24                       # EIP-7825: the most regular gas one transaction may use
 RULES = "amsterdam"                 # the rules every figure of the page is for
 OLDER = {"frontier", "homestead", "tangerine", "spuriousdragon", "byzantium", "constantinople", "petersburg", "istanbul", "berlin", "london",
          "paris", "shanghai", "cancun", "prague", "osaka", "bpo1", "bpo2", "bpo3", "bpo4", "bpo5"}
 REFUSED = re.compile(r"\b(refused|refuses|reverts?|rejected)\b", re.I)
+NUMBERS = ("regular", "state", "refund", "paid", "cold", "changed", "created", "cleared")     # what the page reads of a row
+OPENS = re.compile(r"([A-Z][\w-]*\d\w*)\s+(.+)$")                # a cell that opens with the row's id: "G1 deposit, new holder"
 
 
 def _read(path):
@@ -48,15 +60,44 @@ def _json(path):
         return {}
 
 
+def own(project):
+    """A project that already keeps the log of its gas tests in another file, with another word in front of each line, says
+    so in .forkproof/config.json:
+
+      {"gasLedger": {"file": "audit/gas/raw.txt", "line": "MEASURED",
+                     "columns": ["regular", "state", "refund", "paid", "run", "cold", "changed", "created", "cleared"]}}
+
+    A row of that file is `MEASURED|G1 deposit, new holder|50000|97920|0|147920|…`: the word, the row's id and its text (in
+    one cell or in two), then one whole number for each column named, in that order. A column the page does not read is
+    named too (`run` above) and skipped. Returns (the file from the project's root, the word, the columns), or None: a
+    path that leaves the project, a word that is not capital letters, or columns without the four figures are not taken."""
+    got = (getattr(project, "config", None) or {}).get("gasLedger")
+    if not isinstance(got, dict):
+        return None
+    file, word, cols = got.get("file"), got.get("line", "GAS"), got.get("columns", list(NUMBERS[:4]))
+    if not (isinstance(file, str) and file.strip() and isinstance(word, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,15}", word)
+            and isinstance(cols, list) and all(isinstance(c, str) for c in cols) and set(NUMBERS[:4]) <= set(cols)):
+        return None
+    rel = os.path.normpath(file.strip())
+    return None if rel == ".." or rel.startswith((".." + os.sep, os.sep)) else (rel, word, cols)
+
+
+def main_ledger(project):
+    """(the text of the project's main ledger, the shape of its rows): the log it names itself, with its word and columns,
+    else audit/gas/ledger.txt in the standard's own shape (None)."""
+    mine = own(project)
+    return (_read(os.path.join(project.root, mine[0])), mine[1:]) if mine else (_read(os.path.join(project.root, FOLDER, "ledger.txt")), None)
+
+
 def files(project):
     """The gas records of a project, as paths from its root."""
-    base = os.path.join(project.root, FOLDER)
-    return [os.path.join(FOLDER, n) for n in sorted(os.listdir(base)) if re.match(r"(ledger[-\w]*\.txt|(functions|measured)\.json)$", n)] if os.path.isdir(base) else []
+    base, mine = os.path.join(project.root, FOLDER), own(project)
+    return ([os.path.join(FOLDER, n) for n in sorted(os.listdir(base)) if re.match(r"(ledger[-\w]*\.txt|(functions|measured)\.json)$", n)] if os.path.isdir(base) else []) + ([mine[0]] if mine else [])
 
 
 def stamp(project):
     t = 0.0
-    for p in [KNOW] + [os.path.join(project.root, f) for f in files(project)]:
+    for p in [KNOW, os.path.join(project.root, MIXES), os.path.join(project.root, TABLE), os.path.join(project.root, FOLDER)] + [os.path.join(project.root, f) for f in files(project)]:
         try:
             t = max(t, os.path.getmtime(p))
         except OSError:
@@ -75,15 +116,111 @@ def code_hash(project):
     return h.hexdigest()[:16]
 
 
-def ledger(text):
-    seen = {}
-    for m in LINE.finditer(text):
+def _row(line, shape):
+    """The row one line of a ledger holds, or None: in the standard's shape, or in the project's own (own())."""
+    if not shape:
+        m = LINE.search(line)
+        if not m:
+            return None
         n = [int(x) for x in m.groups()[2:] if x is not None]
         row = {"id": m.group(1).strip(), "what": m.group(2).strip(), "regular": n[0], "state": n[1], "refund": n[2], "paid": n[3]}
         if len(n) == 8:                     # why it is dear: accounts met cold, slots changed, created and cleared
-            row.update(zip(("cold", "changed", "created", "cleared"), n[4:]))
+            row.update(zip(NUMBERS[4:], n[4:]))
+        return row
+    word, cols = shape
+    m = re.search(r"(?<![A-Za-z0-9_])" + re.escape(word) + r"\|(.+)$", line)
+    cells = [c.strip() for c in m.group(1).split("|")] if m else []
+    names, numbers = cells[:-len(cols)], cells[-len(cols):]
+    if not names or not names[0] or len(numbers) < len(cols) or not all(re.fullmatch(r"\d+", x) for x in numbers):
+        return None
+    opens = OPENS.match(names[0]) if len(names) == 1 else None
+    both = names if len(names) == 2 else list(opens.groups()) if opens else ["", "|".join(names)]
+    return {"id": both[0], "what": both[1], **{k: int(v) for k, v in zip(cols, numbers) if k in NUMBERS}}
+
+
+def ledger(text, shape=None):
+    """The rows of a ledger, the last line of each row, with the storage slots its call created when the gas test printed
+    them under it (`+ vault 0x..`). `shape` is the word and the columns of a log the project named itself (own())."""
+    seen, row = {}, None
+    for line in text.split("\n"):
+        got = _row(line, shape)
+        if not got:
+            at = SLOT.match(line)
+            if at and row is not None:
+                row.setdefault("slots", []).append([at.group(1), at.group(2)])
+            elif line.strip():
+                row = None
+            continue
+        row = got
         seen[(row["id"], row["what"])] = row
     return list(seen.values())
+
+
+def table(text):
+    """The rows of every table of a document that has the four columns of a gas ledger: regular gas, state gas, refund and
+    paid, in any order. The cells before them name the row: an id and a text, or one cell that opens with the id."""
+    seen, cols = {}, None
+    for line in text.split("\n") + [""]:
+        if not line.lstrip().startswith("|"):
+            cols = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cols is None:
+            at = lambda word: next((i for i, c in enumerate(cells) if c.lower().startswith(word)), None)
+            cols = {k: at(w) for k, w in (("regular", "regular"), ("state", "state"), ("refund", "refund"), ("paid", "paid"),
+                                          ("cold", "cold acc"), ("changed", "slots chan"), ("created", "slots crea"), ("cleared", "slots clea"))}
+            cols = {k: i for k, i in cols.items() if i is not None}
+            if not {"regular", "state", "refund", "paid"} <= set(cols) or not min(cols.values()):
+                cols = {}
+            continue
+        numbers = {k: re.match(r"\d[\d,]*", cells[i]) for k, i in cols.items() if i < len(cells)}
+        if not cols or len(numbers) < len(cols) or not all(numbers.values()):
+            continue
+        names = [c for c in cells[:min(cols.values())] if c]
+        both = names if len(names) > 1 else list(re.match(r"([A-Z][\w-]*\d\w*)\s+(.+)$", names[0]).groups()) if names and re.match(r"[A-Z][\w-]*\d\w*\s+\S", names[0]) else [""] + names
+        if len(both) >= 2 and both[1]:
+            row = {"id": both[0].strip("`"), "what": " ".join(both[1:]), **{k: int(m.group(0).replace(",", "")) for k, m in numbers.items()}}
+            seen[(row["id"], row["what"])] = row
+    return list(seen.values())
+
+
+def mixes(project, rows):
+    """The ready-made mixes of <project>/.forkproof/gas.json, each part resolved to a row of the ledger:
+
+      {"about": "...", "defaults": {"gasPriceGwei": 1, "ethUsd": 3000},
+       "scenarios": [{"name": "A first day", "why": "...", "items": [["VG6 deposit, new holder", 3], ["VG9 withdraw, a part", 1]]}]}
+
+    A part names a row by its id and its text as the page prints them, by its text alone, or by an id that has one row."""
+    got = _json(os.path.join(project.root, MIXES))
+    where, both, text, ids = MIXES.replace(os.sep, "/"), {}, {}, {}
+    for r in rows:
+        both[f"{r['id']} {r['what']}"] = r
+        text.setdefault(r["what"], []).append(r)
+        ids.setdefault(r["id"], []).append(r)
+    out, lost, dflt = [], [], got.get("defaults") if isinstance(got.get("defaults"), dict) else {}
+    for s in got.get("scenarios") if isinstance(got.get("scenarios"), list) else []:
+        if not isinstance(s, dict) or not s.get("name"):
+            continue
+        items = []
+        for part in s.get("items") or []:
+            name, times = (part[0], part[1]) if isinstance(part, list) and len(part) == 2 else (part, 1)
+            name = " ".join(str(name).split())
+            row = both.get(name) or next((x[0] for x in (text.get(name, []), ids.get(name, [])) if len(x) == 1), None)
+            if row:
+                items.append([row["id"], row["what"], times if isinstance(times, int) and 0 < times < 1_000_000 else 1])
+            else:
+                lost.append(f"{where}: {s['name']}: {name}: the ledger has no such row")
+        out.append({"name": str(s["name"]), "why": str(s.get("why") or ""), "items": items})
+    number = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else None
+    return {"exists": bool(got), "file": where, "about": str(got.get("about") or ""), "scenarios": out, "missing": lost,
+            "gasPriceGwei": number(dflt.get("gasPriceGwei")), "ethUsd": number(dflt.get("ethUsd"))}
+
+
+def missing(project):
+    """One line for every row a ready-made mix names and the project's ledger does not have. Empty without such a file, and
+    without a ledger under Glamsterdam's rules: there is nothing to compare with yet."""
+    rows = shown(project)[0].get(RULES)
+    return mixes(project, rows)["missing"] if rows else []
 
 
 def rules_of(project, rows):
@@ -96,7 +233,7 @@ def rules_of(project, rows):
 def measured_under(project):
     """The rules of the project's main ledger, or "" when it has none. An answer in OLDER, or "older", is a ledger to
     measure again."""
-    rows = ledger(_read(os.path.join(project.root, FOLDER, "ledger.txt")))
+    rows = ledger(*main_ledger(project))
     if not rows:
         return ""
     under = rules_of(project, rows)
@@ -120,16 +257,27 @@ def middle(values):
     return None if not v else v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2
 
 
-def run(index, project, roadmap=None, checks=None):
-    know = json.loads(_read(KNOW))
+def shown(project):
+    """({rules: rows} of the ledger the page shows, the rows of the project's main ledger). Without any ledger the rows
+    come from the tables of audit/GAS-COSTS.md, and the project's main ledger is empty."""
     base = os.path.join(project.root, FOLDER)
-    main = ledger(_read(os.path.join(base, "ledger.txt")))
-    under, sets = rules_of(project, main) if main else "", {}
+    main, sets = ledger(*main_ledger(project)), {}
     named = ledger(_read(os.path.join(base, f"ledger-{RULES}.txt")))
-    if main and under not in OLDER | {"older"}:                 # Glamsterdam's, or a later fork's the engine already runs
+    if main and rules_of(project, main) not in OLDER | {"older"}:       # Glamsterdam's, or a later fork's the engine already runs
         sets[RULES] = main
     elif named:
         sets[RULES] = named
+    elif not main:                                                      # no ledger at all: the document may hold one
+        rows = table(_read(os.path.join(project.root, TABLE)))
+        if any(r["state"] for r in rows):                               # only Glamsterdam's rules have state gas
+            sets[RULES] = rows
+    return sets, main
+
+
+def run(index, project, roadmap=None, checks=None):
+    know = json.loads(_read(KNOW))
+    base = os.path.join(project.root, FOLDER)
+    sets, main = shown(project)
     old_rules = bool(main) and not sets                         # there is a ledger, and it is of the rules before Glamsterdam
     report, stamps, now = {k: v for k, v in _json(os.path.join(base, "functions.json")).get("rules", {}).items() if k == RULES}, _json(os.path.join(base, "measured.json")), code_hash(project)
     feats = (roadmap or {}).get("features", {})
@@ -141,7 +289,7 @@ def run(index, project, roadmap=None, checks=None):
         got["hegota"] = {"paid": got[RULES]["paid"] + check * m.get("signatures", 0)}
         got["noRefund"] = {"paid": got[RULES]["paid"] + got[RULES]["refund"]}
 
-    fits = [{"id": m.group(1).strip(), "what": m.group(2).strip(), "most": int(m.group(3)), "regular": int(m.group(4))} for m in FIT.finditer(_read(os.path.join(base, "ledger.txt")) or _read(os.path.join(base, f"ledger-{RULES}.txt")))]
+    fits = [{"id": m.group(1).strip(), "what": m.group(2).strip(), "most": int(m.group(3)), "regular": int(m.group(4))} for m in FIT.finditer(main_ledger(project)[0] or _read(os.path.join(base, f"ledger-{RULES}.txt")))]
 
     out, taken = [], set()
     for fid in index["entryPoints"]:
@@ -190,6 +338,7 @@ def run(index, project, roadmap=None, checks=None):
         quality = {**level, "paid": round(paid), "share": round(share), "rules": RULES, "of": len(everyday), "about": know["quality"]["says"]}
     return {"landmarks": {**{k: v for k, v in know["landmarks"].items() if k != "list"}, "list": list(marks.values())}, "rules": know["rules"], "moves": know["moves"],
             "functions": out, "others": others, "when": when, "fits": fits, "code": now, "quality": quality, "sets": sorted(sets), "reports": sorted(report), "oldRules": old_rules,
+            "readFrom": TABLE.replace(os.sep, "/") if sets and not main and not _read(os.path.join(base, f"ledger-{RULES}.txt")) else "", "mixes": mixes(project, sets.get(RULES, [])),
             "habits": habits(index, doors, sets, when, others, checks)}
 
 

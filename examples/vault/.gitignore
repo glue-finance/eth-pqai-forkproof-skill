@@ -4,6 +4,7 @@ out-*/
 cache-*/
 audit/external/.cache/
 .forkproof/cache/
+.forkproof/marks.json
 out/
 cache/
 lib/

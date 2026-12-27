@@ -1,6 +1,7 @@
 /* The code reader. One file at a time, exactly as it is on disk. The description beside it follows the scroll: it is
    always about the function at the top of the screen. A click on a function, a name or a line shows that one instead,
-   until the reader follows the scroll again. Everything shown comes from the compiler's reading of the project. */
+   until the reader follows the scroll again. Everything shown comes from the compiler's reading of the project. What the
+   description says is in pane.js. */
 "use strict";
 
 const RD = { data: null, path: "", fns: [], rows: [], cur: undefined, pane: null, follow: true, quiet: 0 };
@@ -21,8 +22,8 @@ async function getFile(path) {
 }
 function fnAt(path, line) {
   let best = null;
-  for (const f of Object.values(D.index.functions)) {
-    if (f.file === path && line >= startOf(f) && line <= f.endLine && (!best || f.line >= best.line)) best = f;
+  for (const f of book().files.get(path) || []) {
+    if (line >= startOf(f) && line <= f.endLine && (!best || f.line >= best.line)) best = f;
   }
   return best;
 }
@@ -54,21 +55,23 @@ async function pageCode(parts, m) {
   if (reading() && RD.path === path && RD.rows.length) return goTo(fn, line);      // the same file: move, draw nothing again
 
   Object.assign(RD, { data: D, path, rows: [], cur: undefined, pane: null, follow: true });
-  RD.fns = Object.values(ix.functions).filter(f => f.file === path).sort((a, b) => startOf(a) - startOf(b));
+  RD.fns = [...(book().files.get(path) || [])].sort((a, b) => startOf(a) - startOf(b));
   /* the list: the smart contracts first, the tests after them, each under its own title and each one can be closed */
   const names = dir => { let last = null; return dir.map(p => {
     const at = p.split("/").slice(0, -1).join("/") || ".";
     let out = "";
     if (at !== last) { out = `<div class="dir">${icon("folder", 15)}${esc(at)}/</div>`; last = at; }
     out += `<a href="${codeHref(p, 1)}" class="${p === path ? "on" : ""}" title="${esc(p)}">${icon("docs", 14)}${esc(p.split("/").pop())}</a>`;
-    return p === path ? out + RD.fns.map(f => `<a class="fn ${role(f)[0]}" data-fn="${f.id}" href="#/fn/${f.id}" title="${esc(`${f.key}: ${role(f)[1]}`)}">${esc(f.name || f.kind)}</a>`).join("") : out;
+    return p === path ? out + RD.fns.map(f => `<a class="fn ${role(f)[0]}" data-fn="${f.id}" href="#/fn/${f.id}" title="${esc(`${f.key}: ${role(f)[1]}`)}">${esc(f.name || f.kind)}${markDot(onFn(f))}</a>`).join("") : out;
   }).join(""); };
   const own = files.filter(p => ix.files[p].where === "src"), tested = files.filter(p => ix.files[p].where !== "src");
   const part = (key, title, sign, ps, empty) => `<details class="files-part ${key}" data-part="${key}" ${RD.shut && RD.shut[key] && !ps.includes(path) ? "" : "open"}><summary>${icon(sign, 16)}<b>${title}</b><span>${ps.length}</span></summary>${names(ps) || `<p class="muted small">${empty}</p>`}</details>`;
   const list = part("src", "Smart contracts", "cube", own, "No contract yet.") + part("test", "Tests", "tests", tested, "No test yet.");
   m.innerHTML = `<div id="reader"><div id="files">${list}</div>
-    <div id="middle"><div id="source"><div id="proof">Reading ${esc(path)}...</div><div id="stick"></div><div id="lines"></div></div><div id="strip" aria-hidden="true"></div></div>
-    <div id="info"></div></div>`;
+    <div id="middle"><div id="tour-at"></div><div id="source"><div id="proof">Reading ${esc(path)}...</div><div id="stick"></div><div id="lines"></div></div><div id="strip" aria-hidden="true"></div></div>
+    <div id="info"></div><button type="button" id="show-pane" title="Show the description (i)" hidden>${icon("info", 16)}<span>Show the description</span></button></div>`;
+  layPane();
+  drawTour();
   $("#files").addEventListener("toggle", e => { if (e.target.dataset.part) (RD.shut = RD.shut || {})[e.target.dataset.part] = !e.target.open; }, true);
   $("#info").innerHTML = fn ? infoFn(fn, []) : infoFile(path);
 
@@ -79,7 +82,7 @@ async function pageCode(parts, m) {
     : file.ok === false ? st("critical", "!", "the text does not match its hash") : st("quiet", "-", "hash not checked in this browser");
   const commit = file.committed === true ? "the same as the last commit" : file.committed === false ? "changed since the last commit" : "not in a git commit";
   $("#proof").innerHTML = `<span class="mono">${esc(path)}</span>${proof}<span title="${esc(file.sha256)}">SHA-256 <span class="mono">${esc(file.sha256.slice(0, 16))}</span></span><span>${commit}</span><span>${file.text.split("\n").length} lines</span>
-    <span class="how">Scroll, and the description follows. Click a function, a name or a line to see that one. <kbd>j</kbd> <kbd>k</kbd> next and previous, <kbd>Esc</kbd> follow again.</span>`;
+    <span class="how">Scroll, and the description follows. Click a function, a name or a line to see that one. <kbd>j</kbd> <kbd>k</kbd> next and previous, <kbd>o</kbd> the description alone, <kbd>i</kbd> hide it, <kbd>Esc</kbd> follow again.${canMark() ? " <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>0</kbd> mark it: checked, a question, wrong, no mark." : ""}</span>`;
   $("#lines").innerHTML = codeRows(path, file.text);
   RD.rows = [...$("#lines").children];
   drawStrip();
@@ -164,6 +167,7 @@ function goTo(f, line) {
   const inside = f || (line > 1 ? fnAt(RD.path, line) : null);
   RD.follow = true;
   RD.quiet = 1;                                               // the address already says where this is
+  drawTour();
   if (line > 1) row(line).classList.add("at");
   drawBar();
   if (inside && (!line || row(line).offsetTop - row(startOf(inside)).offsetTop < src.clientHeight * .6)) src.scrollTop = row(startOf(inside)).offsetTop - barHeight() - 1;
@@ -203,19 +207,24 @@ function show(what, pin) {
   const same = RD.pane && RD.pane.fn === what.fn && RD.pane.file === what.file && RD.pane.decl === what.decl && !pin && !RD.pane.pin;
   RD.pane = { ...what, pin };
   if (same) return;
+  drawPaneNow(what, pin);
+}
+/* the same description again, after a tab or a view changed */
+function redrawPane() { if (RD.pane) drawPaneNow(RD.pane, RD.pane.pin); }
+function drawPaneNow(what, pin) {
   const box = $("#info"), mine = RD.pane;
   const draw = lines => {
     if (RD.pane !== mine || !$("#info")) return;
     const f = what.fn, away = pin && (f ? f !== RD.cur : true);
     box.innerHTML = (away ? `<div class="pinned">${icon("pin", 15)}<span>${f ? "You chose this function." : what.decl ? "You chose this name." : "You chose this file."}</span>
         ${f && (f.file !== RD.path || f !== RD.cur) ? `<a href="#/fn/${f.id}">Go to its code</a>` : what.decl && D.index.files[what.decl.file] ? `<a href="${codeHref(what.decl.file, what.decl.line)}">Go to its line</a>` : ""}<button type="button" data-follow>Follow the scroll</button></div>` : "") +
-      `<div class="fresh">${f ? infoFn(f, lines) : what.decl ? infoDecl(what.decl) : infoFile(what.file)}</div>`;
+      `<div class="fresh">${f ? infoFn(f, lines) : what.decl ? infoDecl(what.decl, lines) : infoFile(what.file)}</div>`;
     box.scrollTop = 0;
     if (f && f === RD.cur) markStep(topLine());
   };
-  const f = what.fn;
-  if (f && FILES[f.file]) draw(FILES[f.file].text.split("\n"));
-  else if (f) getFile(f.file).then(x => draw(x.text.split("\n")));
+  const file = what.fn ? what.fn.file : what.decl && D.index.files[what.decl.file] ? what.decl.file : "";
+  if (file && FILES[file]) draw(FILES[file].text.split("\n"));
+  else if (file) getFile(file).then(x => draw(x.text.split("\n")));
   else draw([]);
 }
 
@@ -265,90 +274,6 @@ const stepsList = (f, lines) => {
   return steps.length ? `<h3>What it does, step by step</h3><ol class="step-list">${steps.map(s => `<li class="step-row ${s.kind}" data-line="${s.line}" title="Line ${s.line}"><i>${icon(STEP[s.kind][0], 13)}</i><div>${s.parts.join("; ")}${s.said ? `<q>${ticked(s.said)}</q>` : ""}</div><a class="mono" href="${codeHref(f.file, s.line)}">${s.line}</a></li>`).join("")}</ol>` : "";
 };
 
-function infoFile(path) {
-  const ix = D.index, cs = Object.values(ix.contracts).filter(c => c.file === path), meta = ix.files[path] || {};
-  const fns = Object.values(ix.functions).filter(f => f.file === path), entries = fns.filter(f => f.entry && f.where === "src");
-  let h = `<h3>${esc(path.split("/").pop())}</h3><p class="small muted">Pragma <span class="mono">${esc(meta.pragma || "none")}</span>. Licence: ${esc(meta.license || "none stated")}.</p>`;
-  h += glance([["entry", "code", entries.filter(f => f.mutating).length, "change state"], ["eye", "docs", entries.filter(f => !f.mutating).length, "only read"],
-    ["layers", "map", cs.reduce((n, c) => n + (c.stateVars || []).length, 0), "state names"], ["code", "code", meta.lines || 0, "lines"]]);
-  for (const c of cs) {
-    const own = c.functions.map(F).filter(Boolean);
-    h += `<h3>${esc(c.kind)} ${esc(c.name)}</h3>`;
-    if (c.natspec && c.natspec.notice) h += `<p>${ticked(c.natspec.notice)}</p>`;
-    if (c.bases && c.bases.length) h += `<p class="small muted">Inherits ${esc(c.bases.join(", "))}</p>`;
-    if (c.natspec && c.natspec.dev) h += `<details class="small"><summary class="muted">Developer notes</summary><p style="white-space:pre-wrap">${ticked(c.natspec.dev)}</p></details>`;
-    if (own.length > 1 && c.kind !== "interface") h += `<div class="small muted">Its functions, by length</div>` + bars([...own].sort((a, b) => (b.endLine - b.line) - (a.endLine - a.line)).slice(0, 12).map(f => ({ label: f.name || f.kind, value: f.endLine - f.line + 1, href: `#/fn/${f.id}`, cls: role(f)[0], tip: `${f.name || f.kind}: ${role(f)[1]}, ${plural(f.endLine - f.line + 1, "line")}` }))) + roleKey();
-    else if (own.length) h += `<ul>${own.map(f => `<li>${fnLink(f.id, f.name || f.kind)}</li>`).join("")}</ul>`;
-    const vars = (c.stateVars || []).map(i => ix.decls[String(i)]).filter(Boolean);
-    if (vars.length) h += `<div class="small muted" style="margin-top:12px">State</div><ul>${vars.map(v => `<li><a class="mono" href="${codeHref(v.file, v.line)}">${esc(v.name)}</a> <span class="muted small">${esc(v.kind === "state" ? v.type : v.kind + " " + v.type)}</span></li>`).join("")}</ul>`;
-  }
-  return h;
-}
-const roleKey = () => `<div class="legend role-key"><span><i class="role entry"></i>changes state</span><span><i class="role view"></i>reads only</span><span><i class="role inner"></i>inside the contract</span></div>`;
-
-/* a state variable, an event, an error: what it is, and who writes, reads, announces or raises it */
-function infoDecl(d) {
-  const ix = D.index, id = +Object.keys(ix.decls).find(k => ix.decls[k] === d), fns = Object.values(ix.functions).filter(f => f.where === "src");
-  const by = k => fns.filter(f => (f[k] || []).some(x => (x.decl || x.to) === id));
-  const list = (title, fs) => fs.length ? `<h3>${title}</h3><ul>${fs.map(f => `<li>${fnLink(f.id)} <span class="muted small">${esc(f.entry ? guardText(f) + " may call" : "called by the contract itself")}</span></li>`).join("")}</ul>` : "";
-  const w = by("writes"), r = by("reads"), state = ["state", "immutable", "constant"].includes(d.kind);
-  return `<h3>${esc(d.name)}</h3><div class="sig">${esc([d.type || "", d.kind === "state" ? d.visibility || "" : d.kind, d.name, d.params ? `(${d.params.map(p => p.join(" ").trim()).join(", ")})` : ""].join(" ").replace(/\s+/g, " ").replace(" (", "(").trim())}</div>
-    <p class="small muted" style="margin-top:8px">${esc(d.kind)} of ${esc(d.contract || "the file")}, line ${d.line} of ${esc(d.file)}</p>
-    ${state && !w.length ? `<p class="small">${d.kind === "state" ? "No function writes it directly." : "It never changes after the creation."}</p>` : ""}
-    ${list("Written by", w)}${list("Read by", r)}${list("Announced by", by("emits"))}${list("Raised by", by("reverts"))}`;
-}
-
-function infoFn(f, lines) {
-  const ix = D.index;
-  const sig = `${f.kind === "function" ? "function " : f.kind + " "}${f.name || ""}(${f.params.map(p => p.join(" ").trim()).join(", ")}) ${f.visibility} ${f.mutability === "nonpayable" ? "" : f.mutability}` +
-    `${f.modifiers.length ? " " + f.modifiers.join(" ") : ""}${f.returns.length ? ` returns (${f.returns.map(p => p.join(" ").trim()).join(", ")})` : ""}`;
-  const tests = (f.tests || []).map(t => ix.tests.find(x => x.fn === t)).filter(Boolean), r = f.reach || {};
-  let h = `<h3><i class="role ${role(f)[0]}"></i>${esc(f.short)}</h3>`;
-  if (f.natspec.notice) h += `<p class="says">${ticked(f.natspec.notice)}</p>`;
-  else if (f.entry && f.where === "src") h += `<p class="muted small">No @notice: nothing states what this entry point promises.</p>`;
-  if (f.where === "src") {
-    const wide = new Set([...f.writes.map(w => w.field), ...(r.writes || [])]);
-    const out = [...new Set([f.id, ...(r.ids || [])])].map(F).filter(Boolean).filter(x => !leaves(x))
-      .reduce((n, x) => n + x.calls.filter(c => F(c.to) && leaves(F(c.to))).length + x.facts.filter(y => ["lowcall", "valuecall", "delegatecall"].includes(y.k)).length, 0);
-    h += glance([["user", "code", f.entry ? (f.guard && !f.guard.open ? guardText(f) : "Anyone") : "The code", f.entry ? "may call it" : "runs it, nobody from outside"],
-      ["pen", "docs", wide.size, wide.size === 1 ? "state name changes" : "state names change", [...wide].join(", ")],
-      ["arrow", "map", out, out === 1 ? "call leaves" : "calls leave", "Calls to other contracts, in this function and in what it runs"], ["tests", "map", tests.length, tests.length === 1 ? "test reaches it" : "tests reach it"]]);
-  }
-  h += `<div class="sig">${esc(sig.replace(/\s+/g, " ").trim())}</div>`;
-  if (f.natspec.params.length || f.natspec.returns.length) h += `<dl class="kv small">${f.natspec.params.map(p => `<dt class="mono">${esc(p[0])}</dt><dd>${ticked(p[1])}</dd>`).join("")}${f.natspec.returns.map(p => `<dt class="mono">returns${Array.isArray(p) && p[1] ? ` ${esc(p[0])}` : ""}</dt><dd>${ticked(Array.isArray(p) ? p[1] || p[0] : p)}</dd>`).join("")}</dl>`;
-  if (f.natspec.dev) h += `<details class="small"><summary class="muted">Developer notes</summary><p style="white-space:pre-wrap">${ticked(f.natspec.dev)}</p></details>`;
-  if (f.where === "src") h += stepsList(f, lines);
-  const e = D.depend.entries.find(x => x.fn === f.id);
-  if (e && Object.keys(e.tags).length) h += `<h3>What it needs</h3><div class="chips">${Object.keys(e.tags).map(k => kindChip(k, "#/crops/parts")).join("")}</div>`;
-  if (f.entry && f.where === "src") h += gasLine(f);
-  if (f.mutability === "payable") h += `<p class="small" style="margin-top:8px">It accepts the native coin.</p>`;
-  const by = (f.calledBy || []).filter((c, i, a) => F(c.from) && a.findIndex(y => y.from === c.from) === i);
-  const byCode = by.filter(c => F(c.from).where !== "test"), byTest = by.filter(c => F(c.from).where === "test");
-  const li = c => `<li>${fnLink(c.from)} <span class="muted small">${esc(c.kind)}</span></li>`;
-  if (byCode.length) h += `<h3>Called by</h3><ul>${byCode.map(li).join("")}</ul>`;
-  const uniq = (xs, k) => xs.filter((x, i, a) => a.findIndex(y => y[k] === x[k]) === i);
-  if (f.reads.length) h += `<h3>Reads</h3><div class="chips">${uniq(f.reads, "field").map(w => `<a class="chip mono" href="${codeHref(f.file, w.line)}">${esc(w.field)}</a>`).join("")}</div>`;
-  if (f.emits.length || (r.events || []).length) h += `<h3>Events it can emit</h3><div class="chips">${[...new Set([...f.emits.map(x => x.to), ...(r.events || [])])].map(declLink).join(" ")}</div>`;
-  if (f.reverts.length || (r.errors || []).length) h += `<h3>Errors it can raise</h3><div class="chips">${[...new Set([...f.reverts.map(x => x.to), ...(r.errors || [])])].map(declLink).join(" ")}</div>`;
-  const hits = D.checks.hits.filter(x => x.fn === f.id);
-  if (hits.length) h += `<h3>Audit checks here</h3><ul>${hits.map(x => `<li><a href="#/checks/${enc(x.rule)}">${esc(x.rule)} ${esc(ruleOf(x.rule).title)}</a><br>${hitState(x)}</li>`).join("")}</ul>`;
-  const feats = D.roadmap.features[String(f.id)] || {};
-  const mechs = D.roadmap.mechanisms.filter(mc => mc.features.some(k => feats[k]));
-  if (mechs.length) h += `<h3>What Ethereum's changes touch here</h3><ul>${mechs.map(mc => `<li><a href="#/forks/m/${enc(mc.id)}">${esc(mc.title)}</a> <span class="muted small">${mc.features.filter(k => feats[k]).map(k => D.roadmap.featureNames[k] + (feats[k] === "reach" ? " (through what it calls)" : "")).join("; ")}</span></li>`).join("")}</ul>`;
-  if (f.where === "src") {
-    h += `<h3>Tests that reach it</h3>`;
-    h += tests.length ? `<ul>${tests.slice(0, 40).map(t => `<li><a href="${codeHref(t.file, t.line)}" class="mono">${esc(t.id || t.name)}</a> <span class="small">${esc(t.notice.replace(/^[A-Z]+\d+[a-z]?\s*(\([^)]*\))?\s*[:\u2014-]\s*/, ""))}</span></li>`).join("")}</ul>${tests.length > 40 ? `<p class="small muted">and ${tests.length - 40} more</p>` : ""}`
-      : `<p class="small muted">None.</p>`;
-    const pe = D.plan.entries.find(x => x.fn === f.id);
-    if (pe) h += `<p class="small"><a href="#/tests/${f.id}">Its test plan</a>: ${pe.held} held, ${pe.read} to read, ${pe.owed} owed.</p>`;
-    if (byTest.length) h += `<details class="small" style="margin:8px 0"><summary class="muted">${byTest.length} function${byTest.length === 1 ? "" : "s"} of the test tree call${byTest.length === 1 ? "s" : ""} it directly</summary><ul>${byTest.slice(0, 60).map(li).join("")}</ul>${byTest.length > 60 ? `<p class="muted">and ${byTest.length - 60} more</p>` : ""}</details>`;
-  } else {
-    const t = ix.tests.find(x => x.fn === f.id), own = t ? t.reaches.map(F).filter(x => x && x.where === "src") : [];
-    if (t) h += `<h3>What it reaches in the contracts</h3>${own.length ? `<ul>${own.slice(0, 40).map(x => `<li>${fnLink(x.id)}</li>`).join("")}</ul>` : '<p class="small muted">No function of the contracts.</p>'}`;
-  }
-  return h;
-}
-
 /* ── what a click and a key do ── */
 document.addEventListener("click", e => {
   if (!reading()) return;
@@ -387,7 +312,7 @@ document.addEventListener("mouseover", e => {                  // a step and its
   if (ln && RD.pane && RD.pane.fn && RD.pane.fn.file === RD.path) document.querySelectorAll(`#info .step-row[data-line="${ln.id.slice(1)}"]`).forEach(x => x.classList.add("lit"));
 });
 document.addEventListener("keydown", e => {
-  if (!reading() || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (!reading() || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || $("#window").open) return;
   if (e.key === "j" || e.key === "k") jump(e.key === "j" ? 1 : -1);
   if (e.key === "Escape") { RD.pane = null; RD.follow = true; follow(true); }
 });

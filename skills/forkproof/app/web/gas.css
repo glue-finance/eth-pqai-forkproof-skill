@@ -40,11 +40,14 @@
 .gas-track i:last-child { border-radius: 0 4px 4px 0; }
 .run { background: linear-gradient(90deg, #7f92d8, #eef1fb); }
 .made { background: repeating-linear-gradient(115deg, #eef1fb 0 3px, #eef1fb30 3px 7px); }
+.gas-track.cut::after, .legend .sw.broken::after { content: ""; position: absolute; top: -3px; bottom: -3px; right: 16px; width: 5px; background: #15162d; border-inline: 1.5px solid #eef1fb; transform: skewX(-20deg); }
+.legend .sw.broken { position: relative; background: #aeb9ea; width: 20px; } .legend .sw.broken::after { right: 6px; }
 .gas-n { text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .gas-n b { display: block; font: 600 13px var(--mono); }
 .gas-n small { font-size: 11px; color: var(--ink2); white-space: nowrap; }
 .gas-row.empty { color: var(--ink2); }
 .gas-row.empty .gas-n { font-size: 12px; }
+.gas-rest { margin: 12px 8px 0; font-size: 12.5px; color: var(--ink2); } .gas-restcard { grid-column: 1 / -1; } .gas-restcard .chip.found { border-color: var(--blue); }
 .keyed { display: inline-block; width: 6px; height: 6px; margin-left: 7px; background: #ffd36e; transform: rotate(45deg); vertical-align: middle; }
 .gas-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } .gas-line:hover { text-decoration: none; border-color: var(--axis); }
 .gas-line b { font-size: 17px; font-weight: 640; } .gas-line small { flex: 1 1 60%; color: var(--ink2); } .gas-line span { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 560; } .gas-line svg { color: var(--of); }

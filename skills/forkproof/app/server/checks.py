@@ -69,11 +69,12 @@ def run(index, project):
     def text_at(path, line):
         return _line(project, path, line)
 
-    def add(rule, fn, line, msg="", sev=None):
+    def add(rule, fn, line, msg="", sev=None, at=None):
+        """`at` names a place that is no function (a contract), so that its answer stays when the sentence about it changes."""
         if rule not in rules:
             return
         r = rules[rule]
-        key = f"{rule}|{fn['key'] if fn else msg}"
+        key = f"{rule}|{fn['key'] if fn else at or msg}"
         h = hits.get(key)
         if h is None:
             h = hits[key] = {
@@ -358,18 +359,22 @@ def run(index, project):
 
     # sizes, when a build exists
     sizes = project.runtime_sizes()
+    # a project that wrote `"sizeLimits": "eip-7954"` in its settings chose the chains that run it, and its size gate
+    # (check_sizes.py) holds that limit: a runtime between the two limits is then a fact to know, not a question
+    chosen = str(project.config.get("sizeLimits") or "").lower() == "eip-7954"
     for name, s in sorted(sizes.items()):
         c = index["contracts"].get(name)
         s["stateGas"] = (s["runtime"] + 120) * 1530
         s["file"] = c["file"] if c else ""
         if s["runtime"] > 24576:
-            sev = "fail" if s["runtime"] > 65536 else "look"
+            sev = "fail" if s["runtime"] > 65536 else "note" if chosen else "look"
             msg = (f"{name}: {s['runtime']:,} bytes of runtime, over 65,536 (EIP-7954, scheduled): it cannot be deployed on any chain"
                    if sev == "fail" else
-                   f"{name}: {s['runtime']:,} bytes of runtime, over 24,576 (EIP-170, today's limit); it fits only chains that run EIP-7954")
-            add("DEPLOY-2", None, 0, msg, sev=sev)
-            hits[f"DEPLOY-2|{msg}"]["file"] = s["file"]
-            hits[f"DEPLOY-2|{msg}"]["contract"] = name
+                   f"{name}: {s['runtime']:,} bytes of runtime, over 24,576 (EIP-170, today's limit); it fits only chains that run EIP-7954"
+                   + (", which this project's settings name as its limit (`sizeLimits`)" if chosen else ""))
+            add("DEPLOY-2", None, 0, msg, sev=sev, at=name)
+            hits[f"DEPLOY-2|{name}"]["file"] = s["file"]
+            hits[f"DEPLOY-2|{name}"]["contract"] = name
 
     # the reader's answers
     answers = (project._read_json(os.path.join(project.root, ".forkproof", "review.json")) or {}).get("answers", {})
@@ -379,6 +384,11 @@ def run(index, project):
         h["line"] = h["lines"][0] if h["lines"] else h["line"]
         h["text"] = text_at(h["file"], h["line"]) if h["file"] and h["line"] else ""
         a = answers.get(h["key"])
+        if a is None and h["rule"] == "DEPLOY-2" and h.get("contract"):
+            # an answer written with version 1.0.0 stands under the sentence that held the size in bytes: it is read for
+            # its contract, the newest one when the contract was answered at more than one size
+            a = max((v for k, v in answers.items() if k.startswith(f"DEPLOY-2|{h['contract']}: ") and isinstance(v, dict)),
+                    key=lambda v: str(v.get("at", "")), default=None)
         if a:
             h["answer"] = {"state": a.get("state", ""), "note": a.get("note", ""), "at": a.get("at", ""), "by": a.get("by", ""),
                            "stale": bool(h["hash"]) and a.get("hash", "") != h["hash"]}

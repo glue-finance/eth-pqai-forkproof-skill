@@ -140,13 +140,15 @@ class Others:
         if not isinstance(site, dict) or not isinstance(site.get("files"), list):
             raise Refused("site.json is not in the shape this app reads")
         if isinstance(site.get("standard"), int) and site["standard"] > STANDARD:
-            raise Refused(f"this review was made by a newer Forkproof ({_say(site.get('version'), 20)}). Update this one to read it")
+            raise Refused(f"this review was made by a newer Forkproof ({_say(site.get('version'), 20)}), which writes the folder in a shape "
+                          "this one does not read. Update Forkproof on this computer (npx forkproof@latest update --apply), then import it again")
         raw, about = _get(base + "data/index.js", MOST["data/index.js"]), _get(base + "data/site.js", MOST["data/site.js"])
         if raw is None or about is None:
             raise Refused("a file of the review is missing from the repository")
         data, (about, table) = _put(raw, "index"), _about(about)
         if not isinstance(data, dict) or data.get("ok") is not True or any(not isinstance(data.get(k), t) for k, t in NEEDS.items()) or not isinstance(data["index"].get("project"), dict):
-            raise Refused("this review was made by a version of Forkproof this app cannot read")
+            raise Refused(f"this review ({_say(site.get('version'), 20) or 'its version is not said'}) lacks a part every version of Forkproof writes, so it "
+                          "cannot be read. That project writes it again with website.py")
         data, ours = plain(data), self.own()
         for part, key in (("crops", "source"), ("crops", "mandate"), ("roadmap", "source"), ("docs", "refs")):      # the skill's own, never theirs
             if key in ours.get(part, {}):
@@ -155,7 +157,8 @@ class Others:
         name = _say(data["index"]["project"].get("name"), 60) or repo
         oid = re.sub(r"[^a-z0-9]+", "-", f"{who}-{ref if ref != 'HEAD' else ''}".lower()).strip("-")[:120]
         of = {"id": oid, "name": name, "who": who, "link": f"https://github.com/{owner}/{repo}" + (f"/tree/{ref}/{folder}" if folder or ref != "HEAD" else ""),
-              "made": _say(about.get("made"), 40), "commit": _say(about.get("commit"), 40), "version": _say(data.get("version"), 20)}
+              "made": _say(about.get("made"), 40), "commit": _say(about.get("commit"), 40),
+              "version": _say(data.get("version") or site.get("version"), 20), "standard": site.get("standard") if isinstance(site.get("standard"), int) else None}
         data.update(stamp="", token="", projectId="", of=of)
         with self.lock:
             self.kept.pop(oid, None)

@@ -1,0 +1,57 @@
+/* While the app reads the project: the page of the steps, the sign in the header, and the line of a review from before. */
+.loader { max-width: 760px; margin: clamp(18px, 6vh, 70px) auto; padding: 0 var(--gutter) 40px; animation: arrive .3s ease-out; }
+.loader.ending { opacity: .55; transition: opacity .3s; }
+.loader-top { display: flex; align-items: center; gap: 28px; margin-bottom: 24px; }
+.loader-top h1 { margin: 6px 0 8px; overflow-wrap: anywhere; }
+.loader-top .lead { margin: 0; font-size: 13.5px; }
+.loader .overline { color: var(--pink); }
+
+/* the mark, with the logo's three colours going round it */
+.orbit { position: relative; flex: none; display: grid; place-items: center; width: 132px; height: 132px; }
+.orbit img { position: relative; z-index: 1; filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--green) 45%, transparent)); animation: breathe 2.6s ease-in-out infinite; }
+.orbit i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
+.orbit i:nth-of-type(1) { border-top-color: var(--blue); border-right-color: color-mix(in srgb, var(--blue) 35%, transparent); animation: turn 1.5s linear infinite; }
+.orbit i:nth-of-type(2) { inset: 12px; border-bottom-color: var(--pink); border-left-color: color-mix(in srgb, var(--pink) 35%, transparent); animation: turn 2.2s linear infinite reverse; }
+.orbit i:nth-of-type(3) { inset: 24px; border-top-color: var(--green); border-left-color: color-mix(in srgb, var(--green) 35%, transparent); animation: turn 3.1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.06); } }
+@keyframes slide { from { transform: translateX(-110%); } to { transform: translateX(340%); } }
+
+/* how far the whole reading is */
+.loader-bar, .mini, .before-bar { display: block; overflow: hidden; border-radius: 99px; background: var(--wash2); }
+.loader-bar { height: 8px; }
+.loader-bar i, .mini i, .before-bar b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), var(--pink), var(--green)); transition: width .45s ease-out; }
+.loader-bar.open i, .mini.open i, .before-bar.open b { transition: none; animation: slide 1.5s ease-in-out infinite; }
+.loader-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 10px 0 24px; font-size: 13px; color: var(--ink2); }
+.loader-time b { font: 600 20px var(--mono); color: var(--ink); letter-spacing: -.02em; }
+.loader-time .muted { margin-left: auto; }
+
+/* the steps, one under the other */
+.loader-steps { list-style: none; margin: 0 0 22px; padding: 6px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.loader-steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 0; }
+.loader-steps li + li { border-top: 1px solid var(--line); }
+.loader-steps b { display: block; font-weight: 600; font-size: 14px; }
+.loader-steps small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.loader-steps time { font: 12px var(--mono); color: var(--ink2); white-space: nowrap; padding-top: 2px; }
+.loader-steps .sign { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--axis); font: 700 12px var(--sans); color: var(--surface); }
+.loader-steps .done .sign { border-color: var(--good); background: var(--good); }
+.loader-steps .skipped .sign { border-color: var(--axis); background: var(--axis); }
+.loader-steps .now .sign { border-color: color-mix(in srgb, var(--pink) 25%, transparent); border-top-color: var(--pink); animation: turn .9s linear infinite; }
+.loader-steps .next b, .loader-steps .skipped b { color: var(--ink2); font-weight: 550; }
+.loader-steps .now b { color: var(--ink); }
+.mini { height: 4px; margin-top: 9px; max-width: 420px; }
+
+/* the sign in the header while a change is read */
+#watch.busy { color: var(--pink); }
+#watch.busy i { background: var(--pink); animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* the line under the header: this review is the one from before */
+#before { grid-area: before; position: relative; display: flex; align-items: center; gap: 10px; padding: 9px var(--gutter) 11px; font-size: 13px; line-height: 1.4; color: var(--ink);
+  background: color-mix(in srgb, var(--pink) 10%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--pink) 30%, transparent); }
+#before[hidden] { display: none; }
+#before svg { margin-right: 8px; vertical-align: -3px; color: var(--pink); }
+.before-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: transparent; }
+
+@media (max-width: 640px) { .loader-top { flex-direction: column; align-items: flex-start; gap: 14px; } .orbit { width: 96px; height: 96px; } .loader-time .muted { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .loader-bar.open i, .mini.open i, .before-bar.open b { animation: none; width: 100% !important; opacity: .35; } }

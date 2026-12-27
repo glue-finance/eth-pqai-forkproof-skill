@@ -26,7 +26,7 @@ function frame() {
   const v = $("#viewing");
   v.hidden = !D.of;
   v.innerHTML = D.of ? `<button type="button" class="home" data-back>${icon("back", 16)}Back to ${MINE && MINE.example ? "the example" : "your project"}</button>
-    <span>${icon("eye", 16)}You are looking at <b>${esc(D.of.name)}</b>, read from ${away(D.of.link, D.of.who)}${D.of.made ? `, made on ${esc(D.of.made)}` : ""}. It is that project's own review of itself. Nothing here was checked by this app.</span>
+    <span>${icon("eye", 16)}You are looking at <b>${esc(D.of.name)}</b>, read from ${away(D.of.link, D.of.who)}${D.of.made ? `, made on ${esc(D.of.made)}` : ""}${D.of.version ? ` with Forkproof ${esc(D.of.version)}` : ""}. It is that project's own review of itself. Nothing here was checked by this app.${D.of.version && vCmp(D.of.version, appVersion()) ? ` <a href="#/version">${vCmp(D.of.version, appVersion()) < 0 ? `Older than this app (${esc(appVersion())}): what is not in it` : `Newer than this app (${esc(appVersion())}): update Forkproof`}</a>` : ""}</span>
     <a class="with" href="#/compare/${enc(D.of.id)}">${icon("compare", 15)}Compare with ${MINE && MINE.example ? "the example" : "yours"}</a>` : "";
 }
 async function view(id, at = "#/") {
@@ -124,14 +124,14 @@ function facts(d) {
     level: { v: cr.level, say: `${cr.level} of ${cr.of}` },
     ...Object.fromEntries(cr.properties.map(x => [x.id, { v: { good: 3, medium: 2, transparent: 1, unknown: 0, bad: 0 }[x.rating] ?? 0, say: x.ratingTitle, rating: x.rating, title: x.title }])),
     upgrade: { v: cr.upgradeable ? 0 : 1, say: cr.upgradeable ? "yes" : "no" },
-    expiry: h ? { v: gates, say: h.ready ? "ready for ossification" : h.until && d.roadmap.ties.exists ? `until ${h.expiry}` : "no date yet", of: h.gates.length } : no("not in this review"),
+    expiry: h ? { v: gates, say: h.ready ? "ready for ossification" : h.until && d.roadmap.ties.exists ? `until ${h.expiry}` : "no date yet", of: h.gates.length } : no(missingSay(d, "roadmap.horizon")),
     forksOpen: { v: d.roadmap.summary.scheduledOpen, say: String(d.roadmap.summary.scheduledOpen) },
     gas: q ? { v: q.share, say: `${q.share}% of a swap` } : no("not measured"),
     top: top ? { v: gasAt(top, "amsterdam", g).paid, say: n0(gasAt(top, "amsterdam", g).paid), sub: top.name } : no("not measured"),
     fails: { v: fails, say: String(fails) },
     looks: { v: openHits.length - fails, say: String(openHits.length - fails) },
     clean: { v: c.summary.rulesRun ? 100 * c.summary.rulesClean / c.summary.rulesRun : 0, say: `${c.summary.rulesClean} of ${c.summary.rulesRun}` },
-    lists: d.auditors ? { v: d.auditors.summary.answered, say: d.auditors.summary.answered ? `${d.auditors.summary.answered} of ${d.auditors.summary.total}` : "none" } : no("not in this review"),
+    lists: d.auditors ? { v: d.auditors.summary.answered, say: d.auditors.summary.answered ? `${d.auditors.summary.answered} of ${d.auditors.summary.total}` : "none" } : no(missingSay(d, "auditors")),
     findings: { v: d.docs.findings.open.length, say: String(d.docs.findings.open.length) },
     tests: { v: ix.tests.length, say: n0(ix.tests.length) },
     plan: { v: p.items ? 100 * p.held / p.items : 0, say: `${p.held} of ${p.items}` },
@@ -180,10 +180,14 @@ async function pageCompare(parts, m) {
   }
   const A = facts(MINE), B = facts(theirs), all = COMPARED.flatMap(s => s[2]), wins = [0, 0, 0];
   for (const [k, , way] of all) if (way && way !== "word") wins[ahead(A[k], B[k], way) + 1]++;
-  const card = (d, cls, who) => `<div class="card side ${cls}"><div class="side-top"><span class="tag">${esc(who)}</span><h2>${esc(d.index.project.name)}</h2>${d.of ? `<span class="small">${esc(d.of.who)}</span>` : ""}</div>${coverRings(d, true)}</div>`;
+  const made = d => (d.of ? `Made with Forkproof ${esc(madeWith(d) || "of a version it does not say")}${d.of.made ? ` on ${esc(d.of.made)}` : ""}` : `Read now by Forkproof ${esc(appVersion())}${ours().state === "behind" || ours().state === "ahead" ? `, its files written with ${esc(ours().project.version)}` : ""}`);
+  const card = (d, cls, who) => `<div class="card side ${cls}"><div class="side-top"><span class="tag">${esc(who)}</span><h2>${esc(d.index.project.name)}</h2>${d.of ? `<span class="small">${esc(d.of.who)}</span>` : ""}<a class="made-with small" href="#/version">${icon("version", 14)}${made(d)}</a></div>${coverRings(d, true)}</div>`;
+  const age = reviewAge(theirs), mineOld = ours().state === "behind";
   const pairs = MINE.crops.properties.map(p => p.id).filter(x => B[x]);
   m.innerHTML = `<div class="page compare">${head}
     <div class="sides">${card(MINE, "a", MINE.example ? "The example" : "Your project")}<div class="versus"><b>${wins[0]}</b><span>ahead</span><i></i><b>${wins[1]}</b><span>the same</span><i></i><b>${wins[2]}</b><span>ahead</span></div>${card(theirs, "b", "Imported")}</div>
+    ${age.html ? `<div class="notice version-note${age.way > 0 ? " warn" : ""}">${icon("version", 20)}<div>${age.html}<p class="small muted">A point that one of the two versions does not measure is compared for nobody.</p></div></div>` : ""}
+    ${mineOld ? `<a class="notice version-note" href="#/version">${icon("version", 20)}<div><b>Your project's Forkproof files were written with ${esc(ours().project.version)}.</b><p>This app (${esc(appVersion())}) reads them as they are, so the comparison holds. The page Versions says what to do once to bring the project to ${esc(appVersion())}.</p></div>${icon("arrow", 16)}</a>` : ""}
     <div class="toolbar">${LIST.filter(o => o.id !== id).map(o => `<button type="button" class="btn" data-compare="${esc(o.id)}">${icon("compare", 14)} ${esc(o.name)}</button>`).join("")}<button type="button" class="btn" data-open="import">Import another one</button><button type="button" class="btn" data-view="${esc(id)}">${icon("eye", 14)} Open ${esc(theirs.index.project.name)}</button></div>
     ${COMPARED.map(([title, sign, rows]) => `<section class="card duels"><h3>${icon(sign, 18)}${esc(title)}</h3>
       ${sign === "crops" ? `<div class="duel-plants">${plants(MINE)}<span></span>${plants(theirs)}</div>` : ""}

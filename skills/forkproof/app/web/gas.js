@@ -13,6 +13,7 @@ const GAS = { step: "amsterdam", open: null };
 const n0 = n => Math.round(n).toLocaleString("en-US");
 const kGas = n => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : n0(n));
 const pctOf = (n, of) => Math.round(100 * n / of);
+const shareOf = (n, of) => (n >= 10 * of ? `${n0(n / of)} times` : `${pctOf(n, of)}% of`);      // "62% of a swap", "110 times a swap"
 const GAS_MARK = {
   transfer: "M4 9h13m-4-4 4 4-4 4M20 15H7m4-4-4 4 4 4",
   swap: "M7 4v13m-3-3 3 3 3-3M17 20V7m-3 3 3-3 3 3",
@@ -30,28 +31,34 @@ function gasAt(x, step, d = D.gas) {
 const gasMarks = (step, d = D.gas) => d.landmarks.list.map(m => ({ ...m, paid: gasAt(m, step, d).paid }));
 const gasDoors = (d = D.gas) => d.functions.filter(f => f.mutating);
 const gasMeasured = (d = D.gas) => gasDoors(d).filter(f => gasAt(f, "amsterdam", d));
+/* a few functions without a figure keep a row and a card of their own; many are one line and one card, to be read as a list */
+const gasUnmeasured = (step, d = D.gas) => { const xs = gasDoors(d).filter(f => !gasAt(f, step, d)); return xs.length > 5 ? xs : []; };
 const COST = share => (share <= 100 ? "good" : share <= 250 ? "warning" : "serious");
 
 /* ── the field: every function a bar, the three calls standing across it ── */
 function gasField(step) {
-  const marks = gasMarks(step), rows = gasDoors().map(f => ({ f, g: gasAt(f, step) })).sort((a, b) => (b.g ? b.g.paid : -1) - (a.g ? a.g.paid : -1));
+  const hidden = gasUnmeasured(step), marks = gasMarks(step), rows = gasDoors().map(f => ({ f, g: gasAt(f, step) })).sort((a, b) => (b.g ? b.g.paid : -1) - (a.g ? a.g.paid : -1));
   const every = GAS_STEPS.flatMap(s => gasDoors().map(f => (gasAt(f, s.key) || { paid: 0 }).paid)).concat(GAS_STEPS.flatMap(s => gasMarks(s.key).map(m => m.paid)));
-  const top = Math.max(...every) * 1.04, at = n => Math.min(100, 100 * n / top);
+  // one very dear function would press every other bar and the three lines against the left edge: the scale then ends at
+  // three times the dearest of the three calls, and a bar that goes past the end is drawn broken
+  const most = Math.max(...every), end = 3 * Math.max(...marks.map(m => m.paid)), cut = most > 1.6 * end, top = (cut ? end : most) * 1.04, at = n => Math.min(100, 100 * n / top);
   // two calls that cost nearly the same would print one name over the other: the later one takes the second line
   let last = -99;
   const heads = marks.slice().sort((a, b) => a.paid - b.paid).map(m => { const x = at(m.paid), low = x - last < 17; last = low ? last : x; return { ...m, x, low }; });
   return `<div class="gas-field">
     <div class="gas-head"><span></span><div class="gas-heads">${heads.map(m => `<span class="of-${m.id}${m.low ? " low" : ""}" style="left:${m.x}%"${tipOf(`${m.name}: ${n0(m.paid)} gas. ${m.what}.`)}>${icon(m.id, 14)}<b>${esc(m.name)}</b><em>${kGas(m.paid)}</em></span>`).join("")}</div><span></span></div>
-    <div class="gas-rows">${rows.map(({ f, g }) => {
+    <div class="gas-rows">${rows.filter(r => r.g || !hidden.length).map(({ f, g }) => {
     if (!g) return `<a class="gas-row empty" href="#/gas/${f.id}"><span class="mono">${esc(f.name)}</span><span class="gas-track"></span><span class="gas-n">not measured</span></a>`;
-    const state = Math.max(0, Math.min(g.paid, g.state || 0)), run = g.paid - state;
-    return `<a class="gas-row" href="#/gas/${f.id}"${tipOf(`${f.short}, ${g.what}: ${n0(g.paid)} gas. ${marks.map(m => `${pctOf(g.paid, m.paid)}% of ${m.one}`).join(", ")}.`)}>
+    const state = Math.max(0, Math.min(g.paid, g.state || 0)), run = g.paid - state, broken = g.paid > top;
+    const first = broken && state ? Math.min(at(run), 97.8) : at(run);                 // after the break a bar shows what it ends with
+    return `<a class="gas-row" href="#/gas/${f.id}"${tipOf(`${f.short}, ${g.what}: ${n0(g.paid)} gas. ${marks.map(m => `${shareOf(g.paid, m.paid)} ${m.one}`).join(", ")}.${broken ? " The bar is broken: it goes on past the end of the scale." : ""}`)}>
       <span class="mono">${esc(f.name)}${f.open ? "" : '<i class="keyed" title="only a role may call it"></i>'}</span>
-      <span class="gas-track"><i class="run" style="width:${at(run)}%"></i>${state ? `<i class="made" style="width:${at(state)}%"></i>` : ""}</span>
-      <span class="gas-n"><b>${kGas(g.paid)}</b><small>${pctOf(g.paid, marks[1].paid)}%<span> of a swap</span></small></span></a>`; }).join("")}
+      <span class="gas-track${broken ? " cut" : ""}"><i class="run" style="width:${first}%"></i>${state ? `<i class="made" style="width:${broken ? 100 - first : at(state)}%"></i>` : ""}</span>
+      <span class="gas-n"><b>${kGas(g.paid)}</b><small>${g.paid >= 10 * marks[1].paid ? `${n0(g.paid / marks[1].paid)}x<span> a swap</span>` : `${pctOf(g.paid, marks[1].paid)}%<span> of a swap</span>`}</small></span></a>`; }).join("")}
       <div class="gas-lines" aria-hidden="true">${heads.map(m => `<i class="of-${m.id}" style="left:${m.x}%"></i>`).join("")}</div></div>
+    ${hidden.length ? `<p class="gas-rest">${plural(hidden.length, "more function")} ${hidden.length === 1 ? "is" : "are"} not measured, so ${hidden.length === 1 ? "it has" : "they have"} no bar. The last card of “Function by function” names them.</p>` : ""}
   </div>
-  <div class="legend"><span class="marks">${marks.map(m => `<span class="of-${m.id}">${icon(m.id, 13)}${esc(m.name)}</span>`).join("")}</span><span><i class="sw run"></i>running the call</span><span><i class="sw made"></i>creating state that stays: a new balance, a new entry</span><span><i class="keyed"></i>only a role may call it</span></div>`;
+  <div class="legend"><span class="marks">${marks.map(m => `<span class="of-${m.id}">${icon(m.id, 13)}${esc(m.name)}</span>`).join("")}</span><span><i class="sw run"></i>running the call</span><span><i class="sw made"></i>creating state that stays: a new balance, a new entry</span><span><i class="keyed"></i>only a role may call it</span>${cut ? '<span><i class="sw broken"></i>broken bar: it goes on past the end of the scale, read its number</span>' : ""}</div>`;
 }
 
 /* ── one function: the three comparisons, its road through the forks, its situations ── */
@@ -97,13 +104,17 @@ function gasLive() {
     <p class="gas-say"><b>${esc(step.title)}.</b> ${esc(step.says)} <span class="muted">${esc(step.how)}.</span></p>
     ${gasField(GAS.step)}`;
 }
-const gasCards = () => gasDoors().slice().sort((a, b) => b.open - a.open || (gasAt(b, "amsterdam") || { paid: 0 }).paid - (gasAt(a, "amsterdam") || { paid: 0 }).paid).map(f => gasCard(f, GAS.step)).join("");
+const gasCards = () => gasDoors().slice().sort((a, b) => b.open - a.open || (gasAt(b, "amsterdam") || { paid: 0 }).paid - (gasAt(a, "amsterdam") || { paid: 0 }).paid).filter(f => !gasUnmeasured(GAS.step).includes(f)).map(f => gasCard(f, GAS.step)).join("") + gasRest(gasUnmeasured(GAS.step));
+const gasRest = xs => (xs.length ? `<section class="card gas-card empty gas-restcard"><header><h3>${plural(xs.length, "function")} not measured</h3></header>
+    <p class="small muted">No gas test calls them, so there is no figure. Write a test in <span class="mono">test/gas/</span> whose line begins with the function's name.</p>
+    <div class="chips">${xs.map(f => `<a class="chip mono" id="gas-${f.id}" href="#/fn/${f.id}"${tipOf(`${f.short}: ${f.open ? "anyone may call it" : "only a role may call it"}`)}>${esc(f.name)}${f.open ? "" : '<i class="keyed"></i>'}</a>`).join("")}</div></section>` : "");
 
 function pageGas(parts, m) {
   const g = D.gas;
-  if (!g) { m.innerHTML = `<div class="page">${sectionTitle("gas", "Gas")}<p class="lead">This review was made by a version of Forkproof that had no gas page.</p></div>`; return; }
+  if (!g) return laterPage(m, "gas", "Gas", "gas");
   const measured = gasMeasured();
   if (!gasDoors().some(f => gasAt(f, GAS.step))) GAS.step = "amsterdam";
+  const place = heatOpen(parts);
   const q = g.quality, marks = gasMarks("amsterdam");
   if (!measured.length) {
     m.innerHTML = `<div class="page">${sectionTitle("gas", "Gas")}<p class="lead">What every function costs from Glamsterdam on, beside a token transfer, a Uniswap swap and an OpenSea sale.</p>
@@ -121,16 +132,18 @@ function pageGas(parts, m) {
   const others = (g.others.amsterdam || []).filter(r => !/^coin transfer\b/.test(r.what));
   const old = Object.values(g.when).some(w => w.ledgerOld || w.testsOld);
   m.innerHTML = `<div class="page gas-page">${sectionTitle("gas", "Gas")}<p class="lead">${lead}</p>
+    ${g.readFrom ? `<div class="notice">The project has no ledger file, <span class="mono">audit/gas/ledger.txt</span>, so these figures are read from the tables of <a href="#/doc/${esc(g.readFrom)}">${esc(g.readFrom)}</a>. Those tables do not say which code they measured. <span class="mono">gas_table.py</span> writes the file, and this page then says when a figure is old.</div>` : ""}
     ${old ? `<div class="notice bad">The contracts changed since these figures were measured. Run <span class="mono">gas_table.py</span> again before you rely on one.</div>` : ""}
     <div class="grid g4">
       ${q ? `<div class="card tile" data-tone="gas"><div class="label">${icon("gas")}A usual call</div><div class="value">${esc(q.title)}</div><div class="sub">${q.share}% of a Uniswap swap: ${esc(q.says)}</div></div>` : ""}
       <div class="card tile" data-tone="map"><div class="label">${icon("swap")}Calls under a swap</div><div class="value">${under} <span class="muted small">of ${openOnes}</span></div><div class="sub">of the calls anyone may send, under Glamsterdam's rules</div></div>
       ${all ? `<div class="card tile" data-tone="forks"><div class="label">${icon("layers")}Paid for new state</div><div class="value">${pctOf(made, all)}%</div><div class="sub">of the gas of these calls creates storage that stays, which Glamsterdam prices apart</div></div>` : ""}
-      ${costly ? `<div class="card tile" data-tone="checks"><div class="label">${icon("alert")}The dearest one</div><div class="value mono gas-name">${esc(costly.name)}</div><div class="sub">${n0(gasAt(costly, "amsterdam").paid)} gas, ${pctOf(gasAt(costly, "amsterdam").paid, marks[1].paid)}% of a Uniswap swap</div></div>` : ""}
+      ${costly ? `<div class="card tile" data-tone="checks"><div class="label">${icon("alert")}The dearest one</div><div class="value mono gas-name">${esc(costly.name)}</div><div class="sub">${n0(gasAt(costly, "amsterdam").paid)} gas, ${shareOf(gasAt(costly, "amsterdam").paid, marks[1].paid)} a Uniswap swap</div></div>` : ""}
     </div>
     <h2>Every function, on one scale</h2>
     <p class="lead">The bars are the project's functions. The three lines are the calls everybody knows. Change the rules to see each one move.</p>
     <div class="card" id="gas-live">${gasLive()}</div>
+    ${heatRows().length ? heatSection() : ""}
     <h2>Function by function</h2>
     <p class="lead">Each ring is one comparison. A full ring is 100%; what goes past it starts a second ring inside. Under them, the same call on its way through the upgrades.</p>
     <div class="grid gas-grid" id="gas-cards">${gasCards()}</div>
@@ -145,8 +158,9 @@ function pageGas(parts, m) {
     ${others.length ? `<h2>Beside the functions</h2><div class="card">${bars(others.map(r => ({ label: r.what, value: r.paid, show: n0(r.paid), cls: "tone" })), { plain: true, wide: true })}</div>` : ""}
     ${reads.length ? `<h2>The reads</h2><p class="lead">A read costs nothing to a person or an app. This is what it adds to another contract that calls it.</p><div class="card">${bars(reads.map(f => { const c = f.calls.amsterdam; return { label: f.name, value: c.median, show: n0(c.median), cls: "tone", href: `#/fn/${f.id}`, tip: `the middle one of ${n0(c.calls)} calls in the tests` }; }).sort((a, b) => b.value - a.value), { wide: true })}</div>` : ""}
     ${gasKnown()}</div>`;
-  const to = parts[1] && $(`#gas-${CSS.escape(parts[1])}`);
-  if (to) requestAnimationFrame(() => { to.scrollIntoView({ block: "center" }); to.classList.add("found"); });
+  const to = place ? $(place) : parts[1] && $(`#gas-${CSS.escape(parts[1])}`);
+  if (to && place) requestAnimationFrame(() => (to.previousElementSibling.previousElementSibling || to).scrollIntoView({ block: "start" }));
+  else if (to) requestAnimationFrame(() => { to.scrollIntoView({ block: "center" }); to.classList.add("found"); });
 }
 /* where the three calls come from: what they are, on which block, and the ones beside them */
 function gasKnown() {

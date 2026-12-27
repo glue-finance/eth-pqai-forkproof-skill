@@ -380,15 +380,16 @@ def run(index, project, dep, checks, docs, roadmap):
     say("S-TESTS", "yes" if not unreached else "no" if len(unreached) == len(changing) else "partly",
         ("No function changes state." if not changing else f"A test reaches the {_changing(len(changing))}." if len(changing) == 1 else f"A test reaches each of the {_changing(len(changing))}.") if not unreached else
         f"No test reaches {len(unreached)} of {_changing(len(changing))}: {_list([e['short'] for e in unreached])}.", [e["fn"] for e in unreached])
-    ledger = next((x for x in docs["expected"] if x["path"].endswith("FINDINGS.md")), None)
+    fpath = project.doc("findings")
+    ledger = next((x for x in docs["expected"] if x["path"] == fpath), None)
     openf = docs["findings"]["open"]
     if openf:
         grave = [f for f in openf if re.search(r"critical|high", str(f.get("severity", "")), re.I)]
         say("S-AUDIT", "no" if grave else "partly", f"{_n(len(openf), 'finding')} open: {', '.join(str(f.get('id', '')) + ' ' + str(f.get('title', '')) for f in openf[:3])}.")
     elif not ledger or not ledger["exists"] or ledger["placeholders"]:
-        say("S-AUDIT", "unknown", "No audit is recorded in `audit/FINDINGS.md`: an empty list says nothing about the code.")
+        say("S-AUDIT", "unknown", f"No audit is recorded in `{fpath}`: an empty list says nothing about the code.")
     else:
-        say("S-AUDIT", "partly", "`audit/FINDINGS.md` records an audit and no open finding. Only the builder can say whether somebody who did not write "
+        say("S-AUDIT", "partly", f"`{fpath}` records an audit and no open finding. Only the builder can say whether somebody who did not write "
             "the code audited it, and at which commit.")
     owed = roadmap["summary"].get("scheduledOwed", 0)
     say("S-FORKS", "partly" if owed else "yes", f"{_n(owed, 'scheduled change touches', 'scheduled changes touch')} the code and {'has' if owed == 1 else 'have'} no answer yet." if owed else

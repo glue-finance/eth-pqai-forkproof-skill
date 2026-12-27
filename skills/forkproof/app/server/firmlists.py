@@ -105,8 +105,15 @@ def every():
     return [sweep()] + firms()
 
 
-def path_of(lst):
-    return SWEEP if lst["key"] == "sweep" else f"{FOLDER}/{lst['key']}.md"
+def folder_of(project=None):
+    """The folder of the firms' lists: the standard one, or the one the project names (`documents.firms`)."""
+    return project.doc("firms").rstrip("/") if project is not None else FOLDER
+
+
+def path_of(lst, project=None):
+    if lst["key"] == "sweep":
+        return project.doc("sweep") if project is not None else SWEEP
+    return f"{folder_of(project)}/{lst['key']}.md"
 
 
 def title_of(lst, topic):
@@ -164,9 +171,28 @@ def _names(text):
     return re.findall(r"[A-Za-z_]\w*", re.sub(r"[`*]", "", text))
 
 
-def judge(value, tests, findings, why):
-    """What an answer lacks, or nothing. `tests` are the ids and names of the test tree, `None` when it was not read."""
+NAMED_IDS = re.compile(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?((?:[A-Z][A-Za-z0-9]*\d[a-z]?_)+)")
+
+
+def known_tests(tests):
+    """Every word that names a test: its id, its function's name, each further id its name carries (`test_G53_G54_...`
+    measures the two rows `G53` and `G54` in one transaction), and an id without its letter (`VW7` names its parts `VW7a`
+    and `VW7b`)."""
+    out = set()
+    for t in tests:
+        out.update(x for x in (t.get("id"), t.get("name")) if x)
+        m = NAMED_IDS.match(t.get("name") or "")
+        if m:
+            out.update(x for x in m.group(1).split("_") if x)
+    return out | {re.sub(r"[a-z]$", "", x) for x in out if re.match(r"^[A-Z][A-Za-z0-9]*\d[a-z]$", x)}
+
+
+def judge(value, tests, findings, why, prefix="F", names=None):
+    """What an answer lacks, or nothing. `tests` are the ids and names of the test tree, `None` when it was not read.
+    `prefix` is the letters of the project's finding ids, `names` the project's own names of the three documents an answer
+    can point to."""
     verdict, named, reason, _ = value
+    names = names or {"findings": "audit/FINDINGS.md", "why": "audit/WHY.md", "security": "audit/SECURITY.md"}
     bare = re.sub(r"[-–—`\s.]", "", reason)
     if verdict not in VERDICTS:
         return f"the verdict is `{verdict}`. Write one of: {', '.join(VERDICTS)}"
@@ -180,28 +206,32 @@ def judge(value, tests, findings, why):
         what = "reason" if verdict == "N/A" else "account of what was read"
         return f"`{verdict}` says `{reason.strip()}`, too short to be checked: write the {what} in a sentence" if bare else f"`{verdict}` gives no {what}"
     if verdict == "OPEN FINDING":
-        ids = re.findall(r"\bF-\d+", named + " " + reason)
-        return "" if ids and all(x in findings for x in ids) else "`OPEN FINDING` names no finding of audit/FINDINGS.md"
+        ids = re.findall(r"\b" + re.escape(prefix) + r"-\d+", named + " " + reason)
+        return "" if ids and all(x in findings for x in ids) else f"`OPEN FINDING` names no finding of {names['findings']}"
     if verdict == "BY DESIGN":
         ids = re.findall(r"\bWHY-\d+", named + " " + reason)
         if (not ids and "section 7" not in reason) or any(x not in why for x in ids):
-            return "`BY DESIGN` names no entry of audit/WHY.md and no point of section 7 of audit/SECURITY.md"
+            return f"`BY DESIGN` names no entry of {names['why']} and no point of section 7 of {names['security']}"
     return ""
 
 
 def run(index, project):
     """Every list with this project's answers. `problems` are answers that do not stand; `open` counts rows with no answer."""
-    tests = {t[k] for t in index.get("tests", []) for k in ("id", "name") if t.get(k)} if index.get("testsOk", True) else None
-    findings = set(re.findall(r"\bF-\d+", _read(os.path.join(project.root, "audit", "FINDINGS.md")) or ""))
-    why = set(re.findall(r"\bWHY-\d+", _read(os.path.join(project.root, "audit", "WHY.md")) or ""))
+    tests = known_tests(index.get("tests", [])) if index.get("testsOk", True) else None
+    prefix = project.finding
+    names = {"findings": project.doc("findings"), "why": project.doc("why"), "security": project.doc("security")}
+    # a finding is known by its entry in the ledger or by its row in the security document's own table of findings
+    findings = set(re.findall(r"\b" + re.escape(prefix) + r"-\d+", (_read(os.path.join(project.root, names["findings"])) or "")
+                              + (_read(os.path.join(project.root, names["security"])) or "")))
+    why = set(re.findall(r"\bWHY-\d+", _read(os.path.join(project.root, names["why"])) or ""))
     code = "\n".join(re.sub(r"(?s)/\*.*?\*/|//[^\n]*", "", _read(p if os.path.isabs(p) else os.path.join(project.root, p)) or "") for p in project.sources(project.src))
     out = {"lists": [], "problems": []}
     for lst in every():
-        rel = path_of(lst)
+        rel = path_of(lst, project)
         text = _read(os.path.join(project.root, rel))
         got, unknown = answers(lst, text) if text is not None else ({}, [])
         bad, rows, count = [], [], {v: 0 for v in list(VERDICTS.values()) + ["open"]}
-        faults = {k: judge(v, tests, findings, why) for k, v in got.items() if v[0]}
+        faults = {k: judge(v, tests, findings, why, prefix, names) for k, v in got.items() if v[0]}
         for k in got:
             if k.startswith("all:") and not faults.get(k):
                 if got[k][0] != "N/A":
@@ -237,7 +267,8 @@ def link(src, path=""):
     return f"https://github.com/{src['repo']}/{'blob' if path else 'tree'}/{src['commit']}{'/' + path if path else ''}"
 
 
-def index_text(state):
+def index_text(state, project=None):
+    sweep_from_here = os.path.relpath(project.doc("sweep"), folder_of(project)).replace(os.sep, "/") if project is not None else "../SWEEP.md"
     out = ["# The audit firms' public lists, answered", "",
            "**None of these firms audited this project.** Each file answers, row by row, the questions a firm published. Written by",
            "`npx forkproof auditors --index`; do not edit it by hand.", "",
@@ -248,7 +279,7 @@ def index_text(state):
         if x["started"]:
             row_ = [x["total"]] + [x["count"][k] for k in ("safe", "new", "read", "design", "na", "finding", "open")]
             total = [a + b for a, b in zip(total, row_)]
-            file = "../SWEEP.md" if x["key"] == "sweep" else x["key"] + ".md"
+            file = sweep_from_here if x["key"] == "sweep" else x["key"] + ".md"
             src = "<br>".join(f"[{s['repo']}]({link(s)}) `{s['commit'][:7]}`, {s['licence']}" for s in x["sources"]) or "the skill's bug classes"
             out.append(f"| [{x['firm']}]({file}) | " + " | ".join(map(str, row_)) + f" | {src} |")
     out.append("| **All** | " + " | ".join(f"**{n}**" for n in total) + " |  |")
@@ -256,5 +287,6 @@ def index_text(state):
 
 
 def index_problem(project, state):
-    have = _read(os.path.join(project.root, FOLDER, "README.md"))
-    return have is not None and have != index_text(state) and f"{FOLDER}/README.md: its counts are not the counts of the lists: run `auditors.py --index`"
+    folder = folder_of(project)
+    have = _read(os.path.join(project.root, folder, "README.md"))
+    return have is not None and have != index_text(state, project) and f"{folder}/README.md: its counts are not the counts of the lists: run `auditors.py --index`"

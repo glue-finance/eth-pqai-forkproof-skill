@@ -43,14 +43,20 @@ import firmlists
 import tests_list
 
 HEAD = "| Id | What must hold | Verdict | Tests | Why, or what was read |\n| --- | --- | --- | --- | --- |"
-RULES = """Verdicts: `ALREADY SAFE` (name the test that holds it) · `NEW COVERAGE` (name the test written for this row) · `READ` (no test can say
+RULES_F = """Verdicts: `ALREADY SAFE` (name the test that holds it) · `NEW COVERAGE` (name the test written for this row) · `READ` (no test can say
 it: what was read, and what it showed) · `BY DESIGN` (name the `WHY-n`) · `N/A` (why the app has no such thing) · `OPEN FINDING` (name
 the `F-n`). A row without a verdict is still open. One row `all` with `N/A` and its reason answers a whole topic.
 `npx forkproof auditors --next` shows what to try for the next rows."""
-CACHE = firmlists.FOLDER + "/.cache"
 
 
-def intro(lst):
+def cache_of(project):
+    """Where a fetched copy of a firm's files rests (git ignores it): beside the lists."""
+    return firmlists.folder_of(project) + "/.cache"
+
+
+def intro(lst, finding="F"):
+    """The head of a list's document. `finding` is the letters of the project's finding ids (`F`, or its own)."""
+    RULES = RULES_F.replace("`F-n`", f"`{finding}-n`")
     if lst["key"] == "sweep":
         return ("# The sweep\n\nEvery class of bug that Forkproof knows, answered for this project: one row for one class, one table for one file of "
                 f"`references/audit/bug-classes/`. File 18 has no table: it holds ways to look, not things that must hold.\n\n{RULES}\n")
@@ -76,11 +82,11 @@ def section(lst, topic, hints):
 
 def start(project, lists, state):
     for lst in lists:
-        rel = firmlists.path_of(lst)
+        rel = firmlists.path_of(lst, project)
         path, text = os.path.join(project.root, rel), read(os.path.join(project.root, rel))
         hints = {t["key"]: t["none"] for t in next(x for x in state["lists"] if x["key"] == lst["key"])["topics"] if t["none"]}
         if text is None:
-            write(path, intro(lst) + "\n" + "\n".join(section(lst, t, hints) for t in firmlists.ordered(lst)))
+            write(path, intro(lst, project.finding) + "\n" + "\n".join(section(lst, t, hints) for t in firmlists.ordered(lst)))
             print(f"wrote       {rel}: {len(lst['rows'])} rows to answer")
             continue
         have, added = listed(lst, text), 0
@@ -137,11 +143,11 @@ def fetch(project, lists):
     """The firms' own Markdown and JSON at the pinned commit. Read as text only: nothing of it is run."""
     for lst in lists:
         for s in lst["sources"]:
-            to = os.path.join(project.root, CACHE, lst["key"], s["repo"].replace("/", "__"))
+            to = os.path.join(project.root, cache_of(project), lst["key"], s["repo"].replace("/", "__"))
             if os.path.isdir(to):
                 print(f"kept        {os.path.relpath(to, project.root)}")
                 continue
-            write(os.path.join(project.root, CACHE, ".gitignore"), "*\n")
+            write(os.path.join(project.root, cache_of(project), ".gitignore"), "*\n")
             try:
                 with urllib.request.urlopen(f"https://codeload.github.com/{s['repo']}/tar.gz/{s['commit']}", timeout=60) as res:
                     data = res.read(200_000_001)
@@ -202,8 +208,8 @@ def main():
     if a.next is not None:
         return show_next(lists, state, int(a.next) if a.next.isdigit() else 5)
     if a.index:
-        write(os.path.join(project.root, firmlists.FOLDER, "README.md"), firmlists.index_text(state))
-        print(f"wrote       {firmlists.FOLDER}/README.md")
+        write(os.path.join(project.root, firmlists.folder_of(project), "README.md"), firmlists.index_text(state, project))
+        print(f"wrote       {firmlists.folder_of(project)}/README.md")
         return None
     for p in state["problems"]:
         print("WRONG ANSWER  " + p)

@@ -3,7 +3,9 @@ computer. It asks one address outside, GitHub's, and only when the reader names 
 
   GET  /                 the app (web/index.html and the files beside it)
   GET  /api/about        which project this is, and whether it is the skill's example
-  GET  /api/stamp        a number that changes when a source, a test, a document or an answer changes
+  GET  /api/stamp        the name of the review that is served, which changes when a new reading is ready, and the steps
+                         of the reading that runs
+  GET  /api/progress     the steps of the reading that runs, with their seconds (server/progress.py)
   GET  /api/index        everything the pages show: the index, the checks, the dependency map, the forks, the plan
   GET  /api/file?path=   one Solidity file of the project, with the SHA-256 of its bytes on disk
   GET  /api/doc?path=    one Markdown document of the project
@@ -11,8 +13,17 @@ computer. It asks one address outside, GitHub's, and only when the reader names 
   GET  /api/others       the other projects this app has read, for looking and comparing
   POST /api/import       read another project's published review from GitHub (server/others.py). `of=<its id>` on the
                          addresses above then answers for that project, for reading only
+  GET  /api/marks        the reader's own marks and the code they started from (.forkproof/marks.json, server/marks.py)
+  GET  /api/find?q=      the lines of the contracts, the tests and the documents that hold these words (server/find.py)
   POST /api/answer       the reader's answer to a check: written to .forkproof/review.json in the project
+  POST /api/mark         one mark of the reader (checked, a question, wrong) with its note: written to .forkproof/marks.json
+  POST /api/baseline     the code as it is now becomes the one the Changes page compares with: written to the same file
   POST /api/leave        the example closes, because a real project takes its address; any other project refuses
+
+The project is read in the background, never inside a request. A page that opens before the first reading ends waits for
+it and draws its steps. When the app starts on a project it has shown before, it serves the review of that time at once,
+under a line that says from when it is, and reads the project again meanwhile (server/kept.py). A change of a file starts
+a new reading; the page keeps the review it has until the new one is ready.
 
 The example is there to be looked at before a person has a project. When the app starts on a real project and finds
 the example at its address, the example closes and the project is shown there: a page left open on the example turns to
@@ -25,7 +36,6 @@ import hashlib
 import http.client
 import json
 import os
-import re
 import secrets
 import threading
 import time
@@ -37,12 +47,19 @@ import checks
 import crops
 import depend
 import docs
+import find
 import firmlists
 import gas
 import indexer
+import kept
+import marks
 import others
+import passages
 import plan
+import progress
 import roadmap
+import tour
+import versions
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
@@ -50,26 +67,35 @@ WEB = os.path.join(APP, "web")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 STATIC = {"/" + n: (n, TYPES[os.path.splitext(n)[1]]) for n in sorted(os.listdir(WEB)) if os.path.splitext(n)[1] in TYPES}
 STATIC["/"] = STATIC["/index.html"]
-with open(os.path.join(os.path.dirname(APP), "SKILL.md"), encoding="utf-8") as _fh:
-    VERSION = re.search(r'version: "?([^"\s]+)', _fh.read()).group(1)      # written once, in the header of SKILL.md
+VERSION = versions.RUNNING                                                  # written once, in the header of SKILL.md
 APP_ID = "forkproof-review"
 
 
-def build_all(project, index=None):
-    """Everything the pages and the report show, for one state of the project."""
-    index = index or indexer.build(project)
+def build_all(project, index=None, say=None):
+    """Everything the pages and the report show, for one state of the project. `say` hears the steps (progress.py)."""
+    say = say or progress.QUIET
+    index = index or indexer.build(project, say=say)
     if not index.get("ok"):
-        return {"ok": False, "errors": index.get("errors", []), "how": index.get("how", ""),
+        return {"ok": False, "version": VERSION, "errors": index.get("errors", []), "how": index.get("how", ""),
                 "project": {"root": project.root, "name": project.name, "kind": project.kind, "src": project.src, "test": project.test}}
+    say.step("review", "the audit checks")
     c = checks.run(index, project)
+    say.say("what the app needs besides the chain")
     d = depend.run(index, project)
+    say.say("the audit documents")
     dc = docs.run(index, project)
+    say.say("Ethereum's coming changes")
     r = roadmap.run(index, project, dc, c["hits"])
+    say.say("the test plan")
     p = plan.run(index, project, d, r, dc)
+    say.say("the CROPS level")
     cr = crops.run(index, project, d, c, dc, r)
+    say.say("gas")
     g = gas.run(index, project, r, c)
+    say.say("the auditors' lists, the reasons and the tour")
     return {"ok": True, "version": VERSION, "example": is_example(project), "sample": is_sample(index), "index": index,
-            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": firmlists.run(index, project)}
+            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": firmlists.run(index, project),
+            "passages": passages.run(index, project, dc), "tour": tour.run(index, project), "versions": versions.run(project)}
 
 
 def is_example(project):
@@ -86,16 +112,24 @@ def is_sample(index):
 
 
 class State:
+    """One project in the app: the review that is served, and the reading that runs in the background."""
+
     def __init__(self, project):
         self.project = project
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()                # what is served, and the files the page writes
         self.token = secrets.token_hex(16)
         self.id = hashlib.sha256(project.root.encode("utf-8")).hexdigest()[:16]     # tells the page that the project changed
+        self.progress = progress.Progress(kept.timing_get(project))
         self._index = None
-        self._index_stamp = None
+        self._index_stamp = None                    # the sources the index was read from
         self._all = None
-        self._all_stamp = None
         self._json = b""
+        self._read_stamp = None                     # the files the last reading began from
+        self._served = ""                           # the name of the review that is served: the page compares with it
+        self._thread = None
+        self._some = threading.Event()              # there is a review to serve
+        self._begin = threading.Lock()
+        self._begun = False
         self.others = others.Others(lambda: self._all or {})
 
     def source_stamp(self):
@@ -123,8 +157,9 @@ class State:
 
     def stamp(self):
         p = self.project
-        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p))
+        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p))
         for extra in (os.path.join(p.root, ".forkproof", "review.json"), os.path.join(p.root, ".forkproof", "dependencies.json"),
+                      os.path.join(p.root, versions.STAMP),
                       os.path.join(p.root, ".gitignore"), os.path.join(APP, "knowledge", "checks.json"), os.path.join(APP, "knowledge", "dependencies.json"),
                       os.path.join(APP, "knowledge", "crops.json"), os.path.join(p.root, "LICENSE"), os.path.join(p.root, "script"), os.path.join(p.root, "scripts")):
             try:
@@ -133,26 +168,91 @@ class State:
                 pass
         return f"{self.source_stamp()}:{t:.3f}"
 
-    def payload(self):
+    def begin(self):
+        """Once: show the review of the last run, if one was kept, and start reading the project."""
+        with self._begin:
+            if self._begun:
+                return
+            data, at = kept.review_get(self.project)
+            if data is not None:
+                # the review as the app showed it last, under the day it is from. It is never served as the project of now
+                data.update(stamp=f"kept:{at:.0f}", token=self.token, projectId=self.id, asOf={"at": at})
+                with self.lock:
+                    self._all, self._index, self._served = data, data.get("index"), data["stamp"]
+                    self._json = json.dumps(data, separators=(",", ":")).encode("utf-8")
+                self._some.set()
+            self._begun = True
+        self.ensure()
+
+    def ensure(self):
+        """Start a reading when the files are not the ones the last reading began from. One reading at a time."""
         with self.lock:
+            if self._thread and self._thread.is_alive():
+                return
+            if self.stamp() == self._read_stamp:
+                return
+            self.progress.start("first" if not self._json else "again" if (self._all or {}).get("asOf") else "change")
+            self._thread = threading.Thread(target=self._read, daemon=True)
+            self._thread.start()
+
+    def _read(self):
+        """One reading of the project, in a thread of its own. What is served changes at its end, in one step."""
+        say, ss, st, index = self.progress, "", "", None
+        try:
             ss, st = self.source_stamp(), self.stamp()
-            if self._index is None or ss != self._index_stamp:
-                self.project.__init__(self.project.root)  # the configuration may have changed
-                self._index = indexer.build(self.project)
-                self._index_stamp = ss
-                self._all_stamp = None
-            if self._all_stamp != st:
-                self._all = build_all(self.project, self._index)
-                self._all["stamp"] = st
-                self._all["token"] = self.token
-                self._all["projectId"] = self.id
-                self._json = json.dumps(self._all, separators=(",", ":")).encode("utf-8")
-                self._all_stamp = st
-            return self._json
+            if self._index_stamp == ss and self._index is not None:
+                index = self._index
+                for name in ("compile", "walk", "tests"):
+                    say.skip(name, "no contract and no test changed")
+            else:
+                self.project.__init__(self.project.root)                # the configuration may have changed
+                index = indexer.build(self.project, say=say)
+            data = build_all(self.project, index, say)
+        except Exception as e:  # the page shows the sentence; the next change of a file starts a new reading
+            p = self.project
+            data = {"ok": False, "version": VERSION, "errors": [f"The app could not read the project: {type(e).__name__}: {e}"], "how": "",
+                    "project": {"root": p.root, "name": p.name, "kind": p.kind, "src": p.src, "test": p.test}}
+        say.step("pack")
+        data.update(stamp=st, token=self.token, projectId=self.id)
+        raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
+        with self.lock:
+            self._all, self._json, self._read_stamp, self._served = data, raw, st, st
+            if index is not None:
+                self._index, self._index_stamp = index, ss
+        self._some.set()
+        took = say.end()
+        if data.get("ok"):
+            kept.review_put(self.project, raw)
+            if all(name in took for name, _ in progress.STEPS):
+                kept.timing_put(self.project, took)
+
+    def payload(self):
+        """The review that is served. Only the first reading of a project that was never shown makes a page wait."""
+        self.begin()
+        self.ensure()
+        self._some.wait()
+        return self._json
+
+    def status(self):
+        """What a page asks every two seconds: is the review it holds still the one that is served, and what is being read?"""
+        self.begin()
+        self.ensure()
+        now = self.progress.snapshot()
+        return {"stamp": self._served, "projectId": self.id, "marks": marks.stamp(self.project), "reading": now if now["reading"] else None}
 
     def answer(self, body):
         with self.lock:
             return write_answer(self.project, body)
+
+    def mark(self, body):
+        with self.lock:
+            return marks.write(self.project, body)
+
+    def baseline(self, body):
+        with self.lock:
+            if not self._index or not self._index.get("ok") or self._index_stamp is None:
+                return {"ok": False, "error": "the code is still being read: try again when the reading has ended"}
+            return marks.baseline(self.project, self._index, clear=body.get("clear") is True)
 
 
 def write_answer(project, body):
@@ -200,8 +300,11 @@ def handler_for(state, port):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):      # the page was closed or drawn again while it loaded
+                self.close_connection = True
 
         def _host_ok(self):
             if self.headers.get("Host", "") not in allowed_hosts:
@@ -220,7 +323,9 @@ def handler_for(state, port):
                     with open(os.path.join(WEB, name), "rb") as fh:
                         return self._send(200, fh.read(), ctype)
                 if url.path == "/api/stamp":
-                    return self._send(200, {"stamp": state.stamp(), "projectId": state.id})
+                    return self._send(200, state.status())
+                if url.path == "/api/progress":
+                    return self._send(200, state.progress.snapshot())
                 if url.path == "/api/about":
                     return self._send(200, {"app": APP_ID, "version": VERSION, "name": state.project.name,
                                             "example": is_example(state.project), "token": state.token})
@@ -236,6 +341,10 @@ def handler_for(state, port):
                     return self._send(404, {"ok": False, "error": "not found"})
                 if url.path == "/api/index":
                     return self._send(200, state.payload())
+                if url.path == "/api/find":
+                    return self._send(200, find.run(state.project, state._index, q.get("q", [""])[0]))
+                if url.path == "/api/marks":
+                    return self._send(200, marks.read(state.project))
                 if url.path == "/api/file":
                     return self._send(200, indexer.file_payload(state.project, q.get("path", [""])[0]))
                 if url.path in ("/api/doc", "/api/ref"):
@@ -267,7 +376,8 @@ def handler_for(state, port):
                 self._send(200, {"ok": True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return None
-            if path not in ("/api/answer", "/api/import"):
+            writers = {"/api/answer": state.answer, "/api/mark": state.mark, "/api/baseline": state.baseline}
+            if path not in writers and path != "/api/import":
                 return self._send(404, {"ok": False, "error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -276,7 +386,7 @@ def handler_for(state, port):
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
                 if path == "/api/import":
                     return self._send(200, {"ok": True, "of": state.others.bring(body.get("link"))})
-                return self._send(200, state.answer(body))
+                return self._send(200, writers[path](body))
             except others.Refused as e:
                 return self._send(200, {"ok": False, "error": str(e)})
             except (ValueError, OSError, AttributeError) as e:
@@ -302,15 +412,17 @@ def _close_example(port):
         return False
 
 
-def serve(project, port=4680, tries=20):
+def serve(project, port=4680, tries=20, echo=None):
     """Start the server on the first free port from `port`, or in the example's place when the example is met first.
     Returns (server, port, state, whether the example was replaced). Raises the last OSError when no port opened: a
-    PermissionError when this program may not open one at all, which is what an AI's sandbox usually answers."""
+    PermissionError when this program may not open one at all, which is what an AI's sandbox usually answers.
+    `echo` prints one line for each step of a reading."""
     state = State(project)
+    state.progress.echo = echo                                  # one line for each step of a reading, for a terminal
     last = None
     for p in range(port, port + tries):
         try:
-            return _listen(state, p), p, state, False
+            return _started(state, p), p, state, False
         except OSError as e:
             last = e
         if isinstance(last, PermissionError):                   # a sandbox: there is nobody at this port to ask
@@ -319,11 +431,18 @@ def serve(project, port=4680, tries=20):
             continue
         for _ in range(50):                                     # the example lets go of the port within a moment
             try:
-                return _listen(state, p), p, state, True
+                return _started(state, p), p, state, True
             except OSError as e:
                 last = e
                 time.sleep(0.1)
     raise last
+
+
+def _started(state, port):
+    """The server at a port, with the reading of the project begun: it does not wait for a page to ask."""
+    httpd = _listen(state, port)
+    threading.Thread(target=state.begin, daemon=True).start()
+    return httpd
 
 
 def _listen(state, port):

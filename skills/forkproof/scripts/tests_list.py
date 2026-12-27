@@ -33,10 +33,21 @@ from _common import open_project, read, write
 
 # forge runs every function whose name starts with test, invariant or statefulFuzz; a prover runs `check_...` and
 # `prove_...`, so a helper's `check()` or `checkpoint()` is no test
-FN = re.compile(r"^\s*function\s+((?:test|invariant|statefulFuzz|check_|prove_)\w*)\s*\(([^)]*)\)")
+FN = re.compile(r"^\s*function\s+((?:test|invariant|statefulFuzz|check_|prove_)\w*)\s*\(([^)]*)(\)?)")
 ID = re.compile(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?([A-Z][A-Za-z0-9]*\d[a-z]?)(?:_|$)")
 FAMILY = re.compile(r"^([A-Z][A-Za-z0-9]*?)\d+[a-z]?$")        # `V4D18` is number 18 of the family `V4D`
 OUT = os.path.join("audit", "TESTS-LIST.md")
+# what a project writes by hand in the list (how to run the suites, what a profile is for, a table of its harness) stands
+# between these two lines; the generator writes everything else and leaves that part as it is
+KEPT_OPEN = "<!-- written by hand: tests_list.py keeps what stands between this line and the next one like it -->"
+KEPT_CLOSE = "<!-- end of the part written by hand -->"
+
+
+def kept_of(text):
+    """The part of an existing list its project wrote by hand ("" when there is none)."""
+    if not text or KEPT_OPEN not in text or KEPT_CLOSE not in text.split(KEPT_OPEN, 1)[1]:
+        return ""
+    return text.split(KEPT_OPEN, 1)[1].split(KEPT_CLOSE, 1)[0].strip("\n")
 
 
 def kind_of(name, params):
@@ -44,10 +55,10 @@ def kind_of(name, params):
         return "coverage walk"
     if name.startswith(("invariant", "statefulFuzz")):
         return "invariant"
+    if name.startswith(("check_", "prove_")):          # a prover's check takes its symbolic inputs as parameters
+        return "symbolic"
     if name.startswith("testFuzz") or params.strip():
         return "fuzz"
-    if name.startswith(("check", "prove")):
-        return "symbolic"
     return "unit"
 
 
@@ -211,9 +222,13 @@ def scan(project):
             m = FN.match(line)
             if not m:
                 continue
-            name, params = m.group(1), m.group(2)
-            head = " ".join(code[i:i + 4])
-            if not re.search(r"\b(public|external)\b", head):
+            name, params, k = m.group(1), m.group(2), i
+            while not m.group(3) and ")" not in params and k + 1 < len(code) and k < i + 40:
+                k += 1                                    # the parameters run over several lines
+                params += " " + code[k]
+            params = params.split(")")[0]
+            head = " ".join(code[i:k + 4])
+            if not re.search(r"\b(public|external)\b", head.split("{")[0]):
                 continue
             if suite:
                 suite["tests"] += 1
@@ -291,7 +306,7 @@ def cell(text):
     return re.sub(r"(?<!\\)\|", r"\\|", " ".join(text.split()))
 
 
-def render(tests):
+def render(tests, kept=""):
     count = {}
     for t in tests:
         count[t["kind"]] = count.get(t["kind"], 0) + 1
@@ -299,11 +314,15 @@ def render(tests):
     parts = [f"{count[k]} {k}" + ("" if k in ("unit", "fuzz", "symbolic") or count[k] == 1 else "s") for k in order if k in count]
     L = ["# Tests list", "",
          "Generated from the test tree by `scripts/tests_list.py` of the `forkproof` skill. Do not edit it: change the",
-         "test's name or its notice, then run the script again. Search this file before you write a test.", "",
+         "test's name or its notice, then run the script again. Search this file before you write a test." + (
+             " The part between the two" if kept else ""),
+         *(["comment lines below is written by hand, and the script keeps it.", ""] if kept else [""]),
          f"{len(tests)} test{'' if len(tests) == 1 else 's'}" + (": " + ", ".join(parts) + "." if parts else "."), ""]
     if count.get("invariant", 0) > 1:
         L += ["This file counts test functions. `forge test` can print a smaller total: some versions of forge count the",
               "invariants of one contract as one test.", ""]
+    if kept:
+        L += [KEPT_OPEN, "", kept, "", KEPT_CLOSE, ""]
     fams = families(tests)
     if fams:
         L += ["## Families", "",
@@ -349,11 +368,11 @@ def main():
     a = ap.parse_args()
     project = open_project(a.project)
     tests = scan(project)
-    text = render(tests)
-    bad = problems(tests)
     path = os.path.join(project.root, OUT)
+    have = read(path)
+    text = render(tests, kept_of(have))
+    bad = problems(tests)
     if a.check:
-        have = read(path)
         stale = have is not None and have != text
         for b in bad + two_subjects(tests):
             print(b)

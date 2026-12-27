@@ -13,7 +13,8 @@ What it compares:
 
   - audit/TESTS-LIST.md with the test tree (tests_list.py --check), and the tests' ids and notices with the rules;
   - the functions, tests and findings the audit documents name with what exists, and the entry points with the rows of
-    section 3 of audit/SECURITY.md;
+    section 3 of audit/SECURITY.md (a project that keeps a document under a name of its own, or numbers its findings
+    under letters of its own, says so in .forkproof/config.json: `documents`, `ids`);
   - every WHY-n, G-n and F-n that a document or a comment of the code cites with the document that defines it;
   - audit/ATTACK-MAP.md, audit/ARCHITECTURE.md and audit/CLAIMS-MAP.md, each when the project has it: the tests, the
     functions and the outcomes they name, and the comments of the contracts with the claims that have an answer;
@@ -47,15 +48,48 @@ import tests_list
 import claims_map
 import gas_table
 import website
+import gas
+import tour
+import versions
 
 
 OUTCOMES = ("holds", "by design", "out of scope", "not testable", "open")
+ID_SHAPED = re.compile(r"(?<![\w`/.-])([A-Z][A-Za-z0-9]{0,7}?\d+[a-z]?)(?![\w/-])")
+TEST_SHAPED = re.compile(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_\w+$")
+
+
+def outcome_of(cell):
+    """The outcome a cell opens with, in small letters ("" when it opens with none of the five). What follows the word is the
+    project's own: a limit of the claim (`HOLDS FOR THE PRINCIPAL: ...`) and the reason."""
+    said = cell.strip("`* ").lower()
+    return next((o for o in sorted(OUTCOMES, key=len, reverse=True) if re.match(re.escape(o) + r"(?![a-z])", said)), "")
+
+
+def tests_named(cell, ids, suites, names=()):
+    """(the tests a cell names, the names that are meant as tests and are none). A test is named between backticks or bare
+    (`VW7`, VW7); a range names its two ends (`VW3 to VW9`, VW3–VW9); a name between backticks that is no test may be a
+    suite, a file or a proof, and is left alone unless it is written like a test."""
+    named, gone = [], []
+    ticked = re.findall(r"`([^`]+)`", cell)
+    bare = ID_SHAPED.findall(re.sub(r"`[^`]*`", " ", cell))
+    for t in ticked + bare:
+        t = t.strip()
+        if t in ids or re.sub(r"[a-z]$", "", t) in ids or t in suites:
+            named.append(t)
+        elif TEST_SHAPED.match(t) and any(re.match(re.escape(t) + r"[a-z]?_", n) for n in names):
+            named.append(t)                      # `check_VW7`: every test whose name opens so, the parts of one promise
+        elif TEST_SHAPED.match(t) or ID_SHAPED.fullmatch(t):
+            gone.append(t)
+    return named, gone
 
 
 def attack_map(project, tests):
-    """What audit/ATTACK-MAP.md says that is not so: a test that does not exist, a sixth outcome, an outcome without its proof."""
-    rel, out = "audit/ATTACK-MAP.md", []
-    ids = {t["id"] for t in tests if t["id"]} | {t["name"] for t in tests}
+    """What the attack map says that is not so: a test that does not exist, a sixth outcome, an outcome without its proof."""
+    rel, out = project.doc("attackMap"), []
+    ids = firmlists.known_tests(tests)        # ids, names, the further ids a name carries, an id without its letter
+    names = [t["name"] for t in tests]
+    suites = {t["suite"] for t in tests if t.get("suite")}
+    F = re.escape(project.finding)
     head = []
     for n, line in enumerate((read(os.path.join(project.root, rel)) or "").split("\n"), 1):
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))] if line.startswith("|") else []
@@ -65,27 +99,27 @@ def attack_map(project, tests):
         if not head:
             head = [c.lower() for c in cells]
             continue
-        if not {"attack", "tests", "outcome"} <= set(head) or len(cells) < len(head):
+        if not {"tests", "outcome"} <= set(head) or len(cells) < len(head):
             continue
         row = dict(zip(head, cells))
-        named, outcome, whole = re.findall(r"`([^`]+)`", row["tests"]), row["outcome"].strip("`* ").lower(), " ".join(cells)
-        for t in named:
-            if ids and t not in ids:
-                out.append(f"MISSING      {rel}:{n}: `{t}` is no test id of the test tree")
-        if outcome not in OUTCOMES:
-            out.append(f"NOT READ     {rel}:{n}: the outcome is `{row['outcome']}`. Write one of: {', '.join(OUTCOMES)}")
-        elif outcome == "holds" and not named:
+        outcome, whole = outcome_of(row["outcome"]), " ".join(cells)
+        named, gone = tests_named(row["tests"], ids, suites, names) if ids else ([], [])
+        for t in gone:
+            out.append(f"MISSING      {rel}:{n}: `{t}` is no test id of the test tree")
+        if not outcome:
+            out.append(f"NOT READ     {rel}:{n}: the outcome is `{row['outcome'][:60]}`. Open it with one of: {', '.join(OUTCOMES)}")
+        elif outcome == "holds" and not named and not gone and not re.search(r"`[^`]+`", row["tests"]):
             out.append(f"NO TEST      {rel}:{n}: the attack `holds` and the row names no test. Name one, or say `not testable` and what was read instead")
-        elif outcome == "open" and not re.search(r"\bF-\d+", whole):
-            out.append(f"NO FINDING   {rel}:{n}: the attack is `open` and the row names no finding: write its entry F-n in audit/FINDINGS.md")
-        elif outcome == "by design" and not re.search(r"\bWHY-\d+|section 7", whole):
-            out.append(f"NO REASON    {rel}:{n}: the attack is `by design` and the row names no entry of audit/WHY.md and no point of section 7 of audit/SECURITY.md")
+        elif outcome == "open" and not re.search(r"\b" + F + r"-\d+", whole):
+            out.append(f"NO FINDING   {rel}:{n}: the attack is `open` and the row names no finding: write its entry {project.finding}-n in {project.doc('findings')}")
+        elif outcome == "by design" and not re.search(r"\bWHY-\d+|section 7|§\s*[78]", whole):
+            out.append(f"NO REASON    {rel}:{n}: the attack is `by design` and the row names no entry of {project.doc('why')} and no point of section 7 of {project.doc('security')}")
     return out
 
 
 def architecture(project, index):
-    """(names audit/ARCHITECTURE.md gives that the code does not have, contracts of the code its first section leaves out)."""
-    rel = "audit/ARCHITECTURE.md"
+    """(names the architecture document gives that the code does not have, contracts of the code its first section leaves out)."""
+    rel = project.doc("architecture")
     text = read(os.path.join(project.root, rel))
     if text is None:
         return [], []
@@ -94,18 +128,59 @@ def architecture(project, index):
         have.setdefault(f["contract"], set()).add(f["name"])
     for d in index["decls"].values():
         have.setdefault(d.get("contract"), set()).add(d.get("name"))
+    # a contract with a fallback answers names it does not declare: the functions of the code it passes the call to
+    passes = {}
+    for e in index.get("runtime", []):
+        frm = (e.get("fromRef") or "").split(".")
+        if e.get("ok") and len(frm) == 2 and frm[1] == "fallback" and str(e["to"]) in index["functions"]:
+            passes.setdefault(frm[0], set()).add(index["functions"][str(e["to"])]["name"])
     gone, seen = [], set()
     for n, line in enumerate(text.split("\n"), 1):
         for name in re.findall(r"`([A-Za-z_]\w*\.[A-Za-z_]\w*)(?:\([^`]*\))?`", line):
             c = index["contracts"].get(name.split(".")[0])
-            if c and name not in seen and not any(name.split(".")[1] in have.get(x, ()) for x in [c["name"]] + list(c.get("linearNames") or []) + list(c.get("bases") or [])):
+            last = name.split(".")[1]
+            if c and name not in seen and not any(last in have.get(x, ()) for x in [c["name"]] + list(c.get("linearNames") or []) + list(c.get("bases") or [])):
+                if last in passes.get(c["name"], ()):
+                    continue
                 seen.add(name)
                 gone.append(f"MISSING      {rel}:{n}: `{name}` is no function and no variable of the code")
     first = re.search(r"(?ms)^## 1\..*?(?=^## |\Z)", text)
+    # a contract is listed by its name or by the file that declares it (`Vault`, `src/Vault.sol`)
     listed = set(re.findall(r"(?m)^\|\s*`([^`]+)`", first.group(0))) if first else set()
-    mine = {c["short"] for c in index["contracts"].values() if c["where"] == "src" and c["kind"] != "file"}
-    gone += [f"MISSING      {rel}, section 1: `{x}` is no contract of the code" for x in sorted(listed - mine)] if first else []
-    return gone, [f"TO WRITE     {rel}: the contract `{x}` has no row in section 1" for x in sorted(mine - listed)] if first else []
+    mine = {c["short"]: c for c in index["contracts"].values() if c["where"] == "src" and c["kind"] != "file"}
+    files = {c["file"] for c in index["contracts"].values() if c["where"] == "src"}
+    by_file = {}
+    for c in mine.values():
+        by_file.setdefault(c["file"], set()).add(c["short"])
+    said = set()
+    for x in listed:
+        if x in mine:
+            said.add(x)
+        elif x in by_file:
+            said |= by_file[x]
+        elif x.rstrip("/") and os.path.isdir(os.path.join(project.root, x)):
+            said |= {c["short"] for c in mine.values() if c["file"].startswith(x.rstrip("/") + "/")}
+    unknown = sorted(x for x in listed if x not in mine and x not in files and not os.path.exists(os.path.join(project.root, x)))
+    gone += [f"MISSING      {rel}, section 1: `{x}` is no contract and no file of the code" for x in unknown] if first else []
+    # a tree with many files may keep a contract's row in the README.md of the folder that holds its file, or of a folder
+    # above it that indexes its sub-folders (`hooks/Transport` in the README.md of `src/libs/`)
+    readme = {}
+
+    def named(folder):
+        if folder not in readme:
+            readme[folder] = set(re.findall(r"`(?:[\w.-]+/)*([A-Za-z_]\w*)(?:\.sol)?`", read(os.path.join(project.root, folder, "README.md")) or ""))
+        return readme[folder]
+
+    for c in mine.values():
+        folder = os.path.dirname(c["file"])
+        while folder:
+            if c["short"] in named(folder) or os.path.basename(c["file"])[:-4] in named(folder):
+                said.add(c["short"])
+                break
+            folder = os.path.dirname(folder)
+    todo = [f"TO WRITE     {rel}: the contract `{x}` has no row in section 1, and none in the README.md of its folder, `{os.path.dirname(mine[x]['file'])}/`, "
+            "or of a folder above it" for x in sorted(set(mine) - said)]
+    return gone, todo if first else []
 
 
 def main():
@@ -122,7 +197,7 @@ def main():
         for b in tests_list.problems(tests):
             out.append(b)
         have = read(os.path.join(project.root, tests_list.OUT))
-        if have is not None and have != tests_list.render(tests):
+        if have is not None and have != tests_list.render(tests, tests_list.kept_of(have)):
             out.append(f"OUT OF DATE  {tests_list.OUT}: run tests_list.py")
 
     index = indexer.build(project)
@@ -183,20 +258,31 @@ def main():
     # each gas table against its kept lines
     out += gas_table.stale(project)
 
+    # the guided tour and the ready-made gas mixes: a name the code or the ledger no longer has
+    out += [f"OUT OF DATE  {x}" for x in tour.missing(index, project)]
+    out += [f"OUT OF DATE  {x}" for x in gas.missing(project)]
+
     # answers written about code that changed since
     for h in C["hits"]:
         ans = h.get("answer")
         if ans and ans.get("stale"):
             out.append(f"ASK AGAIN    {h['rule']} in {h['short'] or h['file']}: the function changed after its answer of {ans.get('at', '?')}")
 
+    # the version the project was written with, beside the one that runs here
+    V = versions.run(project)
+    if V["state"] == "behind":
+        todo.append(f"TO DO ONCE   the project was written with forkproof {V['project']['version']}, and this is {V['app']}: version.py says what to do once")
+    elif V["state"] == "ahead":
+        out.append(f"OLDER SKILL  the project was written with forkproof {V['project']['version']}, newer than the {V['app']} that checks it here: update.py --apply")
+
     # what is still to write
     for e in D["expected"]:
         if not e["exists"]:
             todo.append(f"TO WRITE     {e['path']}: {e['what']}")
-        elif e.get("placeholders") and e["path"] != firmlists.SWEEP:   # its open rows are counted with the firms' lists above
+        elif e.get("placeholders") and e["path"] != project.doc("sweep"):   # its open rows are counted with the firms' lists above
             todo.append(f"TO WRITE     {e['path']}: {e['placeholders']} part{'s' if e['placeholders'] != 1 else ''} not answered yet")
     for n in D["unlisted"]:
-        todo.append(f"TO WRITE     audit/SECURITY.md: the entry point `{n}` has no row in section 3")
+        todo.append(f"TO WRITE     {project.doc('security')}: the entry point `{n}` has no row in section 3")
     if C["summary"]["fail"]:
         todo.append(f"TO ANSWER    {C['summary']['fail']} place{'s' if C['summary']['fail'] != 1 else ''} where an audit check says a rule is broken (review.py --check lists them)")
     if C["summary"]["open"] - C["summary"]["fail"] > 0:

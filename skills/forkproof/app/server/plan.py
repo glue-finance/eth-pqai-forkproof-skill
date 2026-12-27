@@ -50,13 +50,17 @@ def run(index, project, depend=None, roadmap=None, docs=None):
     # entry point its text begins with ("deposit, new holder"), with or without the contract's name before it
     gas_whats = [m.group(1).strip().strip("`") for m in re.finditer(r"^\|[^|\n]*\|([^|\n]*)\|\s*[\d,]+", gas_doc, re.M)]
 
+    gas_rows = [r["what"] for rows in gas.shown(project)[0].values() for r in rows]         # the rows the Gas page shows
+
     def gas_row(f):
         for what in gas_whats:
             if re.match(r"(?:\w+\.)?" + re.escape(f["name"]) + r"\b", what):
                 return what
-        return ""
+        return next((what for what in gas_rows if gas.belongs(what, f)), "")
     used_families = {}
     entry_ids = {int(x) for x in index.get("entryPoints", [])}
+    # how many entry points each test reaches, counted once: on a large project a test stands under many of them
+    width = {fn: len(entry_ids.intersection(t.get("reaches", []))) or 1 for fn, t in tests.items()}
     named_anywhere = set()
     for t in tests.values():
         named_anywhere.update(t.get("names", []))
@@ -157,7 +161,7 @@ def run(index, project, depend=None, roadmap=None, docs=None):
             "held" if (row or f["name"] in gas_names or f["short"] in gas_names) else "owed",
             f"the ledger's row \"{row}\"" if row else "")
 
-        fam = _family(mine, entry_ids, f["name"]) or _propose(f, used_families)
+        fam = _family(mine, width, f["name"]) or _propose(f, used_families)
         used_families[fam] = True
         held = sum(1 for i in items if i["state"] == "held")
         owed = sum(1 for i in items if i["state"] == "owed")
@@ -195,7 +199,7 @@ def run(index, project, depend=None, roadmap=None, docs=None):
                                           "next": next((s["n"] for s in ladder if s["state"] in ("todo", "partly")), None)}}
 
 
-def _family(mine, entry_ids=(), name=""):
+def _family(mine, width, name=""):
     """The id family of the tests aimed at an entry point. A suite named after the entry point weighs most; then a test
     that reaches few entry points weighs more than one that walks through many of them."""
     count = {}
@@ -203,7 +207,7 @@ def _family(mine, entry_ids=(), name=""):
     for t in mine:
         m = re.match(r"([A-Z][A-Za-z0-9]*?)\d+[a-z]?$", t.get("id") or "")
         if m:
-            n = sum(1 for x in t.get("reaches", []) if x in entry_ids) or 1
+            n = width.get(t["fn"], 1)
             named = low and (low in t.get("suite", "").lower() or low in os.path.basename(t.get("file", "")).lower())
             count[m.group(1)] = count.get(m.group(1), 0) + (20.0 if named else 1.0) / (n * n)
     return max(sorted(count), key=count.get) if count else ""
@@ -308,14 +312,15 @@ def _ladder(index, project, entries, roadmap, docs, inv_tests, walks):
           "audit/TESTS-LIST.md exists" if listed else "audit/TESTS-LIST.md is not generated yet"])
     # A hostile contract or a reference counts when a test file of the project USES it. The installed kit holds both
     # from the first day, and a file that only declares one shows nothing about the app.
-    texts = {}
+    words = {}                                      # each test file as the set of its words, read once
     for path in project.sources(project.test or "test"):
-        texts[path.replace(os.sep, "/")] = _read(path if os.path.isabs(path) else os.path.join(root, path))
+        home = path.replace(os.sep, "/")
+        if "/kit/" not in "/" + home:
+            words[home] = set(re.findall(r"[\w$]+", _read(path if os.path.isabs(path) else os.path.join(root, path))))
 
     def used(c):
-        word = re.compile(r"\b" + re.escape(c.get("short") or c["name"]) + r"\b")
-        home = c["file"].replace(os.sep, "/")
-        return any(word.search(t) for f, t in texts.items() if f != home and "/kit/" not in "/" + f)
+        name, home = c.get("short") or c["name"], c["file"].replace(os.sep, "/")
+        return any(name in w for f, w in words.items() if f != home)
 
     hostile_all = [c for c in test_contracts if c["kind"] != "file" and HOSTILE.search(c["name"])]
     hostile = [c.get("short") or c["name"] for c in hostile_all if used(c)]
@@ -341,19 +346,25 @@ def _ladder(index, project, entries, roadmap, docs, inv_tests, walks):
     rs = (roadmap or {}).get("summary", {})
     ties = (roadmap or {}).get("ties", {})
     owed = rs.get("scheduledOwed", 0)
-    step(9, state(ties.get("exists", False) and owed == 0, ties.get("exists", False)),
-         [f"{ties.get('count', 0)} rows answered in {ties.get('file', 'test/roadmap/ties.json')}" if ties.get("exists") else "no ties file: no change of the roadmap is answered",
+    reg = (roadmap or {}).get("registry", "")            # the project's own registry: a row that names its tests is answered by them
+    answered = sum((rs.get("states") or {}).get(k, 0) for k in ("tied", "answered"))
+    has_answers = ties.get("exists", False) or bool(reg and answered)
+    step(9, state(has_answers and owed == 0, has_answers),
+         [f"{answered} rows of the project's own registry, {reg}, name their tests" if reg and answered and not ties.get("exists") else
+          f"{ties.get('count', 0)} rows answered in {ties.get('file', 'test/roadmap/ties.json')}" if ties.get("exists") else "no ties file: no change of the roadmap is answered",
           f"{owed} scheduled changes that touch the code have no answer yet"])
     forked = [t for t in tests if t["name"].startswith("testFork")] or exists(project.test or "test", "fork")
     step(10, "done" if forked else "optional", ["tests against a live chain exist" if forked else "none; owed when the app calls a token or a protocol that is already deployed"])
     step(11, "done" if exists("audit", "MUTATION.md") else "optional", ["audit/MUTATION.md exists" if exists("audit", "MUTATION.md") else "no mutation run is recorded"])
-    gi = _read(os.path.join(root, ".gitignore"))
+    # what git ignores here: the project's file, and the list a checkout keeps for itself
+    gi = _read(os.path.join(root, ".gitignore")) + "\n" + _read(os.path.join(root, ".git", "info", "exclude"))
     fd = (docs or {}).get("findings", {})
-    has_f = exists("audit", "FINDINGS.md")
-    f_template = any(e["path"] == "audit/FINDINGS.md" and e.get("placeholders") for e in (docs or {}).get("expected", []))
+    fpath = project.doc("findings")
+    has_f = exists(*fpath.split("/"))
+    f_template = any(e["path"] == fpath and e.get("placeholders") for e in (docs or {}).get("expected", []))
     step(12, state(has_f and not f_template and "audit-poc" in gi, has_f),
-         [("audit/FINDINGS.md says that nobody has audited the code yet" if f_template else "audit/FINDINGS.md exists") if has_f else "no findings ledger",
-          "audit-poc/ is ignored by git" if "audit-poc" in gi else "audit-poc/ is not in .gitignore",
+         [(f"{fpath} says that nobody has audited the code yet" if f_template else f"{fpath} exists") if has_f else "no findings ledger",
+          "audit-poc/ is ignored by git" if "audit-poc" in gi else "audit-poc/ is not ignored by git",
           f"{len(fd.get('open', []))} findings open"])
     step(13, *gate(project))
     sym = [t for t in tests if t["kind"] == "symbolic"]

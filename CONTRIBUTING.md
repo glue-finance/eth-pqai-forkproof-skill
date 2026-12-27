@@ -12,7 +12,10 @@ cd examples/vault && bash scripts/check.sh          # the last line: the gate is
 - **Every change that is published** gets a new version, so that people and their AIs can see it: raise the number in
   the header of `skills/forkproof/SKILL.md`, in `package.json`, `plugin.json`, `.claude-plugin/plugin.json` and
   `gemini-extension.json`, and write its lines at the top of [`CHANGELOG.md`](CHANGELOG.md), each one for the person who
-  uses the skill. The self-test fails when they do not agree. [`docs/publishing.md`](docs/publishing.md) says how a
+  uses the skill. Give the version its entry in `skills/forkproof/data/versions.json`, after the last one: what it adds
+  to a review, what it still reads of a project written with an older version, and what such a project does once
+  (`version.py` and the app read it). Prefer a reader that still reads the older shape over a step to do once. The
+  self-test fails when they do not agree. [`docs/publishing.md`](docs/publishing.md) says how a
   version reaches npm and each store. Raise the last number for a correction, the middle one for something new, the
   first one when a project that uses the skill has to change something.
 - **A new audit check:** add its rule to `skills/forkproof/app/knowledge/checks.json`, its detection to

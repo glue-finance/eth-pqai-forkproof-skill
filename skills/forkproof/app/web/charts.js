@@ -167,15 +167,10 @@ function forkGrid() {
   }).join("")}</tr>`).join("")}</tbody></table></div>${key(ROW_KEY)}`;
 }
 
-/* ── tests: the steps of the framework, the plan as a wall, the kinds ── */
+/* ── tests: the steps of the framework, and the plan as a wall ── */
 const stepPath = () => `<ol class="path">${D.plan.ladder.map(x => `<li class="${esc(x.state)}"${tipOf(`${x.n}. ${x.title}: ${LADDER[x.state][2]}`)}><b>${x.state === "done" ? OKG : x.n}</b><span>${esc(x.title)}</span></li>`).join("")}</ol>`;
 const PLAN_CLS = { held: "good", read: "warning", owed: "none" };
 const planWall = () => (D.plan.entries.length ? wall(D.plan.entries.map(e => ({ html: `<a class="mono" href="#/tests/${e.fn}">${esc(e.short)}</a>`, cells: e.items.map(i => cell(PLAN_CLS[i.state], `${i.text.replace(/`/g, "")} (${PLAN[i.state][2]})`, `#/tests/${e.fn}`)), show: `${e.held}/${e.items.length}` }))) + key([["good", "held by a test"], ["warning", "tests reach it, read them"], ["none", "owed"]]) : none("No entry point changes state."));
-function testKinds() {
-  const by = {}; for (const t of D.index.tests) by[t.kind] = (by[t.kind] || 0) + 1;
-  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]);
-  return rows.length ? bars(rows.map(([k, n]) => ({ label: k, value: n, cls: "pink", tip: plural(n, `${k} test`) })), { plain: true }) : none("No test yet.");
-}
 
 /* ── documents ── */
 const docCards = () => `<div class="doc-cards">${D.docs.expected.map(e => { const [cls, say] = !e.exists ? ["none", "not written yet"] : e.placeholders ? ["warning", `${e.placeholders} not answered yet`] : ["good", "written"]; const name = e.path.split("/").pop();

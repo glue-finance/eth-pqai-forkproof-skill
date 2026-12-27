@@ -1,0 +1,26 @@
+{
+  "about": "Ready-made scenarios of the page Gas. A part names a row of audit/gas/ledger.txt by its id and its text.",
+  "defaults": {"gasPriceGwei": 1, "ethUsd": 3000},
+  "scenarios": [
+    {
+      "name": "One person, in and out",
+      "why": "A first deposit, one more, and a withdrawal of everything.",
+      "items": [["VG6 deposit, new holder", 1], ["VG6 deposit, same holder again", 1], ["VG10 withdraw, everything", 1]]
+    },
+    {
+      "name": "A new vault, and its first day",
+      "why": "The vault is created and set up, 20 people come in, five of them add more, and one account presses the harvest every hour.",
+      "items": [["VG19 creating the vault", 1], ["VG14 setSettings, every value", 1], ["VG5 first deposit of a vault", 1], ["VG7 deposit, with a cap", 5], ["VG8 depositWithPermit, new holder", 19], ["VG11 harvest, new presser", 1], ["VG11 harvest, presser with a credit", 23]]
+    },
+    {
+      "name": "A year of harvests",
+      "why": "One a day, pressed by the same account, which takes its credit once, at the end.",
+      "items": [["VG11 harvest, new presser", 1], ["VG11 harvest, presser with a credit", 364], ["VG13 takeCredit, new wallet", 1]]
+    },
+    {
+      "name": "Everybody leaves",
+      "why": "One hundred holders take everything out.",
+      "items": [["VG10 withdraw, everything", 100]]
+    }
+  ]
+}

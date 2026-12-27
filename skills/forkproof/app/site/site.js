@@ -18,6 +18,8 @@
     const u = new URL(url, "http://site.invalid/"), path = u.searchParams.get("path") || "";
     if (u.pathname === "/api/index") return answer(await load("index"));
     if (u.pathname === "/api/stamp") return new Promise(() => {});          // a finished copy: nothing to wait for
+    if (["/api/marks", "/api/mark", "/api/baseline"].includes(u.pathname)) return answer({ ok: false, error: "This is a published copy. Marks are kept by the review app on the reader's own computer." });
+    if (u.pathname === "/api/find") return answer({ ok: false, error: "This is a published copy: it finds names, and does not search the text of the files." });
     if (u.pathname === "/api/answer") return answer({ ok: false, error: "This is a published copy. Answers are written in the review app on the builder's computer." });
     const name = S.map[u.pathname.replace("/api/", "") + ":" + path];
     if (!name) return answer({ ok: false, error: "it is not part of this copy" });

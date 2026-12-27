@@ -71,7 +71,7 @@ h2 + .lead { margin: -6px 0 15px; }
 /* The rail and the project breadcrumb stay in view while reading long files. */
 #shell {
   display: grid; height: 100%; grid-template-columns: 236px minmax(0, 1fr);
-  grid-template-rows: 64px auto minmax(0, 1fr); grid-template-areas: "nav bar" "nav viewing" "nav main";
+  grid-template-rows: 64px auto auto minmax(0, 1fr); grid-template-areas: "nav bar" "nav viewing" "nav before" "nav main";
 }
 #nav { grid-area: nav; display: flex; flex-direction: column; overflow: auto; background: var(--rail); border-right: 1px solid var(--line); }
 #brand { display: block; padding: 17px 17px 0; }
@@ -406,7 +406,7 @@ article.doc { padding: clamp(18px, 3vw, 44px); font-size: 15px; }
   .emblem { width: 168px; }
 }
 @media (max-width: 960px) {
-  #shell { grid-template-areas: "bar" "viewing" "nav" "main"; grid-template-columns: minmax(0, 1fr); grid-template-rows: 54px auto auto minmax(0, 1fr); }
+  #shell { grid-template-areas: "bar" "viewing" "before" "nav" "main"; grid-template-columns: minmax(0, 1fr); grid-template-rows: 54px auto auto auto minmax(0, 1fr); }
   #nav { display: block; border-right: none; border-bottom: 1px solid var(--line); }
   #links { display: flex; justify-content: space-between; gap: 3px; padding: 0 12px 6px; }
   .compact-build span { display: none; }

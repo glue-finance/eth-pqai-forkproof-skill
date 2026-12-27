@@ -1,0 +1,77 @@
+{
+  "about": "Every released version of the skill, the oldest first. `adds` is what a version put into a review that the versions before it did not have: the app uses it to read a review made by an older version, and to say which page came later. `keeps` is what this version still reads of a project written with an older one. `once` is what such a project does one time to be in step with this version. `standard` is the shape of the published folder forkproof/. version.py, the review app and the published review read this file; CHANGELOG.md says the same in sentences. `run` is the script of the skill with its arguments, `npx` the same through npm.",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-25",
+      "standard": 1,
+      "adds": [],
+      "keeps": [],
+      "once": []
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-27",
+      "standard": 1,
+      "adds": [
+        {
+          "part": "tour",
+          "page": "tour",
+          "what": "The guided tour"
+        },
+        {
+          "part": "passages",
+          "page": "why",
+          "what": "The code and the tests beside each reason, and the pane beside the code"
+        },
+        {
+          "part": "gas.mixes",
+          "page": "gas",
+          "what": "The ready-made mixes of calls on the Gas page"
+        },
+        {
+          "part": "docs.names",
+          "page": "docs",
+          "what": "A project's own names for its audit documents and its finding ids"
+        },
+        {
+          "part": "roadmap.registry",
+          "page": "forks",
+          "what": "A project's own registry of Ethereum's coming changes"
+        },
+        {
+          "part": "versions",
+          "page": "version",
+          "what": "The version a project was written with, and what to do once to bring it to a newer one"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 is read where it is and as it is. Nothing has to be renamed or moved.",
+        "An answer to the size check (DEPLOY-2) written with 1.0.0 is read for its contract."
+      ],
+      "once": [
+        {
+          "id": "claims",
+          "do": "Look at the claims map once more. A sentence of a comment that ends with a possessive (`the team's.`) or with one small letter is now read as a sentence of its own, so a few sentences may be new. Answer them as the others.",
+          "run": "claims_map.py . --check",
+          "says": "it lists the sentences that have no row yet",
+          "npx": "npx forkproof claims --check"
+        },
+        {
+          "id": "ignore-marks",
+          "do": "Let git ignore `.forkproof/marks.json`. The review app now keeps your own marks and notes there, and they are personal. `init.py` adds the line and writes over nothing.",
+          "run": "init.py . --dry-run",
+          "says": "it shows the line it would add to .gitignore; run it without --dry-run to add it",
+          "npx": "npx forkproof init --dry-run"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review (a folder `forkproof/`), write the folder again, so that the published copy has the pages of this version.",
+          "run": "website.py .",
+          "says": "until then `check_docs.py` names the folder as made with 1.0.0",
+          "npx": "npx forkproof website"
+        }
+      ]
+    }
+  ]
+}

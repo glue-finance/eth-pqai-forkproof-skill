@@ -22,6 +22,25 @@ import tempfile
 SKIP_DIRS = {"node_modules", "lib", "out", "cache", "artifacts", "broadcast", ".git", "dependencies", "typechain",
              "typechain-types", "coverage", "audit-poc"}
 
+# The audit documents of the standard, each under the key a project uses in .forkproof/config.json, `documents`, to say
+# that it keeps that document under a name of its own. A project that says nothing has the standard names.
+DOCUMENTS = {
+    "security": "audit/SECURITY.md",
+    "why": "audit/WHY.md",
+    "findings": "audit/FINDINGS.md",
+    "forkExposure": "audit/FORK-EXPOSURE.md",
+    "dependencies": "audit/DEPENDENCIES.md",
+    "testsList": "audit/TESTS-LIST.md",
+    "gasCosts": "audit/GAS-COSTS.md",
+    "architecture": "audit/ARCHITECTURE.md",
+    "attackMap": "audit/ATTACK-MAP.md",
+    "claimsMap": "audit/CLAIMS-MAP.md",
+    "mutation": "audit/MUTATION.md",
+    "startHere": "audit/START-HERE.md",
+    "sweep": "audit/SWEEP.md",
+    "firms": "audit/external",           # a folder: one file for each audit firm's list, and their index, README.md
+}
+
 
 class Project:
     """A project on disk: its root, its folders, its compiler settings."""
@@ -39,11 +58,37 @@ class Project:
         self.solc_version = None
         self.profile = {}       # the plain settings of foundry.toml's default profile, as written
         self.remappings = []
+        self.config = {}        # .forkproof/config.json, as written
         self._detect()
+
+    # ── the project's own names ──
+    def doc(self, key):
+        """Where the project keeps one document of the standard: the standard's own path, unless
+        .forkproof/config.json names another under `documents` (`{"documents": {"security": "docs/SECURITY-AUDIT.md"}}`).
+        A path that leaves the project is not taken."""
+        own = (self.config.get("documents") or {}).get(key) if isinstance(self.config.get("documents"), dict) else None
+        if isinstance(own, str) and own.strip():
+            rel = os.path.normpath(own.strip()).replace(os.sep, "/")
+            if not rel.startswith(("../", "/")) and rel != "..":
+                return rel
+        return DOCUMENTS[key]
+
+    def docs_named(self):
+        """{standard path: the project's own path} for every document the project keeps under another name."""
+        return {std: self.doc(key) for key, std in DOCUMENTS.items() if self.doc(key) != std}
+
+    @property
+    def finding(self):
+        """The prefix of a finding's id: `F`, so `F-1`, unless the project numbers its findings under letters of its own
+        (`{"ids": {"finding": "BUG"}}` reads `BUG-1`)."""
+        own = (self.config.get("ids") or {}).get("finding") if isinstance(self.config.get("ids"), dict) else None
+        return own if isinstance(own, str) and re.fullmatch(r"[A-Z][A-Za-z]{0,7}", own) else "F"
 
     # ── layout ──
     def _detect(self):
         cfg = self._read_json(os.path.join(self.root, ".forkproof", "config.json")) or {}
+        self.config = cfg if isinstance(cfg, dict) else {}
+        cfg = self.config
         toml = self._read(os.path.join(self.root, "foundry.toml"))
         if toml is not None:
             self.kind = "foundry"

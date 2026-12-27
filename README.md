@@ -362,11 +362,17 @@ open it yourself, in the folder of your project:
 npx forkproof review
 ```
 
-- **It reads your files again within two seconds of every save.** You never press "refresh".
+- **It reads your files again within two seconds of every save.** You never press "refresh". The page keeps what it shows
+  until the new reading is ready.
+- **A large project shows what the app is doing.** The first reading of a project with thousands of tests can take a minute:
+  the page shows its five steps, with the seconds of each. The next time you open the app, the last review is on the screen
+  at once, under a line that says from when it is, and the page turns to the new one by itself.
 - **It runs on your computer only,** at `http://127.0.0.1:4680`. Your code goes nowhere.
 - **Everything in it comes from your files.** An empty project says that it is empty. If the example is open, your project
   takes its place.
 - **Ctrl+C** in the terminal stops it.
+
+![The first reading of a project: five steps, with the seconds of each](docs/screenshots/reading.png)
 
 ### What the marks mean
 
@@ -512,6 +518,11 @@ easier to judge than "90,000 gas".
 - **Glamsterdam, Hegotá, If refunds go:** press one, and every bar moves to the price under those rules.
 - **The striped part of a bar** is storage your function creates. The next upgrade gives it a price of its own.
 - **"What can move these prices next"** names the changes that could make a function more expensive later.
+- **The heat map** has one cell for each measured call: what it costs to run, what new storage it creates, what it gets back.
+  Click a cell for its storage slots.
+- **Type a gas price and the price of ETH,** and every figure is shown in ETH or in dollars. The page fetches nothing.
+- **Ready-made mixes** add up a user's life: "stake once, claim every week for a year, leave". You write them in
+  `.forkproof/gas.json`.
 
 A figure appears once a gas test measured that function. Your AI writes those tests.
 
@@ -536,7 +547,31 @@ A figure appears once a gas test measured that function. Your AI writes those te
 
 Your audit documents, how far each one is written, and the names in them that no longer exist in the code. Below them: your
 promises, your findings, the reasons of your design, and every other Markdown file of your project. The knowledge of Forkproof is
-here too, to read.
+here too, to read. A table of a document can be drawn as a chart, and every function, id and EIP in the text is a link.
+
+</details>
+
+<details>
+<summary><b>Tour: where do I start reading?</b></summary>
+<br>
+
+A guided walk through your contracts, written by you or your AI in `.forkproof/tour.md`: steps in reading order, the
+functions of each step, and the questions to ask of the code. <kbd>n</kbd> and <kbd>p</kbd> walk through the functions.
+Without a file, the app offers a start made from the functions people can call.
+
+</details>
+
+<details>
+<summary><b>My review, Changes and Why: what did I read, what moved since, and why is it built this way?</b></summary>
+<br>
+
+- **My review:** mark a function, a test or a reason as checked, as a question or as wrong (<kbd>1</kbd> <kbd>2</kbd>
+  <kbd>3</kbd>), and write a note. The page shows how far you are in each contract, and exports your notes. The marks are
+  yours alone: git ignores them, and a published review never carries them.
+- **Changes:** the functions that changed since you marked them, since a day you choose, or since your last visit. An edit
+  of a comment alone does not count.
+- **Why:** every reason of `audit/WHY.md`, with what goes wrong without it, what it leaves, its code and its tests.
+- **Search** in the header looks through code, tests and documents at once, and shows the lines.
 
 </details>
 
@@ -553,6 +588,10 @@ Two buttons at the top of every page take a GitHub link:
 
 It works with every public project that has the folder `forkproof/`, [as described below](#put-your-project-on-github). What you see
 is that project's own review of itself. The app shows it, never runs it, and does not check it.
+
+The app also says **which version of Forkproof made that review**. A review made with an older version is shown as it is, and
+a page that came later says that it came later. A review made with a newer version is shown as far as your version knows it,
+with the command that updates yours.
 
 ## How to add things
 
@@ -704,6 +743,30 @@ what your app is for.
   report your choice as a bug.
 
 [`filled-documents.md`](skills/forkproof/references/working/filled-documents.md) shows both, filled in.
+
+#### Keep the documents you already have
+
+Your project had an audit folder, a list of findings or a list of tests before Forkproof came? Keep them. Say where they are
+in `.forkproof/config.json`, and Forkproof reads them there:
+
+```json
+{
+  "documents": { "security": "docs/SECURITY-AUDIT.md", "findings": "docs/ISSUES.md" },
+  "ids": { "finding": "BUG" }
+}
+```
+
+| You have | You write |
+| --- | --- |
+| audit documents under other names or in another folder | `documents`, one line for each |
+| finding ids like `BUG-12` | `ids.finding` |
+| your own file about Ethereum's coming changes, with the tests of each | `registry` |
+| a script that already decides which test holds which comment | `generator` in `audit/claims.json` |
+| a list of tests with a part written by hand | two comment lines around that part |
+| a log of your gas tests in another file, with lines of another shape | `gasLedger`: the file, the word that opens a row, the names of its numbers |
+
+`check_docs.py` then tells you what is still different, one line each.
+[`own-documents.md`](skills/forkproof/references/working/own-documents.md) has every setting.
 
 ## What it checks without being asked
 
@@ -998,6 +1061,29 @@ npx forkproof@latest update            # what changed since your version
 npx forkproof@latest update --apply    # bring it to the newest version
 ```
 
+### Which version is your project on?
+
+An update renews Forkproof on your computer. Your project was written with the version you had before, and it keeps working:
+every version reads the files of the versions before it, where they are and as they are. To see what a newer version asks of
+your project, in its folder:
+
+```bash
+npx forkproof version            # the version on this computer, the version of the project, and what to do once
+npx forkproof version --stamp    # when that is done: the project now says the new version
+```
+
+| It says | What it means | What you do |
+| --- | --- | --- |
+| the same version twice | the project is in step | nothing |
+| the project is on an older one | nothing is lost, and a few things are to do once | the steps it lists, each with its command, then `--stamp` |
+| the project is on a newer one | somebody else worked on it with a newer Forkproof | `npx forkproof@latest update --apply` |
+
+![The page Versions, for a project written with an older version](docs/screenshots/versions.png)
+
+The app shows the two versions at the top of every page, and the page **Versions** lists the same steps with a button that
+copies each command. The project's version is one small file, `.forkproof/version.json`. A project from before that file
+existed was written with 1.0.0.
+
 <details>
 <summary><b>What an update touches, and what it leaves alone</b></summary>
 <br>
@@ -1151,6 +1237,7 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | `npx forkproof website --workflow` | writes the review as a website, in the folder `forkproof/` |
 | `npx forkproof deployed ...` | after a deployment: is the code on the chain the code you tested? |
 | `npx forkproof update` | is there a newer version, and what changed? |
+| `npx forkproof version` | which version your project was written with, and what to do once to bring it to yours. `--stamp` writes it |
 | `npx forkproof selftest` | does Forkproof work on this computer? |
 
 Each one is a Python script in [`skills/forkproof/scripts/`](skills/forkproof/scripts/), and runs without Node as well:
@@ -1210,6 +1297,18 @@ project. Your AI is a separate matter: it sends what it reads to its own provide
 </details>
 
 <details>
+<summary><b>Does it keep anything outside my project?</b></summary>
+<br>
+
+One thing: so that a large project opens at once, the app keeps its last reading of your code in the cache folder of your
+account (`~/Library/Caches/forkproof` on a Mac, `~/.cache/forkproof` on Linux, `%LOCALAPPDATA%\forkproof` on Windows). It is
+used again only while every file is the same, byte for byte. It is never put in your project, so a repository you download
+cannot bring one along. `FORKPROOF_CACHE=off` in front of a command keeps nothing, `FORKPROOF_CACHE=<folder>` names another
+place, and you can delete the folder at any time.
+
+</details>
+
+<details>
 <summary><b>Which AIs does it work with?</b></summary>
 <br>
 
@@ -1245,6 +1344,8 @@ upgrades come from proposals, and can still move.
 - **It says that it may not open a port:** your AI runs its commands in a closed box. Run `npx forkproof review` yourself in a
   terminal.
 - **It shows the example:** run the command again in the folder that holds your `foundry.toml`. Your project takes its place.
+- **It reads for a long time:** the page shows which of its five steps runs, and for how long. A project with thousands of
+  tests takes about a minute the first time. After that the last review opens at once.
 - **Another project is open already:** yours opens beside it, at the next free address. The terminal prints which one.
 - **"The contracts do not compile":** the page shows what the compiler said. Fix it and save, and the page reads it again.
 - **Anything else:** `npx forkproof selftest` says what is missing on your computer.

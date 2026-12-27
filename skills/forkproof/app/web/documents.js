@@ -1,0 +1,160 @@
+/* The page "Documents", and one document as a page. Every name of the code in a document opens the code, a test id its
+   test, a guarantee its row; a link from another page opens an exact line. On top of a document stands what it is made of,
+   and a table of figures can be drawn as a chart. */
+"use strict";
+
+function resolvePath(from, href) {
+  const [p] = href.split("#");
+  if (!p) return href.length > 1 ? from : null;
+  const stack = from.split("/").slice(0, -1);
+  for (const part of p.split("/")) { if (part === "..") stack.pop(); else if (part !== "." && part) stack.push(part); }
+  return stack.join("/");
+}
+const headOf = href => { const h = href.split("#")[1]; return h ? `/@${enc(h)}` : ""; };                 // the heading a link names
+function refLink(from, href) { const p = resolvePath(from, href); return p && /\.md$/i.test(p) ? `#/ref/${enc(p)}${headOf(href)}` : null; }
+function docLink(from, href) {
+  const p = resolvePath(from, href);
+  if (!p) return null;
+  if (/\.md$/i.test(p)) return `#/doc/${enc(p)}${headOf(href)}`;
+  const line = /#L(\d+)/.exec(href);
+  return D.index.files[p] ? codeHref(p, line ? +line[1] : 1) : null;
+}
+
+/* ── the page ── */
+function pageDocs(parts, m) {
+  const d = D.docs, open = d.findings.open, at = parts[1] || "";
+  const ledger = d.expected.find(e => e.path === docName("findings")), audited = ledger && ledger.exists && !ledger.placeholders;
+  const groups = grouped(d.docs, x => (x.group === "audit" ? "The audit documents" : x.group === "." ? "In the project's folder" : `${x.group}/`)).sort((a, b) => (b[0] === "The audit documents") - (a[0] === "The audit documents") || a[0].localeCompare(b[0]));
+  m.innerHTML = `<div class="page">
+    ${sectionTitle("docs", "Documents")}
+    <p class="lead">The project's own audit documents, read live, and the skill's reference library. A name a document gives (a function, a test id) is looked up in the code: one that no longer exists is reported here.</p>
+    ${d.outOfStep.length ? `<div class="notice bad"><b>Out of step with the code:</b><ul style="margin:4px 0 0;padding-left:18px">${d.outOfStep.slice(0, 30).map(o => `<li>${lineOf(o)}</li>`).join("")}</ul>${d.outOfStep.length > 30 ? `<p class="small" style="margin:6px 0 0">and ${d.outOfStep.length - 30} more: <span class="mono">python3 scripts/check_docs.py .</span> prints them all.</p>` : ""}</div>` : ""}
+    ${d.unlisted.length ? `<div class="notice">${esc(plural(d.unlisted.length, "entry point"))} that ${d.unlisted.length === 1 ? "changes" : "change"} state ${d.unlisted.length === 1 ? "has" : "have"} no row in section 3 of ${esc(docName("security"))}: ${d.unlisted.map(x => nameLink(x) || `<code>${esc(x)}</code>`).join(", ")}</div>` : ""}
+    <h2>The audit documents</h2>
+    <div style="margin-bottom:12px">${docCards()}</div>
+    <div class="grid g2 charts">${chartCard("How many tests hold each guarantee", "A guarantee is a promise in one sentence that a test can prove false", guaranteeBars())}
+      ${chartCard("Findings, by severity", audited ? `Read from ${esc(docName("findings"))}` : "Nobody has recorded an audit yet: an empty list says nothing about the code", findingBars())}</div>
+    <h2 id="doc-guarantees">Guarantees</h2>
+    <div class="card tablecard">${d.guarantees.length ? `<table class="promises"><thead><tr><th>Id</th><th>The promise</th><th>Held by</th></tr></thead><tbody>${d.guarantees.map(g => `<tr id="doc-${esc(g.id)}"><td class="mono" style="white-space:nowrap">${markDot(onGuarantee(g))}${esc(g.id)}<br>${placeOf(g.id)}</td><td>${lineOf(g.promise)}${canMark() ? `<details class="small mark-here" data-guarantee="${esc(g.id)}"><summary class="muted">Mark it</summary></details>` : ""}</td>
+      <td>${lineOf(g.held)} ${g.red ? st("serious", "!", "red") : ""}</td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:8px">None written yet. A guarantee is a promise in one sentence that a test can prove false.</p>'}</div>
+    ${(d.invariants || []).length ? `<h2>Invariants</h2><p class="lead">What is true after every call, whoever made it. A campaign calls the contracts at random and checks each one after every call.</p><div class="card tablecard"><table class="promises"><thead><tr><th>Id</th><th>What stays true</th><th>The campaign</th></tr></thead><tbody>${d.invariants.map(i => `<tr id="doc-${esc(i.id)}"><td class="mono" style="white-space:nowrap">${nameLink(i.id) || esc(i.id)}<br>${placeOf(i.id)}</td><td>${lineOf(i.text)}</td><td class="small">${lineOf(i.campaign)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <h2 id="doc-findings">Findings</h2>
+    <div class="card">${open.length ? open.map(f => `<details class="fold" id="doc-${esc(f.id)}" ${at === f.id ? "open" : ""}><summary><span style="flex:1"><b style="font-weight:600">${esc(f.id)}. ${esc(f.title)}</b></span>${st(f.sev === "critical" || f.sev === "high" ? "critical" : f.sev === "medium" ? "serious" : "warning", "!", (f.sev || "no severity") + ", open")}</summary>
+      <div class="body doc">${renderMarkdown(f.body, LINKED)}<p>${placeOf(f.id)}</p></div></details>`).join("") : audited ? st("good", OKG, "No finding is open.") : st("quiet", "-", "None written, and nobody has recorded an audit yet: an empty list says nothing about the code.")}
+      ${d.findings.closed.length ? `<div class="scroll"><table style="margin-top:10px"><thead><tr><th>Closed</th><th>State</th><th>What holds today</th></tr></thead><tbody>${d.findings.closed.map(f => `<tr id="doc-${esc(f.id)}"><td class="mono" style="white-space:nowrap">${esc(f.id)}<br>${placeOf(f.id)}</td><td>${esc(f.state)}</td><td>${lineOf(f.holds)}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>
+    ${d.limits.length ? `<h2 id="doc-limits">Trust assumptions and known limits</h2><p class="lead">What the design accepts, and who is trusted with what. A behaviour written here is not a finding.</p><div class="card">${d.limits.map((l, i) => `<div class="item"><div class="head"><span class="title">${ticked(l.title)}</span>${placeOf(`limit:${i}`)}</div><p class="small" style="margin:4px 0 0">${lineOf(l.text)}</p></div>`).join("")}</div>` : ""}
+    <h2>Why it is built this way</h2>
+    <div class="card">${d.why.length ? `<a href="#/why">${plural(d.why.length, "reason")}, each with what goes wrong without it</a>` : `<span class="muted">No reason is written yet in ${esc(docName("why"))}.</span>`}</div>
+    <h2>Every document of the project</h2>
+    ${groups.map(([name, xs]) => `${groups.length > 1 ? `<h3>${esc(name)} <span class="muted small">${xs.length}</span></h3>` : ""}<div class="card tablecard"><table><tbody>${xs.map(x => `<tr><td style="width:300px"><a class="mono" href="#/doc/${enc(x.path)}">${esc(x.group === "audit" || x.group === "." ? x.path : x.path.split("/").pop())}</a></td><td>${esc(x.purpose || x.title)}</td><td class="num small muted">${x.lines.toLocaleString("en-US")} lines</td></tr>`).join("")}</tbody></table></div>`).join("") || '<div class="card"><span class="muted">No Markdown file in the project.</span></div>'}
+    <h2>The reference library</h2>
+    <p class="lead">What the skill knows, by subject. These files ship with the skill; they are the same ones an agent reads.</p>
+    ${d.refs.map(g => `<h3>${esc(g.title)} <span class="muted" style="font-weight:400">${esc(g.what)}</span></h3><div class="card tablecard"><table><tbody>${g.files.map(x => `<tr><td style="width:340px"><a href="#/ref/${enc(x.path)}">${esc(x.title)}</a></td><td class="small">${esc(x.purpose)}</td></tr>`).join("")}</tbody></table></div>`).join("")}
+  </div>`;
+  if (at) requestAnimationFrame(() => { const row = document.getElementById(`doc-${at}`); if (row) { row.scrollIntoView({ block: row.tagName === "TR" ? "center" : "start" }); row.classList.add("found"); } });
+}
+document.addEventListener("toggle", e => {                      // the marks of a guarantee open where it stands
+  const d = e.target, g = d.dataset && d.dataset.guarantee && d.open && D.docs.guarantees.find(x => x.id === d.dataset.guarantee);
+  if (g && !$("[data-mark]", d)) d.insertAdjacentHTML("beforeend", markBar(onGuarantee(g)));
+}, true);
+
+/* ── one document ── */
+async function pageReader(parts, m) {
+  const isRef = parts[0] === "ref", rest = parts.slice(1), spot = rest.length > 1 && /^(\d+|@.+)$/.test(rest[rest.length - 1]) ? rest.pop() : "";
+  const path = rest.join("/"), mine = location.hash;
+  if (!$("article.doc", m) || $("article.doc", m).dataset.path !== path) m.innerHTML = `<div class="page"><p class="muted">Reading ${esc(path)}...</p></div>`;
+  const r = await getJSON(isRef ? `/api/ref?path=${enc(path)}` : `/api/doc?path=${enc(path)}${whose()}`);
+  if (location.hash !== mine) return;
+  if (!r.ok) { m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a></div><p>${esc(path)} cannot be read: ${esc(r.error || "")}</p></div>`; return; }
+  const html = renderMarkdown(r.text, { link: h => (isRef ? refLink(path, h) : docLink(path, h)), ...(isRef ? {} : LINKED), lines: true });
+  m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a> / ${isRef ? "the skill's reference library" : "the project"} / <span class="mono">${esc(path)}</span></div><div class="reading"><div>${docGlance(r.text, isRef)}<article class="doc card" data-path="${esc(path)}">${html}</article></div><nav class="toc" aria-label="On this page"></nav></div></div>`;
+  const article = $("article.doc", m);
+  article.querySelectorAll("table").forEach(offerChart);
+  docContents(m);
+  if (!spot) return;
+  const to = spot[0] === "@" ? document.getElementById(slug(spot.slice(1))) || [...article.querySelectorAll("h1, h2, h3, h4")].find(h => h.id.replace(/-+/g, "-") === spot.slice(1).replace(/-+/g, "-"))
+    : [...article.querySelectorAll("[data-l]")].filter(x => +x.dataset.l <= +spot).pop();
+  if (to) { to.scrollIntoView({ block: spot[0] === "@" ? "start" : "center" }); to.classList.add("found"); }
+}
+function docContents(m) {
+  const heads = [...m.querySelectorAll("article.doc h2, article.doc h3")], toc = $(".toc", m);
+  if (heads.length < 3) return toc.remove();
+  toc.innerHTML = `<b>On this page</b>${heads.map((h, i) => `<button class="${h.tagName === "H3" ? "sub" : ""}" data-i="${i}">${esc(h.textContent)}</button>`).join("")}`;
+  const names = [...toc.querySelectorAll("button")];
+  toc.addEventListener("click", e => { const b = e.target.closest("button"); if (b) heads[+b.dataset.i].scrollIntoView(); });
+  let was = -1;
+  const mark = () => {
+    if (!toc.isConnected) return main().removeEventListener("scroll", mark);
+    const top = main().getBoundingClientRect().top + 90;
+    let lo = 0, hi = heads.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (heads[mid].getBoundingClientRect().top < top) lo = mid; else hi = mid - 1; }
+    if (lo === was) return;
+    if (names[was]) names[was].classList.remove("on");
+    const b = names[was = lo];
+    b.classList.add("on");
+    if (b.offsetTop < toc.scrollTop || b.offsetTop > toc.scrollTop + toc.clientHeight - 40) toc.scrollTop = b.offsetTop - 80;
+  };
+  main().addEventListener("scroll", mark, { passive: true }); mark();
+}
+
+/* ── what a document is made of ── */
+const TELLS = /^(outcome|state|status|verdict|level|kind|severity|result|answer)$/i;
+const bareText = s => s.replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim();
+function docGlance(text, isRef) {
+  const lines = text.split("\n"), parts = [], tables = new Map();
+  let fence = false, words = 0;
+  lines.forEach((l, i) => {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    if (fence) return;
+    words += (l.match(/[A-Za-z]{2,}/g) || []).length;
+    if (/^## /.test(l)) parts.push({ name: bareText(l.slice(3)), line: i + 1 });
+    if (/^\s*\|/.test(l) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {                  // a table: its rows counted by the column that says how each one stands
+      const cells = x => x.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => bareText(c)), head = cells(l), col = head.findIndex(h => TELLS.test(h)), rows = [];
+      for (let k = i + 2; k < lines.length && /^\s*\|/.test(lines[k]); k++) rows.push(cells(lines[k]));
+      const key = head.join("|"), had = tables.get(key) || tables.set(key, { head, col, n: 0, by: new Map() }).get(key);
+      had.n += rows.length;
+      if (col >= 0) for (const r of rows) { const v = (r[col] || "").replace(/[.:,(].*$/s, "").trim().slice(0, 40) || "nothing written"; had.by.set(v, (had.by.get(v) || 0) + 1); }
+    }
+  });
+  if (lines.length < 40) return "";
+  parts.forEach((p, i) => { p.size = (parts[i + 1] ? parts[i + 1].line : lines.length + 1) - p.line; });
+  const counts = isRef ? [] : [...book().contracts.values()].filter(c => c.where === "src" && /^\w{3,}/.test(c.short)).map(c => ({ c, n: (text.match(new RegExp(`(?<![\\w/])${c.short.replace(/\$/g, "\\$")}(?!\\w)`, "g")) || []).length })).filter(x => x.n > 1).sort((a, b) => b.n - a.n).slice(0, 6);
+  const told = [...tables.values()].filter(t => t.col >= 0 && t.n >= 4 && t.by.size > 1 && t.by.size <= 12).slice(0, 2), rows = [...tables.values()].reduce((n, t) => n + t.n, 0);
+  const cards = [
+    parts.length > 2 ? `<div><b>Its longest sections, in lines</b>${bars([...parts].sort((a, b) => b.size - a.size).slice(0, 6).map(p => ({ label: p.name, value: p.size, cls: "entry", href: `#`, html: `<span data-to="${p.line}">${esc(p.name)}</span>` })), { plain: true })}</div>` : "",
+    counts.length > 1 ? `<div><b>Contracts it names most</b>${bars(counts.map(({ c, n }) => ({ label: c.short, value: n, cls: "pink", href: codeHref(c.file, c.line) })))}</div>` : "",
+    ...told.map(t => `<div><b>${plural(t.n, "row")} by ${esc(t.head[t.col].toLowerCase())}</b>${bars([...t.by].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ label: v, value: n, cls: "view" })), { plain: true })}</div>`),
+  ].filter(Boolean);
+  return `<details class="card doc-glance" ${lines.length > 80 ? "open" : ""}><summary><b>At a glance</b><span class="small muted">${plural(lines.length, "line")}, ${plural(parts.length, "section")}${rows ? `, ${plural(rows, "row")} in ${plural(tables.size, "table")}` : ""}, about ${plural(Math.max(1, Math.round(words / 230)), "minute")} to read</span></summary>${cards.length ? `<div class="glances">${cards.join("")}</div>` : ""}</details>`;
+}
+document.addEventListener("click", e => {                        // a section of the glance card: scroll to it
+  const to = e.target.closest(".doc-glance a[href='#']");
+  if (!to) return;
+  e.preventDefault();
+  $(`article.doc [data-l="${$("[data-to]", to).dataset.to}"]`)?.scrollIntoView();
+});
+
+/* ── a table of figures as a chart ── */
+const figureOf = s => { const m = /^[~<>≤≥+]?\s*(-?\d[\d,]*(?:\.\d+)?)\s*(%|gas|bytes|b|kb|s|ms|x|lines?)?$/i.exec(s.replace(/[`*]/g, "").trim()); return m ? +m[1].replace(/,/g, "") : null; };
+function figureColumns(table) {
+  const head = [...table.tHead.rows[0].cells].map(c => c.textContent.trim()), rows = [...table.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent.trim()));
+  return { head, rows, cols: head.map((_, i) => i).filter(i => i && (() => { const xs = rows.map(r => r[i] || "").filter(Boolean), n = xs.filter(x => figureOf(x) != null).length; return n >= 3 && n >= .7 * xs.length; })()) };
+}
+function offerChart(table) {
+  if (!table.tHead || !table.tBodies[0] || table.tBodies[0].rows.length < 3) return;
+  const { cols } = figureColumns(table);
+  if (cols.length) table.insertAdjacentHTML("afterend", `<div class="table-chart"><button type="button" class="btn" data-draw>${icon("overview", 13)} Draw it as a chart</button></div>`);
+}
+function drawTable(box, col, sorted) {
+  const { head, rows, cols } = figureColumns(box.previousElementSibling), most = i => Math.max(...rows.map(r => figureOf(r[i] || "") || 0)), c = col == null ? cols.reduce((a, b) => (most(b) > most(a) ? b : a)) : col;
+  let xs = rows.map(r => ({ label: r.slice(0, Math.min(2, cols[0])).join(" "), value: figureOf(r[c] || ""), show: r[c] })).filter(x => x.value != null && x.value >= 0);
+  if (sorted) xs = xs.slice().sort((a, b) => b.value - a.value);
+  box.innerHTML = `<div class="toolbar"><label class="small">Column <select data-col>${cols.map(i => `<option value="${i}" ${i === c ? "selected" : ""}>${esc(head[i])}</option>`).join("")}</select></label><label class="small">Order <select data-order><option value="">of the table</option><option value="1" ${sorted ? "selected" : ""}>largest first</option></select></label><button type="button" class="btn" data-undraw>Close the chart</button></div>
+    ${bars(xs.slice(0, 60).map(x => ({ ...x, cls: "entry", tip: `${x.label}: ${x.show}` })), { plain: true, wide: true })}${xs.length > 60 ? `<p class="small muted">The first 60 of ${xs.length} rows.</p>` : ""}`;
+}
+document.addEventListener("click", e => {
+  const box = e.target.closest(".table-chart");
+  if (box && e.target.closest("[data-draw]")) drawTable(box, null, false);
+  if (box && e.target.closest("[data-undraw]")) box.innerHTML = `<button type="button" class="btn" data-draw>${icon("overview", 13)} Draw it as a chart</button>`;
+});
+document.addEventListener("change", e => { const box = e.target.closest(".table-chart"); if (box) drawTable(box, +$("[data-col]", box).value, !!$("[data-order]", box).value); });

@@ -7,8 +7,9 @@ What the stores ask for was read on their own pages on 2026-12-25. They change: 
 
 ## Before anything is published
 
-1. Raise the version in the five places that [`CONTRIBUTING.md`](../CONTRIBUTING.md) names, and write its lines in
-   [`CHANGELOG.md`](../CHANGELOG.md).
+1. Raise the version in the five places that [`CONTRIBUTING.md`](../CONTRIBUTING.md) names, write its lines in
+   [`CHANGELOG.md`](../CHANGELOG.md), and give it its entry in `skills/forkproof/data/versions.json`. Stamp the example
+   (`python3 skills/forkproof/scripts/version.py examples/vault --stamp`) once it is in step with the new version.
 2. Run the checks. Each one must pass:
 
    ```bash

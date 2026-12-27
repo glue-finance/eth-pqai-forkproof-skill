@@ -12,6 +12,9 @@ import os
 import re
 import time
 
+import kept
+import progress
+
 # a library's multiply-then-divide, by its usual names; the last argument is what it divides by
 MUL_DIV = re.compile(r"^(full)?mul_?div|^md512|^mul(Wad|Ray|Down|Up)|^muldiv", re.I)
 # the last word of the name of somebody an entry belongs to
@@ -21,7 +24,8 @@ DRAWN = re.compile(r"(drawn|released|claimed|withdrawn|taken|redeemed)$", re.I)
 # what leaves the contract: a call that can run somebody else's code
 OUT_FACTS = {"extcall", "lowcall", "valuecall", "stipend", "safeerc"}
 ACCESS_MOD = re.compile(r"^(only|auth|requiresAuth|restricted|whenOwner|isOwner|onlyRole|admin)", re.I)
-TEST_FN = re.compile(r"^(test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_?")
+# forge runs `test…`, `invariant…` and `statefulFuzz…`; a prover runs `check_…` and `prove_…`, so a helper named `checkAll` is no test
+TEST_FN = re.compile(r"^(?:(?:test|testFuzz|testFork|invariant|statefulFuzz)_?|(?:check|prove)_)")
 YUL_CALLS = {"call", "staticcall", "delegatecall", "callcode"}
 YUL_INTEREST = {"sload", "sstore", "tload", "tstore", "call", "staticcall", "delegatecall", "callcode", "create",
                 "create2", "extcodesize", "extcodehash", "extcodecopy", "selfdestruct", "log0", "log1", "log2", "log3",
@@ -167,9 +171,36 @@ def _bits(t):
     return m.group(1), int(m.group(2) or 256)
 
 
-def build(project, with_tests=True):
-    """The whole index of a project. Returns {"ok": False, "errors": [...]} when the contracts do not compile."""
+def _git(project):
+    """What git says about the code now: asked at every reading, also when the index itself is the one kept from before."""
+    return {"commit": project.git("rev-parse", "--short", "HEAD"), "subject": project.git("log", "-1", "--format=%s")[:120],
+            "dirty": [l[3:] for l in project.git("status", "--porcelain", "--", project.src).split("\n") if l.strip()]}
+
+
+def build(project, with_tests=True, say=None):
+    """The whole index of a project. Returns {"ok": False, "errors": [...]} when the contracts do not compile.
+
+    An index that was built from exactly these files, with these settings and by this code, is used again (kept.py): a
+    large project is then read in a second or two instead of a minute. `say` hears the steps (progress.py)."""
+    say = say or progress.QUIET
+    index = kept.index_get(project, with_tests)
+    if index is not None:
+        for name in ("compile", "walk", "tests"):
+            say.skip(name, "kept from the reading before: no source file changed")
+        index["project"].update(_git(project))
+        index["kept"] = True
+        return index
+    index, read = _build(project, with_tests, say)
+    if index.get("ok"):
+        kept.index_put(project, with_tests, index, read)
+    return index
+
+
+def _build(project, with_tests, say):
+    """(the index, every file the compiler read)."""
     t0 = time.time()
+    listed = len(project.sources(project.src)) + (len(project.sources(project.test)) if with_tests else 0)
+    say.step("compile", f"{listed:,} files of the project, and what they import")
     out, errors, how = project.compile_ast(with_tests=with_tests)
     tests_ok = True
     if with_tests and not out.get("sources") or (with_tests and errors and _only_test_errors(errors, project)):
@@ -181,12 +212,12 @@ def build(project, with_tests=True):
             test_errors = []
     else:
         test_errors = []
-    if errors and not out.get("sources"):
-        return {"ok": False, "errors": errors[:20], "builtAt": time.time(), "how": how}
     if errors:
-        return {"ok": False, "errors": errors[:20], "builtAt": time.time(), "how": how}
+        return {"ok": False, "errors": errors[:20], "builtAt": time.time(), "how": how}, []
 
     sources_ast = out["sources"]
+    say.say(f"{len(sources_ast):,} files, read by {how}")
+    say.step("walk", "the declarations of every file")
     files = {}
     for path, s in sources_ast.items():
         full = path if os.path.isabs(path) else os.path.join(project.root, path)
@@ -1057,7 +1088,9 @@ def build(project, with_tests=True):
             "encodes": [], "targets": [], "consts": [], "named": [], "facts": [], "earns": [], "_order": [], "_sender": False, "_ts": False,
         }
 
-    for fid, f in files.items():
+    for nth, (fid, f) in enumerate(files.items()):
+        if nth % 8 == 0:
+            say.say(f"{len(functions):,} functions so far", nth, len(files))
         w = where(f.path)
         if w == "lib":
             # library code is declared (so calls into it resolve) and not analysed
@@ -1131,11 +1164,28 @@ def build(project, with_tests=True):
             return next((i for i, r in functions.items() if r["key"] == short), None)
         return next((i for i, r in functions.items() if r["short"] == short and r["where"] != "lib"), None)
 
+    def fan(target):
+        """The functions a target of an edge names. `Vault.pay` is one function. `@external-of:Reads` is every external or
+        public function `Reads` declares (a fallback that passes every call it does not know to another contract's code).
+        `@callers-of:Frames.relay` is every function whose own body calls `Frames.relay` (a contract that calls itself
+        again with the calldata of whichever entry point relayed)."""
+        m = re.match(r"^@external-of:(\w+)$", target.strip())
+        if m:
+            return sorted(r["short"] for r in functions.values() if r["contract"] == m.group(1) and r["where"] != "lib"
+                          and r["visibility"] in ("external", "public") and r["kind"] not in ("constructor", "modifier"))
+        m = re.match(r"^@callers-of:(.+)$", target.strip())
+        if m:
+            callee = resolve(m.group(1))
+            return sorted({r["short"] for r in functions.values() if callee is not None and r["where"] != "lib"
+                           and any(c["to"] == callee for c in r["calls"])}) or [target]
+        return [target]
+
     runtime = []
     rt = project._read_json(os.path.join(project.root, ".forkproof", "runtime-edges.json")) or {}
     for e in rt.get("edges", []):
         a = resolve(e.get("from", ""))
-        for t in (e["to"] if isinstance(e.get("to"), list) else [e.get("to", "")]):
+        named = e["to"] if isinstance(e.get("to"), list) else [e.get("to", "")]
+        for t in [x for n_ in named for x in (fan(n_) or [n_])]:
             b = resolve(t)
             ok = a is not None and b is not None
             runtime.append({"from": a, "to": b, "fromRef": e.get("from"), "toRef": t, "why": e.get("why", ""), "ok": ok})
@@ -1269,9 +1319,13 @@ def build(project, with_tests=True):
     # ── tests: which functions of the contracts each test can reach ──
     tests = []
     reach_kinds = inner | {"external"}
+    run = sum(1 for r in functions.values() if r["where"] == "test" and r["contractKind"] == "contract" and TEST_FN.match(r["name"]) and r["visibility"] in ("public", "external"))
+    say.step("tests", f"{run:,} tests")
     for fid_, r in functions.items():
         if r["where"] != "test" or r["contractKind"] != "contract" or not TEST_FN.match(r["name"]) or r["visibility"] not in ("public", "external"):
             continue
+        if len(tests) % 40 == 0:
+            say.say(None, len(tests), run)
         cl = closure(fid_, reach_kinds, follow_impl=True)
         if r["name"].startswith(("invariant", "statefulFuzz")):
             for pressed in _pressed(r["contract"], functions, contracts, closure, inner):
@@ -1279,7 +1333,7 @@ def build(project, with_tests=True):
         hits = sorted(x for x in cl if functions[x]["where"] == "src" and functions[x]["contractKind"] != "interface")
         m = re.match(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?([A-Z][A-Za-z0-9]*\d[a-z]?)(?:_|$)", r["name"])
         kind = ("coverage walk" if r["name"].startswith("test_coverage") else "invariant" if r["name"].startswith(("invariant", "statefulFuzz"))
-                else "fuzz" if (r["name"].startswith("testFuzz") or r["params"]) else "symbolic" if r["name"].startswith(("check", "prove")) else "unit")
+                else "symbolic" if r["name"].startswith(("check_", "prove_")) else "fuzz" if (r["name"].startswith("testFuzz") or r["params"]) else "unit")
         named = set(r["named"])
         for x in cl:
             if functions[x]["where"] == "test":
@@ -1311,13 +1365,10 @@ def build(project, with_tests=True):
         used_decl.update(v["named"])
     decl_out = {str(k): v for k, v in decls.items() if where(v.get("file", "")) in keep or k in used_decl or str(k) in fn_out}
 
-    commit = project.git("rev-parse", "--short", "HEAD")
-    dirty = [l[3:] for l in project.git("status", "--porcelain", "--", project.src).split("\n") if l.strip()]
     return {
         "ok": True, "how": how, "builtAt": time.time(), "buildSeconds": round(time.time() - t0, 2),
         "project": {"root": project.root, "name": project.name, "kind": project.kind, "src": project.src,
-                    "test": project.test, "commit": commit, "subject": project.git("log", "-1", "--format=%s")[:120],
-                    "dirty": dirty, "solc": project.solc_version or "",
+                    "test": project.test, **_git(project), "solc": project.solc_version or "",
                     "profile": {k: project.profile[k] for k in ("via_ir", "isolate", "evm_version", "hardfork", "optimizer",
                                                                 "optimizer_runs") if k in project.profile}},
         "contracts": {k: v for k, v in contracts.items() if v["where"] in keep or any(str(i) in fn_out for i in v["functions"])},
@@ -1326,7 +1377,7 @@ def build(project, with_tests=True):
         "refs": {p: v for p, v in refs_by_file.items()},
         "entryPoints": entry, "tests": tests, "testsOk": tests_ok, "testErrors": test_errors[:5],
         "runtime": runtime, "runtimeMissing": [f"{e['fromRef']} -> {e['toRef']}" for e in runtime if not e["ok"]],
-    }
+    }, list(sources_ast)
 
 
 def _pressed(suite, functions, contracts, closure, inner):

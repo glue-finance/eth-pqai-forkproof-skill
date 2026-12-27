@@ -11,9 +11,14 @@
 <link rel="stylesheet" href="/charts.css">
 <link rel="stylesheet" href="/crops.css">
 <link rel="stylesheet" href="/gas.css">
+<link rel="stylesheet" href="/heat.css">
+<link rel="stylesheet" href="/review.css">
+<link rel="stylesheet" href="/pane.css">
 <link rel="stylesheet" href="/auditors.css">
 <link rel="stylesheet" href="/cover.css">
 <link rel="stylesheet" href="/projects.css">
+<link rel="stylesheet" href="/loading.css">
+<link rel="stylesheet" href="/versions.css">
 </head>
 <body>
 <div id="shell">
@@ -26,15 +31,19 @@
     </div>
   </nav>
   <header id="bar">
+    <button id="menu" type="button" aria-label="The list of the pages" aria-expanded="false" aria-controls="nav"></button>
     <div id="trail">
       <a href="#/" id="project"><span id="brand-sub"></span><span id="brand-note"></span></a>
       <span class="slash">/</span><span id="current">Overview</span>
     </div>
     <div id="others"></div>
+    <a id="ver" href="#/version" hidden></a>
     <div id="watch" title="The review refreshes whenever a project file changes."><i></i>Auto-refresh on</div>
+    <form id="find" role="search" hidden><span id="find-sign"></span><input id="find-in" type="search" placeholder="Search" aria-label="Search the names of the project" autocomplete="off" spellcheck="false"><kbd>/</kbd><div id="find-out" hidden></div><a id="find-link" href="#/find" title="Search" aria-label="Search"></a></form>
     <button id="theme" type="button" title="Switch between light and dark" aria-label="Switch between light and dark"></button>
   </header>
   <div id="viewing" hidden></div>
+  <div id="before" hidden></div>
   <main id="main" tabindex="-1"><p class="muted pad loading">Reading the project…</p></main>
 </div>
 <div id="tip" role="tooltip" hidden></div>
@@ -44,10 +53,23 @@
 <script src="/md.js"></script>
 <script src="/charts.js"></script>
 <script src="/crops.js"></script>
+<script src="/names.js"></script>
+<script src="/marks.js"></script>
+<script src="/tour.js"></script>
+<script src="/why.js"></script>
+<script src="/diagram.js"></script>
+<script src="/pane.js"></script>
+<script src="/tests.js"></script>
+<script src="/documents.js"></script>
+<script src="/forks.js"></script>
+<script src="/find.js"></script>
 <script src="/gas.js"></script>
+<script src="/heat.js"></script>
 <script src="/auditors.js"></script>
 <script src="/cover.js"></script>
 <script src="/projects.js"></script>
+<script src="/loading.js"></script>
+<script src="/versions.js"></script>
 <script src="/reader.js"></script>
 <script src="/pages.js"></script>
 <script src="/app.js"></script>

@@ -17,6 +17,11 @@
                                            write, or remove, the answer to one place a check marked, as the page does:
                                            RULE and FUNCTION as `--check` prints them (`ID-1 Bank.sweep`). The answer is
                                            kept with a hash of the function and is asked again when the function changes.
+  python3 review.py [project] --answers FILE
+                                           write many answers after one reading of the code. FILE is a JSON list of
+                                           {"rule": "ID-1", "place": "Bank.sweep", "state": "ok" or "issue", "note": "why"}:
+                                           `place` is the function as `--check` prints it, or the place's key. Nothing is
+                                           written when one entry names no place, or two, or gives no reason.
 
 `project` is the folder that holds foundry.toml, hardhat.config.* or a `src/` or `contracts/` folder; default: here.
 When the skill's example is open at the address, the example closes and the project takes its place, in the same page.
@@ -140,6 +145,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--answer", nargs=2, metavar=("RULE", "FUNCTION"))
+    ap.add_argument("--answers", metavar="FILE")
     ap.add_argument("--ok", action="store_true")
     ap.add_argument("--issue", action="store_true")
     ap.add_argument("--clear", action="store_true")
@@ -147,11 +153,13 @@ def main():
     ap.add_argument("--by", default="the command line", help="who writes the answer (shown beside it in the page)")
     a = ap.parse_args()
 
-    app = not (a.answer or a.report or a.json or a.check)
+    app = not (a.answer or a.answers or a.report or a.json or a.check)
     project = the_example() if app and a.project is None and not has_contracts(".") else open_project(a.project or ".")
 
     if a.answer:
         return answer(project, a)
+    if a.answers:
+        return answer_many(project, a)
 
     if a.report or a.json or a.check:
         data = serve.build_all(project)
@@ -173,7 +181,7 @@ def main():
         return 0
 
     try:
-        httpd, port, state, replaced = serve.serve(project, a.port)
+        httpd, port, state, replaced = serve.serve(project, a.port, echo=lambda line: print(line, file=sys.stderr, flush=True))
     except PermissionError:
         sys.exit(f"The review app cannot open here: this program is not allowed to open a local port (127.0.0.1:{a.port}). "
                  "The sandbox that an AI runs its commands in often refuses that; nothing is wrong with the project.\n"
@@ -203,6 +211,46 @@ def main():
     return 0
 
 
+def places(hits, rule, fn):
+    """The places a check marked that `rule` and `fn` name: the function as --check prints it, its contract, or the key."""
+    return [h for h in hits if h["rule"] == rule and
+            (fn in (h.get("short"), h.get("contract"), h["key"]) or h["key"].split("|", 1)[-1].startswith(fn + "("))]
+
+
+def answer_many(project, a):
+    """Write the answers of a file after one reading of the code. All of them stand, or nothing is written."""
+    try:
+        with open(a.answers, encoding="utf-8") as fh:
+            wanted = json.load(fh)
+        assert isinstance(wanted, list) and all(isinstance(w, dict) for w in wanted)
+    except (OSError, ValueError, AssertionError):
+        sys.exit(f"{a.answers} is not a JSON list of answers: [{{\"rule\": \"ID-1\", \"place\": \"Bank.sweep\", \"state\": \"ok\", \"note\": \"why\"}}]")
+    data = serve.build_all(project)
+    if not data["ok"]:
+        sys.exit("the contracts do not compile, so no place can be answered")
+    todo, wrong = [], []
+    for n, w in enumerate(wanted, 1):
+        rule, fn, state, note = str(w.get("rule", "")).upper(), str(w.get("place", "")), w.get("state"), str(w.get("note", "")).strip()
+        hits = places(data["checks"]["hits"], rule, fn)
+        if state not in ("ok", "issue"):
+            wrong.append(f"entry {n} ({rule} {fn}): `state` is ok or issue")
+        elif len(note) < 12:
+            wrong.append(f"entry {n} ({rule} {fn}): an answer needs its reason, in 12 characters or more")
+        elif len(hits) != 1:
+            wrong.append(f"entry {n}: {'no place' if not hits else str(len(hits)) + ' places'} of {rule} in `{fn}`"
+                         + ("" if not hits else ": name one by its key, " + ", ".join(h["key"] for h in hits)))
+        else:
+            todo.append((hits[0], state, note))
+    if wrong:
+        sys.exit("\n".join(wrong) + f"\nNothing was written: correct {a.answers} and run it again")
+    for h, state, note in todo:
+        res = serve.write_answer(project, {"key": h["key"], "state": state, "note": note, "hash": h.get("hash", ""), "by": a.by})
+        if not res.get("ok"):
+            sys.exit(res.get("error", "an answer was not written"))
+    print(f"wrote {len(todo)} answers into .forkproof/review.json")
+    return 0
+
+
 def answer(project, a):
     """Write one answer from the command line. It needs a reason: an answer nobody can read back is no answer."""
     if sum([a.ok, a.issue, a.clear]) != 1:
@@ -213,8 +261,7 @@ def answer(project, a):
     if not data["ok"]:
         sys.exit("the contracts do not compile, so no place can be answered")
     rule, fn = a.answer[0].upper(), a.answer[1]
-    hits = [h for h in data["checks"]["hits"] if h["rule"] == rule and
-            (fn in (h.get("short"), h.get("contract"), h["key"]) or h["key"].split("|", 1)[-1].startswith(fn + "("))]
+    hits = places(data["checks"]["hits"], rule, fn)
     if len(hits) != 1:
         near = [h for h in data["checks"]["hits"] if h["rule"] == rule] or data["checks"]["hits"]
         lines = "\n".join(f"  {h['rule']} {h.get('short') or h.get('contract')}   (key: {h['key']})" for h in near[:20])
@@ -498,7 +545,7 @@ def report(d, only=None):
     for m in dc["outOfStep"]:
         L.append(f"- OUT OF STEP: {m}")
     if dc["unlisted"]:
-        L.append(f"- `audit/SECURITY.md` has no row in section 3 for {', '.join('`' + n + '`' for n in dc['unlisted'])}.")
+        L.append(f"- `{(dc.get('names') or {}).get('security', 'audit/SECURITY.md')}` has no row in section 3 for {', '.join('`' + n + '`' for n in dc['unlisted'])}.")
     opn = dc["findings"]["open"]
     if opn:
         L += ["", "Open findings: " + "; ".join(f"{f_['id']} ({f_['sev'] or 'no severity'}) {f_['title']}" for f_ in opn)]

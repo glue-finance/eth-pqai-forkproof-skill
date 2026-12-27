@@ -101,13 +101,18 @@ The folder comes from somebody you do not know. A program that reads it keeps th
    checked to be a number.
 5. **Send nothing about your own project.** The only thing GitHub learns is which files were asked for.
 6. **Say whose review it is**, on every page that shows it.
+7. **Say which version made it.** `version` of `site.json` is the skill that wrote the folder. A review of an older
+   version holds less: show what it has, and say of a page that came later that it came later, never that the project
+   has nothing there. A review of a newer version in the same `standard` is shown as far as the reader knows it.
+   `data/versions.json` of the skill lists what each version added.
 
 ## When an import is refused
 
 | The app says | Why, and what to do |
 | --- | --- |
 | it has no folder `forkproof/` with a review in it, or it is not public | the project has not published one, or the folder is on another branch: use the link of that branch |
-| this review was made by a newer Forkproof | update yours (`update.py`) |
+| this review was made by a newer Forkproof, which writes the folder in a shape this one does not read | the `standard` of its `site.json` is higher than yours: update yours (`update.py --apply`), then import it again |
+| this review lacks a part every version of Forkproof writes | the file was cut or changed by hand: its authors run `website.py` again |
 | … is not in the shape this app reads | somebody changed the file by hand, or it is not a review: its authors run `website.py` again |
 | a file of the review is missing from the repository | the folder was committed in part: its authors commit all of it |
 | GitHub could not be reached, or GitHub answered 429 | the connection, or GitHub's limit: try again in a while |

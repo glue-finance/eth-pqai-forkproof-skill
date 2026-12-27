@@ -401,6 +401,7 @@ def run(skill, source=None, apply=False, project=None, since=None, home=None, sa
             say(f"Nothing was replaced. To bring {'it' if todo == 1 else f'these {todo}'} to the newest version, run this again with --apply.")
         if done["replaced"]:
             say("Now read SKILL.md again, and the changed references your work rests on. Then, in each project that uses the skill:")
+            say("  version.py <project>              what the project does once to be in step with this version")
             say("  review.py <project> --check       a new check may mark code that was clean before")
             say("  roadmap_ties.py <project>         a change of Ethereum that moved may have no answer")
             say("  check_docs.py <project>           a document may be out of date")

@@ -24,8 +24,9 @@ What it writes:
                              ATTACK-MAP, filled with what the scan reads in this project's own code; the rest says
                              `not answered yet`
   test/roadmap/ties.json     an empty answer file for Ethereum's coming changes
-  .forkproof/         config.json and dependencies.json (what the app needs that no contract shows, and the CROPS
-                             questions only a person can answer)
+  .forkproof/         version.json (the version of the skill these files are written with), config.json and
+                             dependencies.json (what the app needs that no contract shows, and the CROPS questions
+                             only a person can answer)
   .forkproof/cache/skill     where this copy of the skill is on this machine, for scripts/check.sh; git ignores it
   .gitignore                 the lines for local proofs, build folders (forge's own two included), the app's cache and
                              the agents' log
@@ -46,14 +47,17 @@ import sys
 from _common import SKILL, open_project, read
 import _documents
 import gas
+import compiler
 import indexer
+import roadmap
 import serve
 import update
+import versions
 
 ASSETS = os.path.join(SKILL, "assets", "project")
 MARK_A, MARK_B = "<!-- forkproof:start -->", "<!-- forkproof:end -->"
 IGNORE = ["# forkproof: local bug proofs, their build folders, and caches",
-          "audit-poc/", "out-*/", "cache-*/", "audit/external/.cache/", ".forkproof/cache/"]
+          "audit-poc/", "out-*/", "cache-*/", "audit/external/.cache/", ".forkproof/cache/", ".forkproof/marks.json"]
 AGENTS = """{a}
 ## Building, testing and auditing these contracts
 
@@ -241,8 +245,11 @@ def main():
     if not a.no_audit:
         base = os.path.join(ASSETS, "audit")
         names = sorted(n for n in os.listdir(base) if n.endswith(".md") and (n not in _documents.ON_REQUEST or n == "START-HERE.md" and a.auditors))
-        missing = [n for n in names if not os.path.exists(os.path.join(root, "audit", n))]
-        kept += [os.path.join("audit", n) for n in names if n not in missing]
+        # a project that keeps a document under another name or in another folder says so in its settings (`documents`)
+        std = {v: k for k, v in compiler.DOCUMENTS.items()}
+        at = {n: project.doc(std["audit/" + n]) if "audit/" + n in std else os.path.join("audit", n) for n in names}
+        missing = [n for n in names if not os.path.exists(os.path.join(root, at[n]))]
+        kept += [at[n] for n in names if n not in missing]
         if missing:
             # the contracts are read only when a document is to be written from them, alone, and before the kit is copied:
             # its files import forge-std, which the project may not have yet
@@ -256,8 +263,10 @@ def main():
             else:
                 slots = _documents.fill(data, project)
                 for n in missing:
-                    put(os.path.join("audit", n), text=_documents.render(read(os.path.join(base, n)), slots))
-        put(os.path.join(project.test, "roadmap", "ties.json"), text=json.dumps({"rows": {}, "mechanisms": {}}, indent=2) + "\n")
+                    put(at[n], text=_documents.render(read(os.path.join(base, n)), slots))
+        if roadmap.registry_path(project) == roadmap.REGISTRY:
+            # a project with a registry of its own answers the coming changes there, by the tests each row names
+            put(os.path.join(project.test, "roadmap", "ties.json"), text=json.dumps({"rows": {}, "mechanisms": {}}, indent=2) + "\n")
 
     if not a.no_kit:
         if project.kind == "foundry":
@@ -270,6 +279,18 @@ def main():
             notes.append("the test kit is written for Foundry and was not copied (this is not a Foundry project). "
                          "references/testing/framework.md, step 0, says how to add Foundry beside another toolchain.")
 
+    # the version these files are written with. A project that was set up before keeps the stamp it has, or none:
+    # only `version.py --stamp` says that an older project was brought to this version
+    seen = versions.run(project)
+    if seen["state"] == "none":
+        put(versions.STAMP, text=json.dumps(versions.stamp_data(project), indent=2) + "\n")
+    elif seen["state"] != "same":
+        if seen["project"]["stamped"]:
+            kept.append(f"{versions.STAMP.replace(os.sep, '/')} (the project's version: {seen['project']['version']})")
+        notes.append(f"this project was written with forkproof {seen['project']['version']}, and this is {seen['app']}. `version.py` says what to do "
+                     "once, and `version.py --stamp` writes the new version" if seen["state"] == "behind" else
+                     f"this project was written with forkproof {seen['project']['version']}, newer than the {seen['app']} that runs here: update the skill "
+                     "(`update.py --apply`) before you go on")
     cfg = {"src": project.src, "test": project.test, "sizeLimits": "eip-170"}
     put(os.path.join(".forkproof", "config.json"), text=json.dumps(cfg, indent=2) + "\n")
     deps = {"about": "What this app needs in order to run that no contract shows: a website, an indexer, a bot, a server, "

@@ -14,35 +14,62 @@ that changes state and has no row in section 3 of audit/SECURITY.md is reported 
 
 Only what is about this project is shown: a row marked `(example)` or `EXAMPLE` was copied from somewhere else to show a
 shape. It is dropped here, and it still counts as unfinished work in its document.
+
+A project that already has these documents under names of its own says so in .forkproof/config.json (`documents`), and
+a project that numbers its findings under letters of its own says that too (`ids`): every path and every id below is
+then read as the project writes it. The forms a document may take are widened for what such projects write: a finding's
+heading may carry its state last (`### F-3 — what goes wrong — OPEN`) and its fields may be paragraphs; a guarantee may
+carry an id of the project's own family (`LG3`) beside `G-n`; the table of entry points may group several under one row.
 """
 import os
 import re
 
+import compiler
 import firmlists
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(os.path.dirname(HERE))
 
+# (the document's key in .forkproof/config.json `documents`, what it is for). The path is the standard's own unless the
+# project names another: `expected(project)` gives the paths of one project.
 EXPECTED = [
-    ("audit/SECURITY.md", "What the contracts promise, to whom, under which assumptions"),
-    ("audit/WHY.md", "The reason of every design choice, and what goes wrong without it"),
-    ("audit/FINDINGS.md", "The ledger of findings, each with its two tests"),
-    ("audit/FORK-EXPOSURE.md", "Where the contracts stand on Ethereum's coming changes"),
-    ("audit/DEPENDENCIES.md", "What the app needs besides its own code: other contracts, off-chain parts, keys"),
-    ("audit/TESTS-LIST.md", "Every test by id, generated from the test tree"),
-    ("audit/GAS-COSTS.md", "The gas of every user flow and the size of every contract, measured"),
+    ("security", "What the contracts promise, to whom, under which assumptions"),
+    ("why", "The reason of every design choice, and what goes wrong without it"),
+    ("findings", "The ledger of findings, each with its two tests"),
+    ("forkExposure", "Where the contracts stand on Ethereum's coming changes"),
+    ("dependencies", "What the app needs besides its own code: other contracts, off-chain parts, keys"),
+    ("testsList", "Every test by id, generated from the test tree"),
+    ("gasCosts", "The gas of every user flow and the size of every contract, measured"),
 ]
 # Documents a project has when it wants them. One that is there is listed beside the others, with what it still leaves to
 # answer; one that is not there is not reported as missing, so a project set up before they existed owes nothing new.
 OPTIONAL = [
-    ("audit/ARCHITECTURE.md", "How the contracts fit together: who calls whom, what is stored, where value rests"),
-    ("audit/ATTACK-MAP.md", "The attacks that were tried, their tests, and what each attacker meets"),
-    ("audit/CLAIMS-MAP.md", "Every promise the comments of the contracts make, and the test that holds it"),
-    ("audit/MUTATION.md", "The bugs planted in a copy of the contracts, and the test that noticed each one"),
-    ("audit/START-HERE.md", "What an auditor from outside needs before reading the first line"),
-    ("audit/SWEEP.md", "Every class of bug the skill knows, answered for this project"),
-    ("audit/external/README.md", "The audit firms' public lists: how many rows of each are answered, and how"),
+    ("architecture", "How the contracts fit together: who calls whom, what is stored, where value rests"),
+    ("attackMap", "The attacks that were tried, their tests, and what each attacker meets"),
+    ("claimsMap", "Every promise the comments of the contracts make, and the test that holds it"),
+    ("mutation", "The bugs planted in a copy of the contracts, and the test that noticed each one"),
+    ("startHere", "What an auditor from outside needs before reading the first line"),
+    ("sweep", "Every class of bug the skill knows, answered for this project"),
+    ("firms/README.md", "The audit firms' public lists: how many rows of each are answered, and how"),
 ]
+
+
+def _path(project, key):
+    """The path of a document: a key of the standard, mapped to the project's own name, or a path as it is."""
+    if "/" not in key:
+        return project.doc(key)
+    head, rest = key.split("/", 1)                 # `firms/README.md`: a file of a folder the project may have renamed
+    return project.doc(head).rstrip("/") + "/" + rest if head in compiler.DOCUMENTS else key
+
+
+def expected(project):
+    """[(path, what)] of the documents every project has, under this project's own names."""
+    return [(_path(project, k), w) for k, w in EXPECTED]
+
+
+def optional(project):
+    """[(path, what)] of the documents a project has when it wants them, under this project's own names."""
+    return [(_path(project, k), w) for k, w in OPTIONAL]
 SKIP_DIRS = {"node_modules", "lib", "out", "cache", "artifacts", "broadcast", ".git", "audit-poc", "dependencies", "typechain-types", ".forkproof"}
 # What is still to answer. `EXAMPLE` and `(example)` are matched as written: a document may say "for example".
 INVENTED = re.compile(r"\(example\)|\bEXAMPLE\b")
@@ -183,6 +210,21 @@ def _table(lines):
     return rows
 
 
+def _tables(lines):
+    """Rows of every Markdown table in a block (a section whose tables stand under sub-headings), without headers and rules."""
+    rows, seen_rule = [], False
+    for line in lines:
+        if not line.startswith("|"):
+            seen_rule = False
+            continue
+        if re.match(r"^\|\s*:?-{3,}", line):
+            seen_rule = True
+            continue
+        if seen_rule:
+            rows.append([c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))])
+    return rows
+
+
 def _flat(s):
     return re.sub(r"\s*\n\s*", " ", s or "").strip()
 
@@ -192,22 +234,33 @@ def _names(text):
 
 
 COMMENT = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
-CITED = re.compile(r"(?<![\w-])(WHY|G|F)-([1-9]\d*)\b(?!-?\d)")
-# where each kind of id is defined, and the lines that define one
-HOMES = {"WHY": ("audit/WHY.md", re.compile(r"(?m)^###\s+`?WHY-(\d+)\b")),
-         "G": ("audit/SECURITY.md", re.compile(r"(?m)^\|\s*`?G-(\d+)\b")),
-         "F": ("audit/FINDINGS.md", re.compile(r"(?m)^(?:###\s+|\|\s*)`?F-(\d+)\b"))}
+def homes(project):
+    """{kind of id: (the document that defines it, the lines that define one)}, with the project's own finding prefix and
+    its own document names. A finding is defined by its entry in the ledger, or by its row in the table of findings the
+    security document may keep (a project whose ledger is private publishes that table)."""
+    f = re.escape(project.finding)
+    return {"WHY": (project.doc("why"), re.compile(r"(?m)^###\s+`?WHY-(\d+)\b")),
+            "G": (project.doc("security"), re.compile(r"(?m)^\|\s*`?G-(\d+)\b")),
+            project.finding: (project.doc("findings"), re.compile(r"(?m)^(?:###\s+|\|\s*)`?" + f + r"-(\d+)\b"))}
+
+
+def cited_rx(project):
+    return re.compile(r"(?<![\w-])(WHY|G|" + re.escape(project.finding) + r")-([1-9]\d*)\b(?!-?\d)")
 
 
 def cited(project):
     """One line for every cited `WHY-n`, `G-n` or `F-n` that its document does not define. A kind of id whose document does
     not exist is not looked up. A document that numbers something of its own in the same way (a firm's report) is named in
     .forkproof/config.json, `otherIds`; `audit/external/` and the folders of the AI tools are never read."""
+    HOMES, CITED = homes(project), cited_rx(project)
     known = {k: {int(n) for n in rx.findall(_read(os.path.join(project.root, home)))} for k, (home, rx) in HOMES.items()
              if os.path.isfile(os.path.join(project.root, home))}
-    cfg = project._read_json(os.path.join(project.root, ".forkproof", "config.json")) or {}
+    fk = project.finding                 # a finding closed in the security document's own table is defined there too
+    if fk in known:
+        known[fk] |= {int(n) for n in HOMES[fk][1].findall(_read(os.path.join(project.root, project.doc("security"))))}
+    cfg = project.config
     others = tuple(str(p).rstrip("/") for p in cfg.get("otherIds") or []) if isinstance(cfg.get("otherIds"), list) else ()
-    apart = lambda rel: rel.startswith(("audit/external/", ".")) or rel == "AGENT-SYNC.md" or any(rel == o or rel.startswith(o + "/") for o in others)
+    apart = lambda rel: rel.startswith(("audit/external/", project.doc("firms").rstrip("/") + "/", ".")) or rel == "AGENT-SYNC.md" or any(rel == o or rel.startswith(o + "/") for o in others)
     out = []
 
     def look(rel, text, at=1):
@@ -238,20 +291,33 @@ def run(index, project):
     shorts = {f["short"] for f in fns.values()}
     bare = {f["name"] for f in fns.values()}
     contracts = set(index["contracts"])
+    # every other thing the code declares: a constant, a state variable, a struct and its fields, an event, an error, an
+    # enum, a modifier. A document that names one names code that exists.
+    declared = {d.get("name") for d in index.get("decls", {}).values()} | {c.get("short") or c.get("name") for c in index["contracts"].values()}
     tests = index.get("tests", [])
-    test_ids = {t["id"] for t in tests if t.get("id")} | {t["name"] for t in tests}
+    test_ids = firmlists.known_tests(tests)      # ids, names, the further ids a name carries, an id without its letter
     have_tests = bool(tests)
     out_of_step = []
+    F = re.escape(project.finding)
+    WHY_DOC, SEC_DOC, FIND_DOC, FORK_DOC = project.doc("why"), project.doc("security"), project.doc("findings"), project.doc("forkExposure")
 
     def check_fn(doc, name):
         n = name.split("(")[0].strip()
         if not re.match(r"^[A-Za-z_][\w.]*$", n) or n in contracts:
+            return                                                  # a path, a sentence, a contract
+        last = n.split(".")[-1]
+        if n in shorts or last in bare or last in declared or n.split(".")[0] in declared:
             return
-        if n not in shorts and n.split(".")[-1] not in bare:
-            out_of_step.append(f"{doc}: `{name}` is no function of the code")
+        if "." in n and os.path.exists(os.path.join(project.root, n)):
+            return                                                  # a file of the project, named by its path
+        if n[:1].isupper() and (n + ".sol") in files:
+            return                                                  # a file of the code, named without its ending
+        out_of_step.append(f"{doc}: `{name}` is no function and no declaration of the code")
+
+    files = {os.path.basename(f) for f in (index.get("files") or {})}
 
     def check_test(doc, name):
-        if have_tests and re.match(r"^[A-Z]{1,5}\d+[a-z]?$", name) and name not in test_ids:
+        if have_tests and re.match(r"^[A-Z][A-Za-z0-9]{0,7}?\d+[a-z]?$", name) and name not in test_ids:
             out_of_step.append(f"{doc}: `{name}` is no test id of the test tree")
 
     def text_of(rel):
@@ -259,7 +325,7 @@ def run(index, project):
 
     # WHY.md
     why = []
-    wtext = text_of("audit/WHY.md")
+    wtext = text_of(WHY_DOC)
     for sec in _sections(wtext, 3):
         m = re.match(r"WHY-(\d+)\.\s*(.*)", sec["title"])
         if not m or INVENTED.search(sec["title"]):
@@ -282,33 +348,43 @@ def run(index, project):
         why.append(e)
 
     # FINDINGS.md
-    ftext = text_of("audit/FINDINGS.md")
+    ftext = text_of(FIND_DOC)
     open_f, closed_f = [], []
+    STATES = r"OPEN|FIXED|ACCEPTED(?: BY DESIGN)?|BY DESIGN|NOT REPRODUCIBLE|OUTSIDE SCOPE|OUT OF SCOPE|CLOSED"
     for sec in _sections(ftext, 2):
         if sec["title"].lower().startswith("open"):
             for sub in _sections("\n".join(sec["lines"]), 3):
-                m = re.match(r"(F-\d+)\.\s*(.*)", sub["title"])
+                # `F-3. What goes wrong`, or with the state last: `F-3 — WHAT GOES WRONG — OPEN`
+                m = re.match(r"`?(" + F + r"-\d+)`?\s*(?:\.|:|—|–|-)\s*(.*)", sub["title"])
                 if not m or INVENTED.search(sub["title"]):
                     continue
+                title = m.group(2).strip()
+                st = re.search(r"\s(?:—|–|-)\s(" + STATES + r")\s*$", title)
+                if st:
+                    title = title[:st.start()].strip()
+                    if st.group(1) != "OPEN":
+                        continue                                    # an entry kept under "Open" after it was closed
                 body = "\n".join(sub["lines"])
 
                 def field(label, body=body):
-                    hit = re.search(r"\*\*" + re.escape(label) + r"[.:]?\*\*:?\s*(.*?)(?=\n- \*\*|\Z)", body, re.S)
+                    # a field is a bullet (`- **Severity:** low`) or a paragraph (`**Severity.** Low, ...`)
+                    hit = re.search(r"\*\*" + re.escape(label) + r"[.:]?\*\*:?\s*(.*?)(?=\n- \*\*|\n\s*\n\*\*[A-Z]|\Z)", body, re.S)
                     return _flat(hit.group(1)) if hit else ""
                 sev = field("Severity")
-                e = {"id": m.group(1), "title": m.group(2), "line": sec["line"] + sub["line"], "severity": sev,
+                e = {"id": m.group(1), "title": title, "line": sec["line"] + sub["line"], "severity": sev,
                      "sev": (re.match(r"[A-Za-z]+", sev) or [""])[0].lower() if sev else "",
-                     "state": field("State"), "happens": field("What happens"), "shape": field("Shape"),
-                     "witness": field("Witness"), "body": body.strip()}
+                     "state": field("State") or field("Status"), "happens": field("What happens") or field("What this entry is"),
+                     "shape": field("Shape"), "witness": field("Witness"), "body": body.strip()}
                 open_f.append(e)
         if sec["title"].lower().startswith("closed"):
             for c in _table(sec["lines"]):
-                if len(c) >= 3 and re.match(r"F-\d+", c[0]):
+                if len(c) >= 3 and re.match(F + r"-\d+", c[0]):
                     closed_f.append({"id": c[0], "state": c[1], "holds": c[2]})
 
     # SECURITY.md
-    stext = text_of("audit/SECURITY.md")
-    guarantees, invariants, limits, actors, scope, listed = [], [], [], [], [], None
+    stext = text_of(SEC_DOC)
+    guarantees, invariants, limits, actors, scope, listed, campaigns = [], [], [], [], [], None, []
+    bare_listed = set()
     for sec in _sections(stext, 2):
         t = sec["title"].lower()
         rows = [c for c in _table(sec["lines"]) if not INVENTED.search(" ".join(c))]
@@ -317,21 +393,45 @@ def run(index, project):
         elif "actors" in t:
             actors = [{"actor": c[0], "can": c[1], "cannot": c[2]} for c in rows if len(c) >= 3]
         elif "entry points" in t:
-            listed = {n.split("(")[0].strip() for c in rows for n in _names(c[0])}
+            # one row for one entry point (`Vault.deposit` in the first cell), or one row for a group of them, their names
+            # in any cell. A name written without its contract (`deposit`) lists every entry point of that name.
+            first = {n.split("(")[0].strip() for c in rows for n in _names(c[0])}
+            grouped = not any("." in n for n in first) and any(len(_names(x)) > 1 for c in rows for x in c[1:2])
+            cells = [x for c in rows for x in (c if grouped else c[:1])]
+            listed = set()
+            for x in cells:
+                for n in _names(x):
+                    n = n.split("(")[0].strip()
+                    if not re.match(r"^[A-Za-z_][\w.]*$", n):
+                        continue
+                    if "." in n:
+                        listed.add(n)
+                    elif n in bare:
+                        bare_listed.add(n)
+                    elif not grouped:
+                        listed.add(n)
             for n in sorted(listed):
-                check_fn("audit/SECURITY.md, section 3", n)
+                check_fn(f"{SEC_DOC}, section 3", n)
         elif "guarantees" in t:
             for c in rows:
-                if len(c) >= 3 and re.match(r"`?G-\d+", c[0]):
-                    g = {"id": re.match(r"`?(G-\d+)", c[0]).group(1), "promise": c[1], "held": c[2], "tests": _names(c[2]),
-                         "red": bool(re.search(r"\bred\b|F-\d+", c[2]))}
-                    for n in g["tests"]:
-                        check_test(g["id"], n)
+                # `G-1`, or an id of the project's own family (`LG3`, `I-13`)
+                gid = re.match(r"`?(G-\d+|[A-Z][A-Za-z]{0,7}-?\d+[a-z]?)`?\s*$", c[0]) if c else None
+                if len(c) >= 3 and gid:
+                    g = {"id": gid.group(1), "promise": c[1], "held": c[2], "tests": _names(c[2]),
+                         "red": bool(re.search(r"\bred\b|" + F + r"-\d+", c[2]))}
+                    if gid.group(1).startswith("G-"):
+                        for n in g["tests"]:
+                            check_test(g["id"], n)
                     guarantees.append(g)
         elif "invariants" in t:
             for c in rows:
                 if len(c) >= 3:
                     invariants.append({"id": c[0].strip("` ").split(" ")[0].strip("`"), "text": c[1], "campaign": c[2], "walk": c[3] if len(c) > 3 else ""})
+        elif "campaign" in t:
+            # the stateful campaigns, when the document lists them by campaign: its name, its walk, its runs
+            for c in rows:
+                if len(c) >= 2:
+                    campaigns.append({"campaign": c[0].strip("` "), "walk": c[1], "runs": c[2] if len(c) > 2 else ""})
         elif "limitation" in t or "trust" in t:
             for b, _ in _bullets(sec["lines"]):
                 if INVENTED.search(b):
@@ -340,21 +440,21 @@ def run(index, project):
                 limits.append({"title": (m.group(1) if m else b[:60]).strip(" ."), "text": _flat(m.group(2) if m else b)})
 
     # FORK-EXPOSURE.md
-    etext = text_of("audit/FORK-EXPOSURE.md")
+    etext = text_of(FORK_DOC)
     points, rule_rows, tolerated = [], [], []
     for sec in _sections(etext, 2):
         t = sec["title"]
         if re.match(r"2\.", t):
             for c in _table(sec["lines"]):
                 m = re.match(r"(\d+)\.\s*(.*)", c[0]) if c else None
-                if m and len(c) >= 3:
-                    rule_rows.append({"n": int(m.group(1)), "title": m.group(2), "stands": c[1], "test": c[2],
+                if m and len(c) >= 2:                               # the third column, the test that pins it, may be said in the second
+                    rule_rows.append({"n": int(m.group(1)), "title": m.group(2), "stands": c[1], "test": c[2] if len(c) > 2 else "",
                                       "answered": not re.search(r"not answered yet", c[1], re.I) and not re.match(r"EXAMPLE", c[1])})
         elif re.match(r"3\.", t):
-            for c in _table(sec["lines"]):
+            for c in _tables(sec["lines"]):                         # one table, or one under each sub-heading
                 if len(c) >= 2 and not INVENTED.search(" ".join(c)):
                     tolerated.append({"cells": c})
-        elif re.match(r"[45]\.", t):
+        elif re.match(r"[45][a-z]?\.", t):
             for b, ln in _bullets(sec["lines"]):
                 m = re.match(r"\*\*(.+?)\*\*\s*(.*)", b, re.S)
                 st = re.search(r"STATE:\s*(FINE|TO CHECK)[^(:]*(?:\(([^)]*)\))?:\s*(.*?\.)(?=\s|$)", b, re.S)
@@ -374,21 +474,31 @@ def run(index, project):
 
     # every document, with its first paragraph
     docs = []
-    wanted = EXPECTED + [(p, w) for p, w in OPTIONAL if os.path.isfile(os.path.join(project.root, p))]
-    expected = {p for p, _ in wanted}
+    wanted = expected(project) + [(p, w) for p, w in optional(project) if os.path.isfile(os.path.join(project.root, p))]
+    SWEEP_DOC = project.doc("sweep")
+    standard = {p for p, _ in wanted}
     for rel in _markdown(project):
         text = text_of(rel)
         title, purpose = _head(text)
         docs.append({"path": rel, "title": title or os.path.basename(rel), "purpose": purpose, "lines": text.count("\n") + 1,
-                     "group": "audit" if rel in expected else (os.path.dirname(rel) or "."),
-                     "placeholders": 0 if rel not in expected else firmlists.unanswered(text) if rel == firmlists.SWEEP else len(PLACEHOLDER.findall(EXPLAINS.sub("", text)))})
+                     "group": "audit" if rel in standard else (os.path.dirname(rel) or "."),
+                     "placeholders": 0 if rel not in standard else firmlists.unanswered(text) if rel == SWEEP_DOC else len(PLACEHOLDER.findall(EXPLAINS.sub("", text)))})
+    # a document of the standard that git ignores (a ledger kept private) is not in the list above, and still exists
+    for rel in sorted(standard - {d["path"] for d in docs}):
+        text = text_of(rel)
+        if text:
+            title, purpose = _head(text)
+            docs.append({"path": rel, "title": title or os.path.basename(rel), "purpose": purpose, "lines": text.count("\n") + 1, "group": "audit",
+                         "private": True, "placeholders": len(PLACEHOLDER.findall(EXPLAINS.sub("", text)))})
     # entry points that change state and that section 3 of SECURITY.md does not name (nothing to say without that section)
-    unlisted = [] if listed is None else sorted({fns[str(i)]["short"] for i in index["entryPoints"] if fns[str(i)]["where"] == "src"
-                                                 and fns[str(i)]["contractKind"] == "contract" and fns[str(i)].get("mutating")} - listed)
+    unlisted = [] if listed is None else sorted(s for s in {fns[str(i)]["short"] for i in index["entryPoints"] if fns[str(i)]["where"] == "src"
+                                                            and fns[str(i)]["contractKind"] == "contract" and fns[str(i)].get("mutating")} - listed
+                                                if s.split(".")[-1] not in bare_listed)
     present = {d["path"] for d in docs} | {p for p, _ in wanted if os.path.isfile(os.path.join(project.root, p))}
     return {
         "why": why, "findings": {"open": open_f, "closed": closed_f}, "guarantees": guarantees, "invariants": invariants,
-        "limits": limits, "actors": actors, "scope": scope, "exposure": exposure, "docs": docs,
+        "limits": limits, "actors": actors, "scope": scope, "exposure": exposure, "docs": docs, "campaigns": campaigns,
+        "names": {"security": SEC_DOC, "why": WHY_DOC, "findings": FIND_DOC, "forkExposure": FORK_DOC, "finding": project.finding},
         "expected": [{"path": p, "what": w, "exists": p in present,
                       "placeholders": next((d["placeholders"] for d in docs if d["path"] == p), 0)} for p, w in wanted],
         "outOfStep": out_of_step, "unlisted": unlisted, "refs": references(),

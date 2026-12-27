@@ -31,6 +31,7 @@ const COMMANDS = {
   sizes: ["check_sizes.py", "each contract's size against the limits"],
   deployed: ["check_deployed.py", "is the code on the chain the code of this build?"],
   update: ["update.py", "what changed since your copy (add --apply to renew it)"],
+  version: ["version.py", "which version your project was written with, and what to do once to bring it to this one (--stamp)"],
   selftest: ["selftest.py", "does the skill work on this machine?"],
 };
 const PLACES = {

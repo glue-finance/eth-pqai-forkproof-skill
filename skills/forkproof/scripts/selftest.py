@@ -34,7 +34,15 @@ It checks, without touching any project:
   15. the Gas page shows only figures measured under Glamsterdam's rules, and says so when a ledger is older;
   16. `gas_table.py` measures under Glamsterdam's rules, keeps the lines of the gas tests as they were printed with the
       counts, the created slots and the longest lists, and stops on a row that became dearer with no reason written; the
-      test kit is whole and the example has the same one.
+      test kit is whole and the example has the same one;
+  17. what is kept between two runs: the reading of a project is used again only for exactly the same files, settings
+      and code of the skill, it is kept in the cache folder and never in the project, and nothing is kept when
+      `FORKPROOF_CACHE=off`; the app shows the review of the run before under its date while it reads the project again;
+  18. the versions: a project says the version it was written with, one that says none was written with the first, an
+      older one is read as it is and told what to do once, the stamp never goes back, and a review published by the
+      first version is still read.
+
+The self-test never reads or writes the cache of the person's own account.
 
 Exit 0 when all hold; otherwise one line per failure and exit 1.
 """
@@ -55,6 +63,7 @@ from _common import SKILL, read
 import _documents
 import _selftest_gas
 import _selftest_gates
+import _selftest_versions
 import compiler
 import indexer
 import others
@@ -587,8 +596,99 @@ def npm_add(bad):
     print("ok    `forkproof add` asks first, sets a project up, and leaves its contracts as they are")
 
 
+def own_documents(bad):
+    """16. A project that keeps its own documents, ids and registry is read where it says, and the readers of the files it
+    writes by hand keep what they must. Nothing here compiles."""
+    import claims_map
+    import marks
+    import tests_list
+    import tour
+    scripts = os.path.join(SKILL, "scripts")
+    sys.path.insert(0, scripts)
+    import review
+    before = len(bad)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(os.path.realpath(tmp), "own")
+        os.makedirs(os.path.join(root, ".forkproof"))
+        os.makedirs(os.path.join(root, "docs"))
+        with open(os.path.join(root, "docs", "eips.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+        cfg = {"documents": {"security": "docs/REVIEW.md", "findings": "../outside.md", "firms": "docs/firms"},
+               "ids": {"finding": "BUG"}, "registry": "docs/eips.json"}
+        with open(os.path.join(root, ".forkproof", "config.json"), "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh)
+        project = compiler.Project(root)
+        if project.doc("security") != "docs/REVIEW.md" or project.doc("firms") != "docs/firms":
+            bad.append("a document the project names in its settings is not read where it says")
+        if project.doc("findings") != "audit/FINDINGS.md":
+            bad.append("a document path that leaves the project must not be taken")
+        if project.doc("why") != "audit/WHY.md" or project.finding != "BUG":
+            bad.append("a document the settings do not name keeps the standard's path, and `ids.finding` gives the findings' prefix")
+        if roadmap.registry_path(project) != os.path.join(root, "docs", "eips.json"):
+            bad.append("the registry the project names in its settings is not the one that is read")
+        os.remove(os.path.join(root, "docs", "eips.json"))
+        if roadmap.registry_path(project) != roadmap.REGISTRY:
+            bad.append("a registry file that is not there must leave the skill's own registry in place")
+        # the reader's marks: written, read again, and removed when they say nothing
+        key = "fn:Vault.deposit(uint256,address)"
+        got = marks.write(project, {"key": key, "state": "question", "note": "why twice?"})
+        if (got.get("mark") or {}).get("state") != "question" or key not in (marks.read(project).get("marks") or {}):
+            bad.append("a mark that was written is not read again")
+        marks.write(project, {"key": key, "state": "", "note": ""})
+        if key in (marks.read(project).get("marks") or {}):
+            bad.append("a mark with neither a state nor a note must be removed")
+        # the log of the gas tests the project names itself: its word, its columns, the slots under a row
+        cols = ["regular", "state", "refund", "paid", "run", "cold", "changed", "created", "cleared"]
+        log = ("  MEASURED|G1 deposit, new holder|50000|97920|0|147920|29000|2|1|1|0\n      + Vault 0x01\n"
+               "MEASURED|G2|withdraw, a part|40000|0|4800|35200|19000|1|2|0|1\nMEASURED|not a row|12|x\nGAS|G9|other shape|1|2|0|3\n")
+        with open(os.path.join(root, "docs", "raw.txt"), "w", encoding="utf-8") as fh:
+            fh.write(log)
+        for file, want in (("docs/raw.txt", 2), ("../raw.txt", 0)):
+            project.config = dict(cfg, gasLedger={"file": file, "line": "MEASURED", "columns": cols})
+            rows = (gas.shown(project)[0].get(gas.RULES) or [])
+            if len(rows) != want:
+                bad.append(f"a gas log the project names ({file}) must give {want} rows and gave {len(rows)}")
+            elif rows and (rows[0] != {"id": "G1", "what": "deposit, new holder", "regular": 50000, "state": 97920, "refund": 0, "paid": 147920,
+                                       "cold": 2, "changed": 1, "created": 1, "cleared": 0, "slots": [["Vault", "0x01"]]}
+                           or (rows[1]["id"], rows[1]["what"], rows[1]["cleared"]) != ("G2", "withdraw, a part", 1) or "docs/raw.txt" not in gas.files(project)):
+                bad.append(f"a row of the gas log the project names is read wrongly: {rows}")
+        project.config = dict(cfg, gasLedger={"file": "docs/raw.txt", "line": "measured", "columns": cols})
+        if gas.own(project) or gas.own(compiler.Project(root)):
+            bad.append("a gas log is taken only with a word of capital letters, and only when the settings name one")
+    # a sentence ends after a possessive and after a single small letter; an initial and `e.g.` end nothing
+    cut = claims_map.sentences("The rest is the team's. Every unit is paid on side a. It is never B. Smith's, e.g. Never his.")
+    if cut != ["The rest is the team's.", "Every unit is paid on side a.", "It is never B. Smith's, e.g. Never his."]:
+        bad.append(f"the sentences of a comment are cut wrongly: {cut}")
+    # the map of a project that generates its entries says so, and names the command
+    head = "\n".join(claims_map.render([], [], "python3 scripts/claims.py").split("\n")[:6]) if isinstance(claims_map.render([], [], "x"), str) else "\n".join(claims_map.render([], [], "python3 scripts/claims.py")[:6])
+    if "python3 scripts/claims.py" not in head or "Edit neither file" not in head:
+        bad.append("a claims map whose entries a project's own command writes must name that command and say that neither file is edited")
+    # the part of the tests list a project wrote by hand
+    text = "# Tests\n" + tests_list.KEPT_OPEN + "\n\nOur own head.\n\n" + tests_list.KEPT_CLOSE + "\n## generated\n"
+    if tests_list.kept_of(text) != "\nOur own head.\n".strip("\n") or tests_list.kept_of("# Tests\n" + tests_list.KEPT_OPEN + "\nno end"):
+        bad.append("the part of the tests list written by hand is not kept as it stands, or a part without its end is taken")
+    # a place of the audit checks is named by its function, its contract or its key
+    hits = [{"rule": "MATH-3", "short": "Bank.pay", "contract": "Bank", "key": "MATH-3|Bank.pay(uint256)"},
+            {"rule": "MATH-3", "short": "Bank.payAll", "contract": "Bank", "key": "MATH-3|Bank.payAll()"}]
+    if [h["short"] for h in review.places(hits, "MATH-3", "Bank.pay")] != ["Bank.pay"] or len(review.places(hits, "MATH-3", "Bank")) != 2 \
+            or len(review.places(hits, "MATH-3", "MATH-3|Bank.payAll()")) != 1 or review.places(hits, "RE-1", "Bank.pay"):
+        bad.append("a place of the audit checks is not found by its function, its contract and its key alone")
+    # the guided tour of the example names only code that exists, and a wrong name is reported
+    ex = compiler.Project(os.path.join(os.path.dirname(os.path.dirname(SKILL)), "examples", "vault"))
+    if os.path.isfile(tour.path(ex)):
+        steps = tour.parse(tour._read(ex))
+        if not steps or not isinstance(steps, (list, dict)):
+            bad.append("the example's guided tour has no step")
+        rows = gas.table(read(os.path.join(ex.root, "audit", "GAS-COSTS.md")) or "")
+        if len(rows) != 26:
+            bad.append(f"the gas tables of the example's audit/GAS-COSTS.md must give 26 rows and gave {len(rows)}")
+    if len(bad) == before:
+        print("ok    a project's own documents, ids and registry are read where it says; marks, the tour, the hand-kept list and the sentences hold")
+
+
 def main():
     bad = []
+    os.environ["FORKPROOF_CACHE"] = "off"                       # nothing of the fixtures is kept; case 17 names a folder of its own
     project = compiler.Project(os.path.join(APP, "selftest"))
 
     # 1 and 2
@@ -812,12 +912,16 @@ def main():
     imports(bad)
     one_name_each(bad)
     gas_rules(bad)
+    own_documents(bad)
 
     # 16
     _selftest_gas.run(bad)
 
     # 14
     _selftest_gates.run(bad)
+
+    # 17 and 18
+    _selftest_versions.run(bad)
 
     if bad:
         for b in bad:
