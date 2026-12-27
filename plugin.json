@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "forkproof",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Forkproof: Building on Ethereum post PQAI. Design, test, audit and review DeFi contracts for Ethereum, today and after the coming forks, up to post-quantum and lean Ethereum: design lessons, a test framework built step by step, the audit method, a dated registry of Ethereum's coming changes, and a local review app.",
   "author": {
     "name": "lalilulel0x and Glue Finance",

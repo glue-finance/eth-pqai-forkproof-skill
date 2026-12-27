@@ -3,6 +3,20 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.2.1 (2026-12-27)
+
+One count corrected. **In a project that uses the skill already** there is nothing to do but the stamp
+(`npx forkproof version --stamp`).
+
+**Corrected**
+
+- **`check_docs.py` counted a place that breaks a rule as still waiting when somebody had already written why it is
+  right there,** and took it off the places to read. A project with one such place and 14 places to read was told
+  "1 place where an audit check says a rule is broken" and "13 places an audit check asks somebody to read". It now
+  says what `review.py --check` says, 0 and 14: the two scripts count with one body.
+- For the same reason `check_docs.py --strict`, and so a gate run with `--release`, refused a project whose only open
+  line was such an answered place. It no longer does.
+
 ## 1.2.0 (2026-12-27)
 
 A second reading of the large project of 1.1.0: every sentence of the pages CROPS, Gas, Tests and Coming forks was

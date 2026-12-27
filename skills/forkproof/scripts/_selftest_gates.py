@@ -18,6 +18,7 @@ import auditors
 import check_dead_code
 import check_deployed
 import check_docs
+import checks
 import claims_map
 import compiler
 import docs
@@ -285,6 +286,19 @@ def run(bad):
     must(same["same"] and any("0x" + "22" * 20 in x for x in same["lines"]) and any(x.endswith("05") for x in same["lines"]), "check_deployed.py does not take the immutables and the libraries out, or does not say what they are")
     must(not other["same"] and not other["metadata"] and not short["same"], "check_deployed.py does not see one changed byte, or a missing one")
     must(not fingerprint["same"] and fingerprint["metadata"], "check_deployed.py does not tell a changed fingerprint from changed code")
+
+    # the places of the audit checks that wait: counted once, the same in the gate and in the list of what is left
+    def place(sev, state=None, stale=False):
+        return {"sev": sev, "answer": {"state": state, "stale": stale} if state else None}
+    counted = lambda *hits: [x.split("  ")[-1].split(" place")[0].strip() + (" broken" if "broken" in x else " to read") for x in check_docs.open_checks(list(hits))]
+    must(counted(place("fail", "ok"), place("look"), place("look")) == ["2 to read"],
+         f"check_docs.py counts a broken rule that has a written answer as waiting, or takes it off the places to read: {counted(place('fail', 'ok'), place('look'), place('look'))}")
+    must(counted(place("fail", "issue"), place("look", "ok"), place("look", "ok", True), place("note")) == ["1 broken", "1 to read"],
+         "check_docs.py must still count a broken rule recorded as an issue, and a place whose answer is about code that changed since")
+    must(counted(place("fail"), place("look", "issue")) == ["1 broken"] and counted(place("fail", "ok"), place("look", "ok"), place("note")) == [],
+         "check_docs.py must count a broken rule with no answer, and nothing where every place is answered")
+    must([len(x) for x in checks.waiting([place("fail", "ok"), place("fail", "ok", True), place("look", "issue"), place("look")])] == [1, 1],
+         "checks.waiting must give the places that break a rule and the places to read, each once")
 
     if len(bad) == before:
         print("ok    the checks of tests, comments, documents, dead code, planted bugs, the auditors' lists and deployed code find what is wrong, and nothing else")

@@ -438,6 +438,20 @@ def run(index, project):
             "perRule": per_rule, "sizes": sizes}
 
 
+def waiting(hits):
+    """The places that still wait for a person, as two lists: the places that break a rule, and the places to read.
+
+    A place that breaks a rule waits until somebody wrote why it is right there: one recorded as an issue still breaks
+    the rule. A place to read waits until it has an answer, "right" or "an issue". An answer written about a function
+    that changed since is no answer. `review.py --check` and `check_docs.py` both count with this body, so the two say
+    the same numbers."""
+    def said(h, *states):
+        a = h.get("answer")
+        return bool(a) and a.get("state") in states and not a.get("stale")
+    return ([h for h in hits if h["sev"] == "fail" and not said(h, "ok")],
+            [h for h in hits if h["sev"] == "look" and not said(h, "ok", "issue")])
+
+
 def _version(text):
     m = re.match(r"^\D*(\d+)\.(\d+)\.(\d+)", text or "")
     return tuple(int(x) for x in m.groups()) if m else None

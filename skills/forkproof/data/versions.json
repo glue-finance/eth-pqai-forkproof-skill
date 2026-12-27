@@ -140,6 +140,16 @@
           "npx": "npx forkproof website"
         }
       ]
+    },
+    {
+      "version": "1.2.1",
+      "date": "2026-12-27",
+      "standard": 1,
+      "adds": [],
+      "keeps": [
+        "Every file a project wrote with 1.2.0 is read where it is and as it is: this version corrects one count and changes no file of a project."
+      ],
+      "once": []
     }
   ]
 }

@@ -38,6 +38,7 @@ import webbrowser
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "app", "server"))
 
+import checks  # noqa: E402
 import compiler  # noqa: E402
 import gas  # noqa: E402
 import roadmap  # noqa: E402
@@ -281,8 +282,7 @@ def answer(project, a):
 
 def check(d):
     c, r, dc, p = d["checks"], d["roadmap"], d["docs"], d["plan"]
-    fails = [h for h in c["hits"] if h["sev"] == "fail" and not (h.get("answer") and h["answer"]["state"] == "ok" and not h["answer"]["stale"])]
-    looks = [h for h in c["hits"] if h["sev"] == "look" and not (h.get("answer") and h["answer"]["state"] in ("ok", "issue") and not h["answer"]["stale"])]
+    fails, looks = checks.waiting(c["hits"])
     for h in fails:
         said = h.get("answer") or {}
         print(f"FAIL  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}"
