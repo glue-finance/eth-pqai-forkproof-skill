@@ -42,6 +42,10 @@ You say what you want in plain words, and the AI builds it the careful way. Your
 tests that show what the contracts do, security checks, answers to Ethereum's coming upgrades, the documents an auditor
 asks for, and an app on your computer that shows all of it.
 
+**It asks you as little as it can.** What your code, your tests or your folder can answer, the app answers by itself, and
+shows the lines the answer rests on. Where it could not follow a step, it says "not decided" and names the line. You are
+asked only for [what no file knows](#who-answers-a-question).
+
 > [!NOTE]
 > **You take the decisions.** Nothing is deployed or published without your yes, and no contract is changed when you asked
 > for tests or for an audit.
@@ -392,6 +396,36 @@ things your functions have to be tested for are surely covered.
 > Point at anything: a bar, a square, a ring. A small text says what it is. Click it, and you land on the code or the rule
 > behind it.
 
+### Who answers a question
+
+Forkproof answers by itself whatever your folder can answer, and asks you only for the rest. Every answer on the pages
+carries a small label that says where it comes from. The app tries the five in this order:
+
+| Label | The answer comes from | Who has to act |
+| --- | --- | --- |
+| **Proved by the code** | the code the compiler read, with the lines the answer rests on | nobody |
+| **Seen in a run** | what your tests really did when they ran | nobody |
+| **Found in the folder** | a file of your project: the git remote, a deploy record, a report | nobody |
+| **Read by an AI** | your AI read the place and wrote one sentence | your AI |
+| **Said by the builder** | you | you |
+
+**An automatic answer is never a kind guess.** Where the app could not follow one step, the answer is **not decided**, and
+the page names the line where it stopped. You read that line. "Not decided" never counts as "fine".
+
+What only you can know stands in one box on the Overview, **"Only you can say this"**: since when the code is live, who
+audited it, where the source is published, which parts sit outside the contracts. Each line is already filled in from what
+the folder shows, and you confirm it or correct it with one click.
+
+![The box "Only you can say this" on the Overview of the example](docs/screenshots/only.png)
+
+To see everything that still waits, sorted by who answers it:
+
+```bash
+npx forkproof review --left
+```
+
+For your AI it prints each place with its code and the command that writes the answer. For you it prints the lines of the box.
+
 ### The pages
 
 #### Overview: how am I doing, and what is next?
@@ -399,8 +433,9 @@ things your functions have to be tested for are surely covered.
 The five rings at the top are your project in one look: CROPS, fork security, gas, checks and tests. Under them stands the
 **expiry date**: the upgrade up to which your code has an answer for everything.
 
-**Start every day at "What to do next".** It lists what is open, with a link to each place. At the bottom, a table shows every
-function people can call, who may call it, and how many tests reach it.
+**Start every day at "What to do next".** It lists what is open, with a link to each place. Under it stands the box
+["Only you can say this"](#who-answers-a-question). At the bottom, a table shows every function people can call, who may call
+it, and how many tests reach it.
 
 #### Code: what does this function do?
 
@@ -422,10 +457,17 @@ function: each step in order, who may call it, what it changes, when it refuses,
 
 On the left, the people who can call your contracts. In the middle, your contracts. On the right, what they call.
 
-- **Pick a function** under "What one call does". A line of small squares shows its steps in the order they run: checks, writes,
-  events, and the calls that leave your contract, in pink. Below it, a tree names every function it goes through.
+- **Pick a function** under "What one call does". The box opens with numbers: how many functions one call of it can run,
+  how many contracts it goes through, how many values it writes, how many events it emits, how many reasons it has to refuse.
+  A function that writes nothing says **only reads**.
+- **Under the numbers, a tree names every function it goes through,** down to the calls that leave your contract. Each
+  function is written once: where it comes back, the line says "already above". A long tree opens 200 rows at a click, and
+  a note says so when something was cut.
+- **The steps in the order they run** open on request: checks, writes, events, and the calls that leave your contract, in pink.
 - **"Who touches which state"** shows which function can change which stored value. A value that many functions change is
   where auditors look first.
+
+![One call on the Map page: its numbers, then every function it goes through](docs/screenshots/mapcall.png)
 
 </details>
 
@@ -448,6 +490,13 @@ back.** That is the point: an old answer never covers new code.
 
 A place that breaks a rule stays red when you call it an issue. It turns green when the code is fixed.
 
+**Some places need no answer from you.** Where the code itself shows that the place is right (a cast that fits by its type,
+a flag tested on every path), the place says **Proved by the code** and shows the lines. Where the proof stopped, it names
+the line it stopped at, and the question stays yours. An answer you wrote earlier is kept beside the proof.
+
+**Places that wait for the same thing are one question.** Thirty places that all stand behind one lock ask once: does that
+lock refuse a second entry? One answer settles them all, and the question comes back when that code changes.
+
 </details>
 
 <details>
@@ -463,6 +512,9 @@ Twelve firms publish what they look for. This page shows their questions with yo
 - **The bars** show each firm's list: held by a test, read, right on purpose, not in this app, or still open.
 - **Pick a list, then "No answer yet"**, and you see what is left. Each row says what must hold, what to try, and links to the
   firm's own file.
+- **A question about something your code does not have is answered by the code.** With no trace of a signature, a price
+  feed, a bridge or a proxy, the rows about it say what was looked for and that nothing was found. Such a row comes back on
+  the day your code gets what it is about.
 
 > [!WARNING]
 > No firm audited your project. These are their public questions, answered by you and your AI.
@@ -486,6 +538,28 @@ flower holds and counts one, so the level goes from 0 to 4. Each one says what h
   contract that calls your app stands apart, under **"Contracts that call it"**: nobody holds it as a key.
 - **"Steps somebody can press"** lists the functions named like a step (a harvest, a settlement): who may press each one,
   whether it pays whoever presses it, and who waits for it.
+
+**"What each key can do"** goes further than a list of functions. Every stored value a key can write is followed to every
+line that reads it, in all your contracts, and the page says in one sentence what the key can do with it at most: change a
+picture or a text, hand the key over, split the app's own income, change what a user pays or gets, make a user's call
+refuse, move value.
+
+![What each key can do, on the example: two keys, seven values, each one followed through the code](docs/screenshots/keys.png)
+
+- **A limit the code checks is printed as a number:** "at most 5%", "between 50% and 100%". A fee the owner can set to any
+  value and a fee the code keeps under 5% are two different facts, and the page tells them apart.
+- **A logo does not weigh as much as a fee.** A value that only changes what is displayed lowers nothing.
+- **Where one step could not be followed,** the value says "not decided" and names the line. Open a value to see every
+  line its answer rests on.
+
+**"Between users"** is a part of its own. In many apps anybody can open an entry of their own: a pool, a market, a program,
+a position. Whoever opens one may keep rights over it, such as its fee, and every person has rights over their own account.
+Those are no keys of the project: a user chooses which entry to use, and nobody but its opener is touched by it. The page
+tells these rights there, with their limits, as facts about that entry. They lower no rating.
+
+**A folder of test helpers inside your source folder is read as test code,** when its name says so, no file of the app
+imports it and no deploy script names it. The page says which folders it set aside. Without that, the owner of a mock
+would count as a key of your app.
 
 The level is a preview by [ETHBEAT's public criteria](https://ethbeat.org/crops), made on your computer. It is not a review by
 ETHBEAT.
@@ -543,6 +617,13 @@ inside another call, have their own parts of the page and owe no figure of their
 - **"The plan in one look"** has one square for each thing a function has to be tested for. ✓ is covered. ? means that tests reach
   the function, and somebody has to read whether they cover this point. Any other square is a test that is missing.
 - **Every test** stands at the bottom, with its id and the promise it holds.
+- **"What the tests really did"** needs one run. Reading the source of a test only shows which function it names. Press the
+  button there, or run `npx forkproof run-tests`: forge runs your tests, and the app keeps which call each test made and
+  which error or event came back. A line of the plan then says **Seen in a run** when a test that passed did exactly that.
+  After a change, only the test contracts whose files changed run again. It never starts by itself.
+
+> [!WARNING]
+> `run-tests` runs the code of the project, as `forge test` does. Do not run it on a project you have not read.
 
 </details>
 
@@ -681,7 +762,9 @@ npx forkproof auditors --start sweep,cyf,tob  # or only some
 npx forkproof auditors --next                 # the next questions, with what to try for each
 ```
 
-That writes `audit/SWEEP.md` and one file for each firm into `audit/external/`. A row is a question, and you or your AI fill its
+That writes `audit/SWEEP.md` and one file for each firm into `audit/external/`. Questions that your code answers by itself are
+left out: with no trace of a signature in the code, a question about signatures does not apply. The app shows them with their
+proof, and a question comes back on the day your code gets what it is about. A row is a question, and you or your AI fill its
 three empty cells:
 
 | Verdict | When | It must name |
@@ -1219,8 +1302,9 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | Command | What it does |
 | --- | --- |
 | `npx forkproof add` | adds Forkproof to the project: it shows every file, asks, and opens the app |
-| `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data |
+| `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data, `--left` what still waits, sorted by who answers it |
 | `npx forkproof plan --next` | names the next step of the tests, and the tests still missing |
+| `npx forkproof run-tests` | runs your tests with forge and keeps what they really did: the test plan then says which line was seen in a run. `--plan` runs no test and says which would run |
 | `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--check` finds answers that do not stand |
 | `npx forkproof mutate` | plants bugs in a copy, and says which test noticed. `--propose` writes the first list |
 | `npx forkproof forks` | the coming changes that touch the code and have no answer, and the expiry date |

@@ -53,6 +53,8 @@ seeds assert that it wins no more often than an honest player. Then ask for the 
 arrives, to enter, to change an entry and to ask again: each is refused. Let the answer never arrive: people take
 their money back.
 
+**Only with.** `random`
+
 **Raised by.** The section's lists.
 
 ### A choice hidden first and opened later is tied to its author and to all its terms
@@ -69,6 +71,8 @@ opened only by its author, in the time the rules give.
 **How to test it.** Copy a hash from another address and open it with the author's values: refused. Hash every
 possible choice without the salt: none matches. Open early, late and twice: refused. Never open: the documented cost
 applies, and the others are not held up.
+
+**Only with.** `reveal`
 
 **Raised by.** The section's lists.
 
@@ -92,6 +96,8 @@ created, and only its author can cancel it. Change the needed votes during a vot
 number. Make the third of three calls fail: nothing of the proposal stays. Execute
 it twice: refused.
 
+**Only with.** `vote`
+
 **Raised by.** The section's lists.
 
 ### Votes are moved, never made or lost
@@ -106,6 +112,8 @@ somebody who never delegated.
 **How to test it.** Run an invariant campaign over delegate, transfer, mint and burn with the zero address and the
 actor's own among the targets. After every call the sum of the votes equals the sum of the delegated balances. The
 coverage walk shows that each of the odd delegations happened and was followed by a transfer.
+
+**Only with.** `vote`
 
 **Raised by.** The section's lists.
 
@@ -125,5 +133,7 @@ coverage walk shows that each of the odd delegations happened and was followed b
 end, 100 times, from one and from two accounts: each bid leaves the stated time to answer, and the end never passes the
 stated date. Beat a bidder whose contract refuses every payment: the new bid lands, and the refused refund waits for
 its owner.
+
+**Only with.** `auction`
 
 **Raised by.** The section's lists.

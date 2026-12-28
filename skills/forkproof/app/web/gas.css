@@ -58,6 +58,7 @@
 .gas-lines { position: absolute; inset: -20px calc(var(--figures) + 14px) 0 0; pointer-events: none; margin-left: calc(170px + 14px); }
 .gas-lines i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--of); opacity: .85; filter: drop-shadow(0 0 5px var(--of)); transition: left .65s cubic-bezier(.3, .8, .3, 1); }
 #gas-live .legend { margin-top: 16px; }
+#gas-live :is(.long-open, .long-bar .filter, .long-bar .btn) { background: #ffffff0a; border-color: #ffffff30; color: #eef1fb; } #gas-live .long-open:hover { border-color: #ffffff70; } #gas-live .long-bar :is(input, svg) { color: inherit; } #gas-live .long-bar input::placeholder { color: var(--ink2); }
 #gas-live .sw.run { background: #eef1fb; } #gas-live .sw.made { background: repeating-linear-gradient(115deg, #eef1fb 0 2px, transparent 2px 4px); }
 #gas-live .legend .keyed { margin: 0 3px; }
 

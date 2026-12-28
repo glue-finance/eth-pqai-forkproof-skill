@@ -23,7 +23,7 @@ function coverPoints(d) {
       tip: q ? `${gasSubject(q)} costs ${gasShare(q)} of a Uniswap swap. ${under} of the ${all.length} calls anyone may send cost no more than one`
         : some ? "The calls that are measured are each done once, so they say nothing of what using the app costs: no grade is given" : "No gas figure has been measured yet" });
   }
-  const openHits = d.checks.hits.filter(isOpen), marked = new Set(openHits.map(x => x.rule)).size;
+  const openHits = waitingOf(d.checks), marked = new Set(d.checks.hits.filter(isOpen).map(x => x.rule)).size;
   out.push({ key: "checks", name: "Audit checks", say: openHits.length ? `${openHits.length} open` : "none open", share: c.rulesRun ? (c.rulesRun - marked) / c.rulesRun : 0, href: "#/checks",
     tip: `${c.rulesRun - marked} of ${c.rulesRun} rules have nothing left to answer` });
   const done = p.held + p.read;

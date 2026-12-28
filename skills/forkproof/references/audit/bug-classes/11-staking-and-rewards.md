@@ -75,6 +75,8 @@ payout with an independent model that integrates `rate * weight / total weight` 
 (`test/kit/Reference.sol`). Invariant, with its coverage walk: everything paid over many periods stays within what was
 deposited.
 
+**Only with.** `rewards`
+
 **Raised by.** The section's lists.
 
 ### Rewards are settled before a balance changes
@@ -89,6 +91,8 @@ administrator's correction) forgets the settlement that the others make.
 **How to test it.** List every entry point that writes a weight or the total. For each one, compare from one snapshot
 "claim, then change" with "change, then claim": the sum of the payouts is equal within the rounding of one more call,
 in the direction you document.
+
+**Only with.** `rewards`
 
 **Raised by.** The section's lists.
 
@@ -122,6 +126,8 @@ second as in the control without the stranger.
 the schedule with and without a stranger who funds the smallest amount at every second allowed: the honest stakers'
 payouts are equal within the documented rounding.
 
+**Only with.** `rewards`
+
 **Raised by.** The section's lists.
 
 ### One reward token that stops does not stop the others
@@ -136,6 +142,8 @@ principal and pays no reward.
 **How to test it.** Freeze one reward asset (`test/kit/HostileTokens.sol`) and claim the others: the payouts equal the
 control. Then exit completely: the principal leaves. Unfreeze the asset, and assert what the documents say about the
 part that waited: it is still claimable, or it was given up by the exit.
+
+**Only with.** `rewards`
 
 **Raised by.** The section's lists.
 
@@ -191,6 +199,8 @@ and it takes value of the other class.
 equals `weight * (accumulator now - mark)` of its own class, that the sum of each class stays within its part, and
 that a position opened after the fees accrued draws nothing of them.
 
+**Only with.** `rewards`
+
 **Raised by.** No single firm cited.
 
 ### The rule for a member who settles late is written, bounded and shown
@@ -225,6 +235,8 @@ nobody is staked. If your rule is "it waits", assert that the whole credit is in
 that the first stakers are paid it against the model. If your rule is "refused", assert that every source is refused
 and nothing moved. State in `audit/WHY.md` what happens to a pool whose every way in is closed for good.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ## 3. Settings, transfers and lists
@@ -239,6 +251,8 @@ join raises the weight, and the next settlement pays that value under the weight
 **How to test it.** Empty the pool, let value arrive, join, and claim in the same second: zero, or exactly what the
 documents promise to a first joiner. Repeat with a pool that has never had a staker, with one whose last staker left
 in the same block, and with two pools of which only one is empty.
+
+**Only with.** `rewards`
 
 **Raised by.** No single firm cited.
 
@@ -288,6 +302,8 @@ page the walk and prove that the parts add up to the whole. Never erase a grown 
 `test/kit/GasMeter.sol`. The two costs are equal, or the walk can be paged by the caller and the parts sum to the
 single walk.
 
+**Only with.** `loop`
+
 **Raised by.** No single firm cited.
 
 ### A setting of the seller does not bind the buyer
@@ -334,6 +350,8 @@ After the removal nobody can reach the banked amount.
 **How to test it.** Earn in an asset, remove it from the list, close the position while naming another asset, and
 claim the removed one: the banked amount is paid.
 
+**Only with.** `rewards`
+
 **Raised by.** No single firm cited.
 
 ### What was earned is priced by the settings in force when it was earned
@@ -346,6 +364,8 @@ just before a large claim.
 **How to test it.** Accrue, change the setting, settle, and compare with the same accrual settled before the change.
 If your design prices uncollected value by the live setting, write it down as a trust assumption, bound the setting,
 and test that an amount already settled never moves.
+
+**Only with.** `rewards`
 
 **Raised by.** No single firm cited.
 
@@ -361,6 +381,8 @@ against a full period's slice. An entry point that rotates the period at every t
 **How to test it.** Run the same deposits and stakes under two cadences, one touch a period and one touch a minute.
 Every staker's total is equal within the documented rounding.
 
+**Only with.** `rewards`
+
 **Raised by.** No single firm cited.
 
 ### A closed-form step gives the same result as the steps it replaces, a cap included
@@ -374,6 +396,8 @@ touched at every period.
 
 **How to test it.** Run the same pool twice, touched at every boundary and touched once after N boundaries, above the
 cap and below it. Every payout is equal.
+
+**Only with.** `rewards`
 
 **Raised by.** No single firm cited.
 
@@ -403,6 +427,8 @@ that stakes for thousands of people and lets anybody trigger an addition.
 **How to test it.** Count how many changes one period can hold before the claim passes the gas limit of a transaction,
 with `test/kit/GasMeter.sol`. State that number for integrators. If your own app is the pooling contract, bound how
 often a stranger can trigger an addition.
+
+**Only with.** `rewards`
 
 **Raised by.** No single firm cited.
 
@@ -451,6 +477,8 @@ each weight down. Otherwise state the bound.
 the movement of the reserve. Create two positions whose raw weights differ by less than one unit of the coarser space,
 and compare each with its exact raw share.
 
+**Only with.** `rewards`
+
 **Raised by.** No single firm cited.
 
 ### A rounding at an edge is safe for a falling rate AND for a rising one
@@ -478,6 +506,8 @@ piece pays no more than the piece before the rise. Check the edge BETWEEN two wi
 candidate against random lives with a bound per piece, then build it on a copy and attack it there: a model can call a
 fix safe and miss the corner. Let people who did not write the fix attack it, one of them reading it line by line.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ### A correction belongs to the history, not to the call
@@ -495,6 +525,8 @@ mark to its stop.
 **How to test it.** Build a rising edge whose stored counter can hide a stretch (a counter grown large). Compare one
 claim across it with the same claim cut in two, with the cut inside the hidden stretch, seconds after the boundary.
 The parts sum to the single claim, and no part moves a mark past what it paid.
+
+**Only with.** `rewards`
 
 **Raised by.** This skill.
 
@@ -514,6 +546,8 @@ stack once. Or carry a part's negative total to the next claim. Otherwise state 
 the shared clock), let the rate rise at several boundaries, add stake just before one of them, and compare one claim
 with the claim cut at that boundary.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ### A reward that starts inside a period pays nothing for the time before its start
@@ -531,6 +565,8 @@ charged for it.
 position. Deposit a reward one second before a period boundary. Claim after the boundary, in one claim and in two.
 Each pays at most what the schedule charged, and a claim that stops under the start point keeps that point as its
 mark, so that the second claim starts there.
+
+**Only with.** `rewards`
 
 **Raised by.** This skill.
 
@@ -550,5 +586,7 @@ weight it had taken out.
 changes. Add, then exit partially to less than before the addition, both inside one step. Assert that the position is
 paid over that step at most what its lowest weight there earns. The control is the same life with the two changes in
 different steps.
+
+**Only with.** `rewards`
 
 **Raised by.** This skill.

@@ -44,6 +44,8 @@ What a signed message holds, as a checklist for an EIP-712 struct:
 moved. Send it again from inside the token hook of the first execution (`test/kit/HostileTokens.sol`): refused. Cancel
 a message and execute it: refused. The honest control is the next nonce of the same signer: it lands.
 
+**Only with.** `signature`
+
 **Raised by.** The section's lists.
 
 ### A signed message is valid on one chain and on one contract
@@ -59,6 +61,8 @@ a message and execute it: refused. The honest control is the next nonce of the s
 **How to test it.** Sign a message, change the chain with `vm.chainId`, submit it: refused. Deploy a second instance
 and submit the message there: refused. Assert that the domain separator changes with the chain id.
 
+**Only with.** `signature`
+
 **Raised by.** The section's lists.
 
 ### A signed message expires
@@ -70,6 +74,8 @@ so whoever submits the message sets it. A forgotten order then executes a year l
 
 **How to test it.** Submit at the deadline and one second after it: the first lands and the second is refused, or
 whichever side of the boundary your documents state. Submit with a deadline that differs from the signed one: refused.
+
+**Only with.** `signature`
 
 **Raised by.** The section's lists.
 
@@ -83,6 +89,8 @@ signer. A contract that marks the signature bytes as used accepts the second for
 **How to test it.** Take a valid signature, compute the other form, submit it before and after the first one was
 executed: refused in both cases, or it counts as the same message. Mark digests, not signature bytes, and accept only
 the lower half of `s`.
+
+**Only with.** `signature`
 
 **Raised by.** The section's lists.
 
@@ -104,6 +112,8 @@ is set and for one whose signer was never set: refused each time. For accounts t
 path with a wallet that answers the magic value, another value, a short answer, nothing, and a revert: only the first
 is accepted.
 
+**Only with.** `signature`
+
 **Raised by.** The section's lists.
 
 ### A signature is judged by the terms that were signed
@@ -118,5 +128,7 @@ with.
 **How to test it.** Sign, change every setting the execution reads, execute. Assert that the outcome is the signed one
 or a refusal, never the new terms. Withdraw the signer's role and execute an open message: assert the outcome your
 documents state.
+
+**Only with.** `signature`
 
 **Raised by.** The section's lists.

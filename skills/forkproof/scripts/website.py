@@ -122,7 +122,7 @@ def ignored(project, paths):
 def still_open(data):
     """What is open and helps an attacker: (what to say on the site, what to say here)."""
     out = [f"finding {f.get('id', '')} ({f.get('title', '') or 'no title'})" for f in data["docs"]["findings"]["open"]]
-    for h in data["checks"]["hits"]:
+    for h in data["checks"]["hits"] + data["checks"].get("asks", []):
         a = h.get("answer")
         at = f"{h['rule']} at {h['short'] or h['file']}"
         if a and not a.get("stale") and a.get("state") == "issue":

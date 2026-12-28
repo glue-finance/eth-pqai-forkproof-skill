@@ -2,12 +2,15 @@
 
 A check finds a PATTERN. It does not prove that a bug is absent, and a place it marks `look` may be perfectly right:
 the point is that somebody reads that place and writes the answer down. The rules' words are in
-`knowledge/checks.json`; this file only decides where each one fires.
+`knowledge/checks.json`; this file only decides where each one fires. Which places the code settles by itself is decided in
+settled.py, and who answered each one is put together in answered.py.
 """
 import json
 import os
 import re
 
+import answered
+from answered import waiting  # noqa: F401  (the one count of what is left: the gate and the documents use it)
 from depend import AMM_FNS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -70,8 +73,9 @@ def run(index, project):
     def text_at(path, line):
         return _line(project, path, line)
 
-    def add(rule, fn, line, msg="", sev=None, at=None):
-        """`at` names a place that is no function (a contract), so that its answer stays when the sentence about it changes."""
+    def add(rule, fn, line, msg="", sev=None, at=None, q=None):
+        """`at` names a place that is no function (a contract), so that its answer stays when the sentence about it changes.
+        `q` is what the mark was read from: a fact, or the function's record. It carries what the code itself decides."""
         if rule not in rules:
             return
         r = rules[rule]
@@ -81,8 +85,9 @@ def run(index, project):
             h = hits[key] = {
                 "key": key, "rule": rule, "sev": sev or r["sev"], "group": r["group"],
                 "fn": fn["id"] if fn else None, "short": fn["short"] if fn else "", "contract": fn["contract"] if fn else "",
-                "file": fn["file"] if fn else "", "line": line, "lines": [], "msgs": [], "hash": fn["hash"] if fn else "",
+                "file": fn["file"] if fn else "", "line": line, "lines": [], "msgs": [], "hash": fn["hash"] if fn else "", "parts": [],
             }
+        h["parts"].append((line, ((q or {}).get("by") or {}).get(rule), ((q or {}).get("cause") or {}).get(rule)))
         if line and line not in h["lines"]:
             h["lines"].append(line)
         if msg and msg not in h["msgs"]:
@@ -157,10 +162,8 @@ def run(index, project):
             if k in SIMPLE:
                 msg = ""
                 if k == "downcast":
-                    if f.get("fits"):
-                        continue                    # the code shows that the value fits: shifted, masked, or compared with the width's largest value
                     msg = f"{f.get('frm', '?')} to {f.get('to', '?')}"
-                    if f.get("near"):
+                    if f.get("near") and not ((f.get("by") or {}).get("MATH-3") or {}).get("decided"):
                         msg += f"; the value is compared with `{f['near'][1]}` on line {f['near'][0]}: read whether that bound fits the narrower type"
                 elif k in ("muldiv", "divmul"):
                     msg = f.get("text", "")
@@ -188,16 +191,16 @@ def run(index, project):
                            "originIsSender": "msg.sender is compared with tx.origin: a test for a caller without code"}[k]
                 elif k in ("ercNoRet", "ercBool"):
                     msg = f"{f.get('to')}.{f.get('fn')}"
-                add(SIMPLE[k], fn, f["line"], msg)
+                add(SIMPLE[k], fn, f["line"], msg, q=f)
             elif k == "try":
                 if f.get("fn") in READ_FNS and not view:
                     add("CALL-4", fn, f["line"], f"try {f.get('fn')}")
                 else:
-                    add("CALL-1", fn, f["line"], f"try ... {f.get('fn')}")
+                    add("CALL-1", fn, f["line"], f"try ... {f.get('fn')}", q=f)
             elif k == "lowcall":
                 if f.get("checked") is not True:
                     what = "result not tested" if f.get("checked") is False else "in assembly: read how the result is used"
-                    add("CALL-2", fn, f["line"], f"{f.get('op')} {f.get('to', '')}: {what}".strip())
+                    add("CALL-2", fn, f["line"], f"{f.get('op')} {f.get('to', '')}: {what}".strip(), q=f)
                 if f.get("inLoop") and "staticcall" not in f.get("op", ""):
                     add("LIVE-2", fn, f["line"], f"{f.get('op')} in a loop")
             elif k == "delegatecall" and not f.get("fixed"):
@@ -206,7 +209,7 @@ def run(index, project):
                 add("LIVE-1", fn, f["line"], f"bounded by `{f['over']}`", sev="note" if view else None)
             elif k == "extcall":
                 if f.get("inLoop") and not f.get("view"):
-                    add("LIVE-2", fn, f["line"], f"{f.get('to')}.{f.get('fn')} in a loop")
+                    add("LIVE-2", fn, f["line"], f"{f.get('to')}.{f.get('fn')} in a loop", q=f)
                 if f.get("fn") in AMM_FNS and not f.get("self"):
                     add("ORACLE-3", fn, f["line"], f"{f.get('to')}.{f.get('fn')}()")
             elif k == "feedread":
@@ -217,17 +220,20 @@ def run(index, project):
                 if f.get("cast") and not f.get("signChecked"):
                     add("ORACLE-2", fn, f["line"], f"the answer of {f.get('to')}.{f.get('fn')}() is cast to an unsigned number and never compared with zero")
             elif k == "safeerc" and f.get("inLoop"):
-                add("LIVE-2", fn, f["line"], f"{f.get('fn')} in a loop")
+                add("LIVE-2", fn, f["line"], f"{f.get('fn')} in a loop", q=f)
             elif k == "valuecall":
                 if "msg.sender" not in f.get("to", "") and "_msgSender" not in f.get("to", ""):
-                    add("LIVE-3", fn, f["line"], f"to {f.get('to') or 'an address'}")
+                    add("LIVE-3", fn, f["line"], f"to {f.get('to') or 'an address'}", q=f)
                 if f.get("inLoop"):
                     add("LIVE-2", fn, f["line"], "a payment in a loop")
             elif k == "writeAfterCall":
-                through = doors.get(fn["id"], [])
+                # A modifier with the name of a lock proves nothing. A lock that was read in the code (locks.py) settles the place, or
+                # leaves a note when only a read in the middle stays open; one known by its name alone is asked about, once
+                through, by = doors.get(fn["id"], []), (f.get("by") or {}).get("RE-1") or {}
                 lock = locked(fn) or (through[0] if through and all(through) and not fn.get("entry") else None)
                 add("RE-1", fn, f["line"], f"writes `{f.get('what')}` after a call out" + (f", made in `{f['via']}`" if f.get("via") else "")
-                    + (f"; runs under the modifier `{lock}`" if lock else ""), sev="note" if lock else None)
+                    + (f"; runs under the modifier `{lock}`" + ("" if by.get("decided") or by.get("lock") else ", whose name sounds like a lock and in whose code the reader did not find the refusal") if lock else ""),
+                    sev="note" if lock and by.get("lock") else None, q=f)
             elif k == "divAfterCut":
                 add("MATH-6", fn, f["line"], f"divides by `{f.get('what')}`, which this call has just lowered, and never compares it with zero")
 
@@ -267,7 +273,8 @@ def run(index, project):
         pulls += [{"line": e["line"]} for e in fn.get("encodes", []) if fns.get(str(e["to"]), {}).get("name") == "transferFrom"]
         own_bal = [f for f in facts if f["k"] == "extcall" and f.get("fn") == "balanceOf" and f.get("thisArg")]
         if pulls and not own_bal and not view:
-            add("TOK-2", fn, pulls[0]["line"])
+            for q in pulls:
+                add("TOK-2", fn, q["line"], q=q)
         if len(own_bal) == 1:
             add("TOK-3", fn, own_bal[0]["line"])
         # a lock kept in ordinary storage
@@ -278,7 +285,7 @@ def run(index, project):
         if fn.get("entry") and fn.get("mutating") and INIT_FN.match(fn["name"]) and fn["guard"]["open"]:
             guarded = any(INIT_GUARD.search(m) for m in mods) or any(INIT_GUARD.search(r["field"]) for r in fn["reads"] + fn["writes"])
             if not guarded and fn["writes"]:
-                add("ACC-1", fn, fn["line"])
+                add("ACC-1", fn, fn["line"], q=fn)
         # a role anyone can take: open to all, and it writes the variable that says who may call another function. One
         # that reads the variable too is left alone: it may allow the first call only, or check the holder's signature
         elif fn.get("entry") and fn.get("mutating") and fn["guard"]["open"] and fn["kind"] == "function":
@@ -412,44 +419,22 @@ def run(index, project):
             a = max((v for k, v in answers.items() if k.startswith(f"DEPLOY-2|{h['contract']}: ") and isinstance(v, dict)),
                     key=lambda v: str(v.get("at", "")), default=None)
         if a:
-            h["answer"] = {"state": a.get("state", ""), "note": a.get("note", ""), "at": a.get("at", ""), "by": a.get("by", ""),
-                           "stale": bool(h["hash"]) and a.get("hash", "") != h["hash"]}
+            h["answer"] = answered.told(a, h["hash"])
         out.append(h)
+    asks = answered.settle(out, index, answers)
     order = {r["id"]: i for i, r in enumerate(know["rules"])}
     out.sort(key=lambda h: (-_rank(h["sev"]), order.get(h["rule"], 999), h["file"], h["line"]))
 
     by_sev = {"fail": 0, "look": 0, "note": 0}
-    open_looks = answered = 0
     for h in out:
         by_sev[h["sev"]] += 1
-        if h["sev"] in ("fail", "look"):
-            a = h.get("answer")
-            if a and a["state"] in ("ok", "issue") and not a["stale"]:
-                answered += 1
-            else:
-                open_looks += 1
     per_rule = {}
     for h in out:
         per_rule[h["rule"]] = per_rule.get(h["rule"], 0) + 1
-    return {"severities": know["severities"], "groups": know["groups"], "rules": know["rules"], "hits": out,
-            "summary": {"fail": by_sev["fail"], "look": by_sev["look"], "note": by_sev["note"], "open": open_looks,
-                        "answered": answered, "rulesRun": len(know["rules"]),
+    return {"severities": know["severities"], "groups": know["groups"], "rules": know["rules"], "hits": out, "asks": asks,
+            "summary": {"fail": by_sev["fail"], "look": by_sev["look"], "note": by_sev["note"], **answered.counts(out, asks), "rulesRun": len(know["rules"]),
                         "rulesClean": len([r for r in know["rules"] if r["id"] not in per_rule])},
             "perRule": per_rule, "sizes": sizes}
-
-
-def waiting(hits):
-    """The places that still wait for a person, as two lists: the places that break a rule, and the places to read.
-
-    A place that breaks a rule waits until somebody wrote why it is right there: one recorded as an issue still breaks
-    the rule. A place to read waits until it has an answer, "right" or "an issue". An answer written about a function
-    that changed since is no answer. `review.py --check` and `check_docs.py` both count with this body, so the two say
-    the same numbers."""
-    def said(h, *states):
-        a = h.get("answer")
-        return bool(a) and a.get("state") in states and not a.get("stale")
-    return ([h for h in hits if h["sev"] == "fail" and not said(h, "ok")],
-            [h for h in hits if h["sev"] == "look" and not said(h, "ok", "issue")])
 
 
 def _version(text):

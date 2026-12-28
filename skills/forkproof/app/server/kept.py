@@ -75,9 +75,11 @@ def _settings(project, with_tests):
     """Everything besides the source files that decides what the index holds."""
     h = hashlib.sha256()
     for name in ("foundry.toml", "remappings.txt", "hardhat.config.js", "hardhat.config.ts", "hardhat.config.cjs", "hardhat.config.mjs",
-                 os.path.join(".forkproof", "config.json"), os.path.join(".forkproof", "runtime-edges.json")):
+                 os.path.join(".forkproof", "config.json"), os.path.join(".forkproof", "runtime-edges.json"), os.path.join(".forkproof", "seen-edges.json")):
         h.update(f"{name}={_sha(os.path.join(project.root, name))};".encode("utf-8"))
     h.update(repr((project.solc(), bool(with_tests), project.src, project.test, os.path.realpath(project.root))).encode("utf-8"))
+    # which folders of the source folder are test code is decided by files this digest does not list (a deploy script)
+    h.update(repr(sorted((k, repr(v)) for k, v in project.helpers().items())).encode("utf-8"))
     return h.hexdigest()
 
 

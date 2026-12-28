@@ -40,7 +40,25 @@ It checks, without touching any project:
       `FORKPROOF_CACHE=off`; the app shows the review of the run before under its date while it reads the project again;
   18. the versions: a project says the version it was written with, one that says none was written with the first, an
       older one is read as it is and told what to do once, the stamp never goes back, and a review published by the
-      first version is still read.
+      first version is still read;
+  19. the facts in the project's folder (a website or an indexer beside the contracts, the deploy records, the audit
+      reports, the git remote) are read as they are: each rule on two small folders, one that is right and one that looks
+      the same and is not. No answer of this reader is ever "fine" by itself, and no token of an address is shown.
+  20. the Map page writes each function of a call once, says "only reads" for a proof and for nothing else, and says
+      when a limit cut something; a long list of any page opens at most 200 rows with one click (skipped where node is
+      missing).
+  21. what a run of the tests showed: read from a recorded output of forge, with no forge. An error or an event counts only
+      from the test's own call of that function, a test that failed or was skipped holds nothing, and a file that changed
+      puts the result of its test contracts out of date.
+  22. the rows of the auditors' lists that the code answers by itself: a small app without a feature answers the rows
+      about it, and the same app with the feature written in a way that is easy to miss leaves every one of them open.
+  23. what the code decides by itself, each rule on a case where the answer is right and on one that looks the same and
+      is dangerous: a function that only reads; what each key can do, from every place that reads what it writes, with
+      the limits as numbers; what the person who opens an entry can do to the people who join it; the audit checks a
+      proof settles; the ways out as calls from a terminal, the limit of a loss, and what an event publishes. A step the
+      reader could not follow is said as that line, and is never "fine".
+  24. what only a person can say: a line with a blank in it is never kept, a written answer is never replaced, a file
+      that cannot be read is left alone, and a builder's "no other part" does not stand beside a folder that holds one.
 
 The self-test never reads or writes the cache of the person's own account.
 
@@ -61,10 +79,18 @@ import urllib.request
 
 from _common import SKILL, read
 import _documents
+import _selftest_folder
 import _selftest_forks
 import _selftest_gas
+import _selftest_checks
+import _selftest_decides
 import _selftest_gates
+import _selftest_map
+import _selftest_lists
 import _selftest_reader
+import _selftest_runs
+import _selftest_say
+import _selftest_sides
 import _selftest_versions
 import compiler
 import indexer
@@ -236,7 +262,7 @@ def crops_levels(bad):
             rated(name, c, level, ratings)
         c, got = answers(bank)
         expect("the upgradeable app", got, {"C-UPGRADE": "no", "S-FIXED": "no", "C-ANYONE": "partly", "C-KEY": "no", "C-STOP": "no", "O-FILES": "partly", "P-HIDE": "no",
-                                            "P-PUBLISH": "partly", "S-OUTSIDE": "no"})
+                                            "P-PUBLISH": "yes", "S-OUTSIDE": "no"})
         rated("the upgradeable app", c, 0, "bad bad transparent bad")
         if c and (not c["upgradeable"] or not any("C-UPGRADE" in x for x in c["refused"])):
             bad.append("CROPS: a promise does not make an upgradeable app fixed: the answer is refused, and the app stays upgradeable")
@@ -790,6 +816,43 @@ def main():
             stack.extend(v for v in x if isinstance(v, (dict, list)))
     if set(joined) != {path for r_ in runs for path in r_} or len(seen) != len(set(seen)):
         bad.append("two compiler runs joined into one project lose a file or share a number")
+    # the same, as Foundry leaves it on disk: two runs that both compiled one file, of which the artifacts keep ONE tree.
+    # Right: the build record of each run holds every tree of that run, and every reference is joined. Dangerous: records
+    # with no tree in them leave the second run's reference pointing at nothing, and that is said, never read over
+    def unit(name, own, other=None):
+        nodes = [{"nodeType": "ContractDefinition", "id": own, "name": name, "src": "0:1:0", "nodes": []}]
+        if other is not None:
+            nodes.append({"nodeType": "UserDefinedTypeName", "id": own + 1, "referencedDeclaration": other, "src": "0:1:0"})
+        return {"nodeType": "SourceUnit", "id": own + 2, "absolutePath": f"src/{name}.sol", "src": "0:1:0", "nodes": nodes}
+
+    runs_on_disk = {"r1": {"src/A.sol": (0, unit("A", 5)), "src/B.sol": (1, unit("B", 10, 5))},
+                    "r2": {"src/A.sol": (0, unit("A", 2)), "src/C.sol": (1, unit("C", 7, 2))}}
+    for trees in (True, False):
+        with tempfile.TemporaryDirectory(prefix="forkproof-") as d:
+            built, cache = os.path.join(d, "out"), os.path.join(d, "cache")
+            os.makedirs(os.path.join(built, "build-info"))
+            os.makedirs(cache)
+            arts = {}
+            for run, files_ in runs_on_disk.items():
+                with open(os.path.join(built, "build-info", run + ".json"), "w", encoding="utf-8") as fh:
+                    json.dump(dict({"id": run, "source_id_to_path": {str(i): path for path, (i, _) in files_.items()}},
+                                   **({"output": {"sources": {path: {"id": i, "ast": ast} for path, (i, ast) in files_.items()}}} if trees else {})), fh)
+                for path, (i, ast) in files_.items():
+                    rel = os.path.join(os.path.basename(path), os.path.basename(path)[:-4] + ".json")
+                    if rel in arts:
+                        continue                         # the artifact of the shared file is written once
+                    arts[rel] = {"path": rel, "build_id": run}
+                    os.makedirs(os.path.join(built, os.path.dirname(rel)), exist_ok=True)
+                    with open(os.path.join(built, rel), "w", encoding="utf-8") as fh:
+                        json.dump({"ast": ast}, fh)
+            with open(os.path.join(cache, "solidity-files-cache.json"), "w", encoding="utf-8") as fh:
+                json.dump({"files": {rel: {"artifacts": {"x": a}} for rel, a in arts.items()}}, fh)
+            units_ = project._units(built, cache)
+            holes = compiler.Project._unjoined(compiler.Project._merge(units_))
+        if trees and (len(units_) != 2 or any("src/A.sol" not in u for u in units_) or holes):
+            bad.append(f"two runs that share a file, read from Foundry's build records, are not joined whole: {holes}")
+        if not trees and holes != [("src/C.sol", 1)]:
+            bad.append(f"a reference that no run's tree holds is not reported: {holes}, and it must name `src/C.sol` once")
 
     # 3
     n_refs = 0
@@ -922,12 +985,24 @@ def main():
     # the page Coming forks, and the reader itself (who may call, what is written, which tests reach what)
     _selftest_forks.run(bad)
     _selftest_reader.run(bad)
+    _selftest_runs.run(bad)
+
+    # 23: what the reader decides by itself, each rule on a right case and on a dangerous one
+    _selftest_decides.run(bad)
+    _selftest_checks.run(bad)
+    _selftest_sides.run(bad)
 
     # 14
     _selftest_gates.run(bad)
 
     # 17 and 18
     _selftest_versions.run(bad)
+
+    # 19 to 22, and 24
+    _selftest_folder.run(bad)
+    _selftest_map.run(bad)
+    _selftest_lists.run(bad)
+    _selftest_say.run(bad)
 
     if bad:
         for b in bad:

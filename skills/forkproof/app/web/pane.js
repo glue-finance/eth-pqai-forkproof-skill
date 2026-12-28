@@ -5,7 +5,7 @@
 "use strict";
 
 const PANE = (() => { try { return { tab: sessionStorage.getItem("pane-tab") || "over", alone: false, hidden: sessionStorage.getItem("pane-hidden") === "1" }; } catch (e) { return { tab: "over", alone: false, hidden: false }; } })();
-const callKinds = { internal: "inside the contract", modifier: "a check it passes through", external: "to another contract", "encoded call": "by an encoded call", delegatecall: "with a delegatecall", library: "of a library" };
+const callKinds = { internal: "inside the contract", modifier: "a check it passes through", external: "to another contract", "encoded call": "by an encoded call", delegatecall: "with a delegatecall", library: "of a library", "self-external": "to itself, from outside", runtime: "no source line shows it" };
 const kindOf = k => callKinds[k] || k;
 const atLine = (file, line) => `<a class="mono small muted" href="${codeHref(file, line)}">${line}</a>`;
 const grouped = (xs, k) => { const m = new Map(); for (const x of xs) (m.get(k(x)) || m.set(k(x), []).get(k(x))).push(x); return [...m]; };
@@ -67,20 +67,20 @@ function effectsPane(f) {
     ${part("Errors it can refuse with", "check", rows(x => x.reverts, y => y.to), decl, "It raises no named error.")}
     ${part("Events it can announce", "emit", rows(x => x.emits, y => y.to), decl, "It announces nothing.")}
     ${part("State it reads", "read", rows(x => x.reads, y => y.field), field, "It reads no state.")}
-    <h3>Calls that leave the contract</h3>${outs.length || lows.length ? `<ul>${outs.map(({ x, c }) => `<li>${fnLink(c.to)} <span class="muted small">from ${esc(x.id === f.id ? "here" : x.short)}, line</span> ${atLine(x.file, c.line)}</li>`).join("")}${lows.map(({ x, y }) => `<li><span class="mono">${esc(y.op || "call")}</span> to <code>${esc(y.to || "an address")}</code> <span class="muted small">from ${esc(x.id === f.id ? "here" : x.short)}, line</span> ${atLine(x.file, y.line)}</li>`).join("")}</ul>` : '<p class="small muted">None.</p>'}`;
+    <h3>Calls that leave the contract</h3>${outs.length || lows.length ? `<ul>${outs.map(({ x, c }) => `<li>${fnLink(c.to)} <span class="muted small">from ${esc(x.id === f.id ? "here" : x.short)}, ${c.line ? `line</span> ${atLine(x.file, c.line)}` : `</span>${noLine(c)}`}</li>`).join("")}${lows.map(({ x, y }) => `<li><span class="mono">${esc(y.op || "call")}</span> to <code>${esc(y.to || "an address")}</code> <span class="muted small">from ${esc(x.id === f.id ? "here" : x.short)}, line</span> ${atLine(x.file, y.line)}</li>`).join("")}</ul>` : '<p class="small muted">None.</p>'}`;
 }
 
 /* whom it calls, who calls it, and everything it can reach */
 function callsPane(f) {
   const calls = grouped(f.calls.filter(c => F(c.to)), c => c.kind), by = (f.calledBy || []).filter(c => F(c.from)), code = by.filter(c => F(c.from).where !== "test"), tests = by.filter(c => F(c.from).where === "test");
-  const once = (xs, id) => grouped(xs, c => c[id]).map(([k, cs]) => { const file = id === "from" ? F(k).file : f.file; return `<li>${markDot(onFn(F(k)))}${fnLink(k)} <span class="muted small">line</span> ${[...new Set(cs.map(c => c.line))].slice(0, 8).map(l => atLine(file, l)).join(" ")}${id === "from" && cs[0].kind !== "internal" ? ` <span class="muted small">${esc(kindOf(cs[0].kind))}</span>` : ""}</li>`; }).join("");
+  const once = (xs, id) => grouped(xs, c => c[id]).map(([k, cs]) => { const file = id === "from" ? F(k).file : f.file; return `<li>${markDot(onFn(F(k)))}${fnLink(k)} ${cs[0].line ? `<span class="muted small">line</span> ${[...new Set(cs.map(c => c.line).filter(Boolean))].slice(0, 8).map(l => atLine(file, l)).join(" ")}` : noLine(cs[0])}${id === "from" && cs[0].kind !== "internal" ? ` <span class="muted small">${esc(kindOf(cs[0].kind))}</span>` : ""}</li>`; }).join("");
   const reach = ((f.reach || {}).ids || []).filter(id => id !== f.id).map(F).filter(x => x && x.where !== "lib"), t = book().byFn.get(f.id);
   const own = t ? t.reaches.map(F).filter(x => x && x.where === "src") : [];
   return `${t ? `<h3>Functions of the contracts it runs <span class="muted small">${own.length}</span></h3>${own.length ? `<div class="chips">${own.slice(0, 80).map(x => `<a class="chip mono" href="#/fn/${x.id}">${esc(x.short)}</a>`).join("")}</div>` : '<p class="small muted">None: it checks something beside the contracts.</p>'}` : ""}
     <h3>It calls</h3>${calls.length ? calls.map(([k, cs]) => `<div class="small muted">${esc(kindOf(k))}</div><ul>${once(cs, "to")}</ul>`).join("") : '<p class="small muted">Nothing.</p>'}
     ${f.where === "src" || code.length ? `<h3>The code calls it from</h3>${code.length ? `<ul>${once(code, "from")}</ul>` : `<p class="small muted">${f.entry ? "Nowhere: somebody outside calls it." : "Nowhere that the compiler can see."}</p>`}` : ""}
     ${tests.length ? `<details class="small"><summary class="muted">${plural(grouped(tests, c => c.from).length, "function")} of the test tree ${grouped(tests, c => c.from).length === 1 ? "calls" : "call"} it directly</summary><ul>${once(tests.slice(0, 200), "from")}</ul></details>` : ""}
-    ${f.where === "src" && reach.length ? `<h3>Everything one call of it can run <span class="muted small">${reach.length}</span></h3><div class="chips">${reach.slice(0, 80).map(x => `<a class="chip mono" href="#/fn/${x.id}">${esc(x.short)}</a>`).join("")}</div><details class="small" style="margin-top:10px"><summary class="muted">The same as a tree, in the order of the code</summary><div class="tree">${callTree(f)}</div></details>` : ""}`;
+    ${f.where === "src" && reach.length ? `<h3>Everything one call of it can run <span class="muted small">${reach.length}</span></h3><div class="chips">${reach.slice(0, 80).map(x => `<a class="chip mono" href="#/fn/${x.id}">${esc(x.short)}</a>`).join("")}</div>${reach.length > 80 ? `<p class="small muted">The first 80 of ${reach.length}. The tree has them all.</p>` : ""}<details class="small" style="margin-top:10px"><summary class="muted">The same as a tree, in the order of the code</summary>${mapStepsOf(f)}</details>` : ""}`;
 }
 
 function testsPane(f) {

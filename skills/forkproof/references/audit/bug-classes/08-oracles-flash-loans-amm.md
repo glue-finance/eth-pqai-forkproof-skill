@@ -87,6 +87,8 @@ needs no oracle); else a price that stood before the transaction.
 before it and swaps back after it, over a sweep of sizes and in both directions. Assert that the caller ends with at
 most what it began with and that the figure the contract used did not move.
 
+**Only with.** `price`, `feed`, `ammprice`, `shares`, `trade`, `lending`
+
 **Raised by.** The section's lists.
 
 ### Moving an averaged price costs more than it brings in
@@ -101,6 +103,8 @@ average of an empty one can be moved for nothing.
 **How to test it.** Compute the average after a false price held for one block, ten blocks and the whole window, at
 the liquidity you assume and at a tenth of it. Compare the cost of holding (the fees, and what others gain by trading
 against it) with the most the contract can lose at that average. Control: the average with no attack.
+
+**Only with.** `feed`, `ammprice`
 
 **Raised by.** The section's lists.
 
@@ -119,6 +123,8 @@ decimals.
 revert, and another number of decimals. Assert the typed refusal where value is priced, and that the exits which need
 no price still land. Control: a fresh answer.
 
+**Only with.** `feed`, `ammprice`
+
 **Raised by.** The section's lists.
 
 ### The user's limits come from the user, and the call has a deadline
@@ -136,6 +142,8 @@ sets off-chain, and the contract enforces them on what the caller finally receiv
 under the user's minimum, on every path that trades or adds liquidity. Move time past the deadline and assert the
 typed error. Control: no swap in front, inside the deadline.
 
+**Only with.** `price`, `feed`, `ammprice`, `auction`, `lending`, `shares`, `trade`
+
 **Raised by.** The section's lists.
 
 ### A swap or loan callback trusts only the pool the contract itself called
@@ -149,6 +157,8 @@ the operation.
 **How to test it.** Call the callback directly from a stranger, from a false pool, and from the genuine pool in an
 operation that a stranger started. Assert the typed refusal on each and unchanged balances. Control: the contract's
 own operation. The general class is in [01-access-and-entry-points.md](01-access-and-entry-points.md).
+
+**Only with.** `flashloan`, `trade`
 
 **Raised by.** The section's lists.
 
@@ -186,6 +196,8 @@ control's. Run an honest staker beside both and measure its rewards over a perio
 entry, write the test so that a refusal is an accepted branch: a body that requires the entry to land can never become
 green under that fix.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ### A careful price reference states how much it under-counts an honest entrant
@@ -203,6 +215,8 @@ narrow ones, on both sides of the pair. Assert the booked weight against an inde
 control's. Assert that principal, liquidity and rewards already earned equal those of an entry with no lag, that the
 total rewards paid are the control's, and that no entry is refused for the lag alone. A view lets the entrant read the
 reference first.
+
+**Only with.** `price`, `feed`, `ammprice`, `rewards`
 
 **Raised by.** This skill.
 
@@ -225,6 +239,8 @@ same liquidity at the market price. Pay a reward and claim both. Assert that the
 the honest one's. Control in the same body: the same life with no parking. Then sweep the distance, and do the whole
 move after the wait in one call with borrowed tokens.
 
+**Only with.** `price`, `feed`, `ammprice`, `rewards`
+
 **Raised by.** This skill.
 
 ### A reward split by an average gives each participant only the seconds it held
@@ -240,6 +256,8 @@ for a few blocks. Its average for the WHOLE stretch rises, and it receives most 
 settles. Compare with the same life settled every minute, and with an independent second-by-second reference. Control:
 nobody holds.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ### A shared clock does not treat hours at different times as the same hours
@@ -254,6 +272,8 @@ go to the other, and the hours left over are paid later to whoever is staked the
 **How to test it.** Venue A active in the first half of a day, venue B in the second, weights 1 and 100. Settle once
 at the end, and in a second run every hour. Assert equal payments, or the difference the documents state. Control:
 both venues active all day.
+
+**Only with.** `rewards`
 
 **Raised by.** This skill.
 
@@ -271,6 +291,8 @@ attacker puts a thin position far out and sells to the contract there.
 **How to test it.** Set the price near the edge of the range, place a stranger's thin position beyond the edge, and
 trigger the swap. Assert that nothing is bought past the edge and that the unspent amount is still booked. Control: no
 stranger's position.
+
+**Only with.** `trade`
 
 **Raised by.** No single firm cited.
 
@@ -314,6 +336,8 @@ removed inside one operation; and many one-tick dust ranges on a token of few de
 not make the trade, or that it is refused, and that the reserve keeps its money. Control: the same market with no
 wall, where the trade is made.
 
+**Only with.** `trade`
+
 **Raised by.** This skill.
 
 ### The size of a trade follows the fee the venue charges
@@ -328,6 +352,8 @@ pool's liquidity collects the fee from the contract, again and again.
 **How to test it.** For every fee up to the largest the venue takes: a calm day (is the money spent?) and a flat day
 in which the owner of the liquidity is the only trader (what does it collect?). Assert your stated bound on the second
 and a spend above zero on the first. Control: the common fee tiers.
+
+**Only with.** `trade`
 
 **Raised by.** This skill.
 
@@ -351,6 +377,8 @@ loss you state. Test the band's edge to the tick, and sweep the waiting amount, 
 fee. Catch the trigger after the push and assert the gain on the branch that lands, so that a fix that refuses also
 turns the test green.
 
+**Only with.** `trade`
+
 **Raised by.** This skill.
 
 ### A fallback mint does not sell where the owner's range would not
@@ -363,6 +391,8 @@ fallback adds the user's tokens at that live price in a range that does sell the
 
 **How to test it.** Hold the price past the edge of the user's range, trigger the fallback, and buy. Assert that the
 user loses nothing against the control, in which the price is inside its range, or that no mint is made outside it.
+
+**Only with.** `trade`
 
 **Raised by.** No single firm cited.
 
@@ -411,6 +441,8 @@ touches it.
 **How to test it.** Fund the reserve by every path after a long time with none, with the market somewhere else than
 before. Assert that the reference used by the next trade equals the one of the control, funded by the main path.
 
+**Only with.** `price`, `feed`, `ammprice`, `trade`
+
 **Raised by.** No single firm cited.
 
 ### A quiet pool with a gap can carry the reference away, and the loss is bounded
@@ -426,6 +458,8 @@ parked price.
 **How to test it.** This is a measurement, not a guarantee, and its name says so. A pool with a gap, a funded reserve,
 a parked price and a quiet period: measure what the contract pays against the bound of one cycle. Control: an honest
 trade in between, the last of its second, ends the drift.
+
+**Only with.** `price`, `feed`, `ammprice`, `trade`
 
 **Raised by.** This skill.
 
@@ -445,6 +479,8 @@ most one block's step in total and that the attacker, valued at the honest price
 with. Then measure what remains and state it as a measurement: a push left standing in one block of every `n`.
 Control: the same pool with honest trades.
 
+**Only with.** `price`, `feed`, `ammprice`, `trade`
+
 **Raised by.** This skill.
 
 ### A memory that waits after being touched can be held for a stated time only
@@ -461,6 +497,8 @@ A real move is not followed, a spend waits, and a check that compares the live p
 50 blocks. Assert how far the memory moved against the control (the same life without that actor), what the actor paid
 per block, and that every user's entry points land. Then leave the pool quiet for 12 seconds, 600 seconds, 1 hour and
 24 hours, make one trade, and assert that the memory follows again.
+
+**Only with.** `price`, `feed`, `ammprice`, `trade`
 
 **Raised by.** This skill.
 
@@ -479,6 +517,8 @@ write it beside the time.
 moments of the window, with a small trade every ten minutes and with none. Assert that the wait never passes the
 stated time. Control: no move.
 
+**Only with.** `price`, `feed`, `ammprice`, `trade`
+
 **Raised by.** This skill.
 
 ### A price that crossed empty space is not remembered as a market price
@@ -494,6 +534,8 @@ purchase.
 **How to test it.** For each memory in the contract, open a pool with liquidity on one side, walk the price into the
 empty side and come back, and measure how long whatever reads the memory waits. Control: the same walk in a pool with
 liquidity on both sides, where it costs real tokens.
+
+**Only with.** `price`, `feed`, `ammprice`, `trade`
 
 **Raised by.** No single firm cited.
 
@@ -524,6 +566,8 @@ liquidity" or "the position's fees" and treats the figure as one user's.
 **How to test it.** Two users on one position. Remove or harvest through one and assert that the other user's figures
 and every shared total are unchanged, to the unit. Control: two users on two positions.
 
+**Only with.** `trade`
+
 **Raised by.** No single firm cited.
 
 ### Two books never claim the fees of the same position
@@ -537,6 +581,8 @@ takes the fees of both.
 
 **How to test it.** The same pool and range used from every book and every kind of record. Assert that each position's
 fees equal those of a control position with the same liquidity and life.
+
+**Only with.** `trade`
 
 **Raised by.** No single firm cited.
 
@@ -554,6 +600,8 @@ AND the fees accrued since the last touch in one figure.
 **How to test it.** A token whose transfer code donates to its own pool during the harvest. Assert that every exit
 lands, the emergency one included, that the fees go where the design says, and that the minimum amounts were compared
 with the principal alone. Control: no donation.
+
+**Only with.** `trade`
 
 **Raised by.** This skill.
 
@@ -575,6 +623,8 @@ refused.
 behind, and claim it in parts that stop at every period. Assert that the parts together pay what one claim pays, that
 no part pays past its mark, and that the full exit lands after them. Control: one claim to now.
 
+**Only with.** `rewards`
+
 **Raised by.** This skill.
 
 ### The caller chooses how far one call walks
@@ -592,6 +642,8 @@ of one and of several periods. Assert equal totals within the stated rounding, t
 and that a part which names a period at or before the mark pays nothing and writes nothing. Assert that an exit which
 walks nothing exists. Control: the single claim.
 
+**Only with.** `rewards`
+
 **Raised by.** No single firm cited.
 
 ### A part of a walk restarts no clock
@@ -605,6 +657,8 @@ restarts the 30 days, so it cannot make the second part, and the rest waits for 
 **How to test it.** A position idle for longer than the wait. In one second: the helper's first part, its second part,
 another helper's part, the owner's part, then the claim that reaches now. Then assert that the helper is refused until
 the whole wait has passed again. Assert each amount paid. Control: one claim to now by the helper.
+
+**Only with.** `rewards`
 
 **Raised by.** No single firm cited.
 

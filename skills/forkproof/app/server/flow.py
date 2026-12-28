@@ -28,6 +28,70 @@ def _unwrap(e):
     return e if isinstance(e, dict) else {}
 
 
+def _holds(node, kinds):
+    if isinstance(node, dict):
+        return node.get("nodeType") in kinds or any(_holds(v, kinds) for k, v in node.items() if isinstance(v, (dict, list)) and k != "documentation")
+    return isinstance(node, list) and any(_holds(v, kinds) for v in node)
+
+
+def _yul_ends_refusing(block):
+    """An assembly block that ends every path in a refusal: its last statement is `revert(…)` or `invalid()`, and nothing
+    in it returns, stops, leaves or destroys (so a path that reaches the end has refused)."""
+    ast = (block or {}).get("AST") or {}
+    ss = ast.get("statements") or []
+    last = ss[-1] if ss else {}
+    call = last.get("expression") if last.get("nodeType") == "YulExpressionStatement" else {}
+    if (call or {}).get("nodeType") != "YulFunctionCall" or ((call.get("functionName") or {}).get("name")) not in ("revert", "invalid"):
+        return False
+
+    def leaves(x):
+        if isinstance(x, dict):
+            if x.get("nodeType") == "YulLeave":
+                return True
+            if x.get("nodeType") == "YulFunctionCall" and (x.get("functionName") or {}).get("name") in ("return", "stop", "selfdestruct"):
+                return True
+            return any(leaves(v) for v in x.values() if isinstance(v, (dict, list)))
+        return isinstance(x, list) and any(leaves(v) for v in x)
+    return not leaves(ast)
+
+
+def never_returns(nodes, did, memo, depth=0):
+    """Does every call of this function end in a refusal? `nodes` holds each function's declaration by its id, `memo` what
+    was proved so far. Proved from the body alone: the function has no modifier and cannot be replaced by an override, its
+    body holds no `return`, and its last statement refuses: a `revert`, an assembly block that ends in `revert(…)` with
+    nothing in it that returns, or a call of another such function. So `if (bad) Fail.with(X.selector);` is the refusal
+    `if (bad) revert X();`, whatever the helper is called. A function this cannot prove it of is read as one that returns."""
+    if did in memo:
+        return memo[did]
+    memo[did] = False                               # a function that reaches itself proves nothing
+    node = nodes.get(did) or {}
+    ss = (node.get("body") or {}).get("statements") or []
+    memo[did] = bool(ss) and node.get("nodeType") == "FunctionDefinition" and not node.get("modifiers") and not node.get("virtual") \
+        and not _holds(node.get("body"), ("Return",)) and depth < 4 and ends_refusing(nodes, ss[-1], memo, depth)
+    return memo[did]
+
+
+def ends_refusing(nodes, st, memo, depth=0):
+    """Is this statement, reached, always a refusal?"""
+    k = st.get("nodeType") if isinstance(st, dict) else None
+    if k == "RevertStatement":
+        return True
+    if k in ("Block", "UncheckedBlock"):
+        ss = st.get("statements") or []
+        return bool(ss) and ends_refusing(nodes, ss[-1], memo, depth)
+    if k == "InlineAssembly":
+        return _yul_ends_refusing(st)
+    if k == "ExpressionStatement":
+        e = _unwrap(st.get("expression"))
+        if e.get("nodeType") == "FunctionCall":
+            x = _unwrap(e.get("expression") or {})
+            if x.get("nodeType") == "Identifier" and x.get("name") == "revert" and x.get("referencedDeclaration", -1) < 0:
+                return True
+            if e.get("kind") == "functionCall" and x.get("referencedDeclaration") is not None:
+                return never_returns(nodes, x["referencedDeclaration"], memo, depth + 1)
+    return False
+
+
 def bare(e):
     """An expression without its parentheses and its conversions (`address(x)`, `payable(x)`, `uint160(x)`)."""
     for _ in range(8):

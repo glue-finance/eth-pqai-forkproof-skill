@@ -37,6 +37,7 @@ import re
 import sys
 
 from _common import open_project, read
+import answered
 import indexer
 import checks
 import crops
@@ -183,16 +184,18 @@ def architecture(project, index):
     return gone, todo if first else []
 
 
-def open_checks(hits):
+def open_checks(hits, asks=()):
     """The lines for the places of the audit checks that still wait for a person, counted as `review.py --check` counts
     them (`checks.waiting`): a place that breaks a rule and has a written answer that it is right there waits no more,
-    and is not taken off the places to read."""
-    fails, looks = checks.waiting(hits)
+    and is not taken off the places to read. Places that wait for one answer together count once."""
+    fails, looks = checks.waiting(hits, asks)
     out = []
     if fails:
         out.append(f"TO ANSWER    {len(fails)} place{'s' if len(fails) != 1 else ''} where an audit check says a rule is broken (review.py --check lists them)")
     if looks:
-        out.append(f"TO ANSWER    {len(looks)} place{'s' if len(looks) != 1 else ''} an audit check asks somebody to read")
+        many = sum(1 for h in looks if h.get("places"))
+        out.append(f"TO ANSWER    {len(looks)} place{'s' if len(looks) != 1 else ''} an audit check asks somebody to read"
+                   + (f" ({many} of them {'is' if many == 1 else 'are'} one question for several places)" if many else ""))
     return out
 
 
@@ -238,7 +241,7 @@ def main():
     for m in crops.run(index, project, dep, C, D, R)["refused"]:
         out.append(f"NOT COUNTED  .forkproof/dependencies.json, `crops`: {m}")
     for e in index.get("runtime", []):
-        if not e["ok"]:
+        if not e["ok"] and e.get("origin") != "run":
             out.append(f"MISSING      .forkproof/runtime-edges.json: `{e['fromRef']}` to `{e['toRef']}` names a function that does not exist")
 
     # the documents a project has when it wants them
@@ -253,7 +256,7 @@ def main():
         todo.append(f"TO ANSWER    audit/claims.json: {n} sentence{'s' if n != 1 else ''} of the contracts' comments {'have' if n != 1 else 'has'} no test and no reason yet (claims_map.py --check lists them)")
 
     # the sweep and the audit firms' lists: an answer that does not stand, and what has none
-    lists = firmlists.run(index, project)
+    lists = firmlists.run(index, project, C, dep)
     out += [f"WRONG ANSWER {p}" for p in lists["problems"]]
     stale = firmlists.index_problem(project, lists)
     out += [f"OUT OF DATE  {stale}"] if stale else []
@@ -276,9 +279,10 @@ def main():
     out += [f"OUT OF DATE  {x}" for x in gas.missing(project, index)]
 
     # answers written about code that changed since
-    for h in C["hits"]:
+    for h in C["hits"] + C["asks"]:
         ans = h.get("answer")
-        if ans and ans.get("stale"):
+        # an old answer about a place that waits for nobody now is kept beside the proof, and is not asked again
+        if ans and ans.get("stale") and (h.get("places") or not answered.settled(h)):
             out.append(f"ASK AGAIN    {h['rule']} in {h['short'] or h['file']}: the function changed after its answer of {ans.get('at', '?')}")
 
     # the version the project was written with, beside the one that runs here
@@ -296,7 +300,7 @@ def main():
             todo.append(f"TO WRITE     {e['path']}: {e['placeholders']} part{'s' if e['placeholders'] != 1 else ''} not answered yet")
     for n in D["unlisted"]:
         todo.append(f"TO WRITE     {project.doc('security')}: the entry point `{n}` has no row in section 3")
-    todo += open_checks(C["hits"])
+    todo += open_checks(C["hits"], C["asks"])
     if R["summary"]["scheduledOwed"]:
         todo.append(f"TO ANSWER    {R['summary']['scheduledOwed']} scheduled or live changes of Ethereum touch this code without an answer (roadmap_ties.py lists them)")
 

@@ -47,16 +47,23 @@ The page is "CROPS" of the review app; in the terminal, `review.py --report --on
 columns say what an answer makes of the property. A question marked with * is this skill's own: the guide does not name
 it.
 
+**What is read as the app.** Every question is asked of the contracts in the source folder. A folder inside it whose
+name says tests, mocks or a testing tool's harness (`test`, `mocks`, `harness`, `echidna`, ...) is read as test code
+only when no other file of the source folder imports a file of it, no deploy script names a file of it or a contract it
+declares, and no line about deploying in a file at the project's root or in a workflow does. The page says which folder
+was set aside and what was read to say so. One import of the app, or one deploy script that names it, keeps the folder
+in the app, and the page shows that line.
+
 **Censorship resistance.** Can anybody use it, and take their money out, with nobody's leave?
 
 | Id | The question | How it is read | "partly" | "no" |
 | --- | --- | --- | --- | --- |
-| `C-ANYONE` | Can anybody use it: no list, no identity check, no approval? | how many of the functions that change state are open to anyone, also for an entry that is the caller's own; a flag kept per account or per entry that a key can write and that makes a function revert; an identity read on the way. A name (allowlist, blocklist, sanctions, kyc, passport) is only a hint for what that reading did not find | Medium | Bad |
+| `C-ANYONE` | Can anybody use it: no list, no identity check, no approval? | how many of the functions that change state are open to anyone, also for an entry that is the caller's own; a flag kept per account or per entry that a key can write and that makes a function revert; an identity read on the way. A name (allowlist, blocklist, sanctions, kyc, passport) is only a hint for what that reading did not find. **Who may call** is read from what the caller is compared with. One stored address is a key. A list the code reads at the caller is judged from every line that writes a row of it: a list anybody can put itself on is open to anyone; a list whose rows a person writes under their own name, a signature of theirs included, is that person's own grant, and a function behind it is the caller's own account or one somebody let it into; a list a key fills is a role, named by the list and by who fills it; a list filled at deployment, by anybody for any address, or in a way the reader cannot place is "not decided", with that line. The caller compared with an address the caller named itself (the contract a pool, a market or a position names) is that entry's own affair, as long as every other way through the same condition is one the reader followed and the function compares that address with nothing else. A modifier named like a role whose body looks at nobody who calls names nobody, and its line is shown | Medium | Bad |
 | `C-UPGRADE` | Is the code fixed for good, or does every change wait at least 30 days? | section 3 | Medium | Bad |
 | `C-STOP` | Is there no switch that stops it? | a stored flag (a bool, an enum, a bit, a deadline) that a key can write and whose value makes a function revert, whatever it is called: no when it covers a way out, in part when it covers something else. A lock set and cleared inside one call is no switch | Medium | Bad |
 | `C-OUT` | If the team, its website and every relay disappeared today, could a user still take their funds out? | every way out that anyone may call: a function that pays the caller, or a recipient the caller names, from what the app holds. Whether it needs a feed, a signature, a message or a key. No when value comes in and no function sends any out | Medium | Bad |
-| `C-KEY` | Is every power that is left written down and limited, the same for everybody, and unable to touch a payment or a way out? | the keys somebody holds (a stored address a function can replace, `owner()`, a role of an access-control list), what each alone can call, and whether one of those calls sends value out or mints. A contract of the app, a fixed outside contract that calls back and a setup key that is used up are no key. A fixed address whose holder the code does not tell is shown as unknown. A key that sends none reads "partly" until you write down its limits | Medium | Bad |
-| `C-SITE` | Can people use it without the project's website, indexer or server? | what the builder declared ([onchain-offchain.md](onchain-offchain.md), section 6) | Medium | Medium |
+| `C-KEY` | Is every power that is left written down and limited, the same for everybody, and unable to touch a payment or a way out? | the keys somebody holds (a stored address a function can replace, `owner()`, a role of an access-control list), what each alone can call, and whether one of those calls sends value out or mints. A contract of the app, a fixed outside contract that calls back and a setup key that is used up are no key. A fixed address whose holder the code does not tell is shown as unknown. Then every stored value a key can write is followed to each line that reads it, across the contracts, and the key is given the strongest thing one of them does: display only, who holds the key, giving a right up, a split of the app's own income (with its bounds as numbers), a change of what a user pays or gets (bounded, or with no bound), code that runs in a user's call, a stop, a move of value. A value whose way the reader lost on one line reads "not decided", with that line: code the contract inherits from a folder of dependencies is not followed, so a value handed to a function or a modifier there that can write is such a line, and so is a call only a key can make that runs one. A setting that only the holder of one entry among many can write, where anybody can open such an entry, is no key of the project: it is told under "Between users" and changes no rating. The same holds for a right a person has over their own account, for the people that person let in, and for the contract a pool or a market names: users choose which entry they put their money in, so none of these is a power of the project. A stored number that amounts are only ever taken out of decides a refusal (the compiler refuses to take more than it holds), so the key that writes it can stop that way. A limit counts on the very value it was checked on: a check on one field of a struct says nothing of another field, a limit on what is added at each call is no limit on the sum, and what a called function refuses holds after the call only when that function always ran and never handed back before the refusal. A limit the setter keeps through a check the reader cannot read as a number (a function written in assembly, a call to another contract, a product, a list checked in a loop) is "not decided", with the line of that check: it is neither "within a limit" nor "no limit". A stop is said only of a stored value that stands in the refusal itself (read there, copied unchanged to the place that is read there, or itself the amount taken out of a stored number); an amount worked out from it and compared later, or kept in another place that is read there, is "not decided", with that line | Medium | Bad |
+| `C-SITE` | Can people use it without the project's website, indexer or server? | every way out, written as the calls a person can send from a terminal, with each argument placed from the chain (an event, a public read) or from the person's own choice; a way out with an argument nothing on the chain tells reads "not decided". Then the folder: a website, an indexer, a server or a scheduled job found beside the contracts. What is left, the builder confirms in one line ([onchain-offchain.md](onchain-offchain.md), section 6) | Medium | Medium |
 
 **Open source.** Can anybody read it, build it, run it and make their own?
 
@@ -64,8 +71,8 @@ it.
 | --- | --- | --- | --- | --- |
 | `O-LICENCE` | Does the project carry a licence that lets anybody run, change and fork it? | every licence file, by its text; when there are several, the one most source files name in their SPDX line. Open means approved by the Open Source Initiative. A licence that converts is shown with its change date and what it becomes then. BUSL, SSPL, PolyForm and other source-available ones read "partly", and count from the day they convert. No licence at all reads "no" | Medium | Bad |
 | `O-FILES` | Does every contract file name one? | the SPDX line of every source file, counted by licence | Medium | Bad |
-| `O-PARTS` | Is every part a user needs published, the website and the indexer included? | what the builder declared | Medium | Medium |
-| `O-PUBLIC` | Is the source public and, from the day it is live, verified at its address? | only you can say | Medium | Bad |
+| `O-PARTS` | Is every part a user needs published, the website and the indexer included? | the folder: each part found beside the contracts, with its file. That no part lives in another repository, the builder confirms in one line; a builder's "no other part" beside a folder that holds one is not taken | Medium | Medium |
+| `O-PUBLIC` | Is the source public and, from the day it is live, verified at its address? | the folder: the git remote and the deploy records. That the address opens for everybody, and that the live code is verified, the builder confirms in one line | Medium | Bad |
 | `O-BUILD` | Can anybody build it on their own computer? | the app has just built it from the folder | Medium | Medium |
 | `O-SPEC` * | Is it written down what each entry point does? | a `@notice` on each | nothing | nothing |
 
@@ -80,7 +87,7 @@ others are asked once the app hides something, or claims to.
 | `P-DEFAULT` | Is the private way the ordinary way, and not an option? | only you can say | Medium | Medium |
 | `P-SET` | Is it published how many people a user hides among, and what stays public? | only you can say | Medium | Medium |
 | `P-THIRD` | Does no third party (the website, a relay, the node provider, trusted hardware) learn who does what? | only you can say | Medium | Medium |
-| `P-PUBLISH` * | Does it publish no more about a person than it needs? | events a user causes that name an account beside a number; public mappings kept by account | nothing | nothing |
+| `P-PUBLISH` * | Does it publish no more about a person than it needs? | every field of every event a user can cause, against what the call itself already shows: a field that says more is named, and one the reader could not place reads "not decided" | nothing | nothing |
 
 **Security.** Can people lose their funds?
 
@@ -88,12 +95,12 @@ others are asked once the app hides something, or claims to.
 | --- | --- | --- | --- | --- |
 | `S-FIXED` | Can nobody replace the code that holds people's money, or only after at least 30 days? | the answer of `C-UPGRADE` | Medium | Bad |
 | `S-OUTSIDE` | Is there nobody the app has to trust who could mint, move or misprice people's funds? | feeds, signers, bridges, automation networks; a role that can mint; a role that can send value out, which reads "no". A step anyone may press is nobody to trust, and neither is the user's own `permit` | Medium | Bad |
-| `S-AGE` | Has the deployed code run for about a year with no critical change? | the day you write in `since`: under 35 days reads "no", under 365 "partly" | Medium | Bad |
+| `S-AGE` | Has the deployed code run for about a year with no critical change? | the deploy records of the folder (a rehearsal, a test network and a local node are not live); with none, "not deployed yet". Then the day you confirm in `since`: under 35 days reads "no", under 365 "partly" | Medium | Bad |
 | `S-CHECKS` * | Does no audit check stand open? | the page "Audit checks" | Medium | Bad |
-| `S-AUDIT` * | Did somebody who did not write the code audit it, with no finding left open? | `audit/FINDINGS.md`; who audited it, only you can say | Medium | Bad |
+| `S-AUDIT` * | Did somebody who did not write the code audit it, with no finding left open? | `audit/FINDINGS.md`, and the audit reports found in the folder (a firm's public list of questions is no report). That every finding is closed, the builder confirms in one line | Medium | Bad |
 | `S-TESTS` * | Does a test reach every function that changes state? | the calls of the tests | Medium | Medium |
 | `S-FORKS` * | Does every scheduled change of Ethereum that touches the code have an answer? | the page "Coming forks" | Medium | Medium |
-| `S-LOSS` | Is there a limit on what one bug could cost, or a clear statement of it? | only you can say | nothing | nothing |
+| `S-LOSS` | Is there a limit on what one bug could cost, or a clear statement of it? | a cap, a rate limit or funds kept apart, found in the code with its number. With none: "no limit was found: one bug could cost everything the contract holds" | nothing | nothing |
 
 **Time is a rating of its own.** ETHBEAT measures an "ossification score", the share of recorded exploits that hit code
 younger than this code is today, and starts its clock again at every critical change. It asks for a score of at least
@@ -185,13 +192,21 @@ Under `crops` in `.forkproof/dependencies.json`, by the question's id:
 - `S-AGE` takes `since` in place of `answer`: the day the code went live, or of its last critical change. The app counts
   the days, so the rating rises by itself.
 - `C-UPGRADE` takes `days` when the code can be replaced: how long every change waits.
-- The page shows "answered by the builder", and keeps the scan's own reading beside it.
+- The page shows "Said by the builder", and keeps the reading without the builder's word beside it. An answer that
+  carries `"by"` with the name of an AI is shown as "Read by an AI": an AI writes one only for something it read in the
+  code, and says in `why` what it read.
+- Four of them need no typing. The box "Only you can say this" on the Overview holds, already filled in from what the
+  folder shows, the lines about the parts outside the contracts, where the source is published, the day the code went
+  live and who audited it. The builder confirms a line with one click, or corrects it; the app writes it here. A line
+  with a word in capitals (`ADDRESS-OF-THE-CONTRACT`) is not kept until that word is filled in, and an answer that is
+  already in the file is never replaced by a click.
 - You can answer `C-ANYONE`, `C-UPGRADE`, `C-OUT`, `C-KEY`, `O-PARTS`, `O-PUBLIC`, every question of privacy,
   `S-OUTSIDE`, `S-AGE`, `S-LOSS` and `S-AUDIT` (while no finding is open). Every other question is decided by the code
   or by the documents: change those.
 - An answer that cannot be counted is listed on the page and by `check_docs.py`.
 
-**When you are an AI:** write only what the user told you or what you verified. Never answer `yes` to raise the level.
+**When you are an AI:** write only what the user told you or what you verified. Never answer `yes` to raise the level,
+and never confirm for the user a line of the box "Only you can say this": show it to them.
 
 ## 6. Raising the level, cheapest first
 

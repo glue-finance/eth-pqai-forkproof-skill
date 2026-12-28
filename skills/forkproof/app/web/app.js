@@ -28,10 +28,12 @@ function hitState(h) {
   const a = h.answer;
   if (a && !a.stale && a.state === "ok") return st("good", OKG, "answered: fine");
   if (a && !a.stale && a.state === "issue") return st("serious", "!", "marked as an issue");
+  if (h.proof) return st("good", OKG, "settled by the code");
+  if (h.together) return h.together === "issue" ? st("serious", "!", "an issue, by one answer for several places") : st("good", OKG, "fine, by one answer for several places");
   if (a && a.stale) return st("warning", "?", "answered, but the code changed since");
   return st(...SEV[h.sev]);
 }
-const isOpen = h => h.sev !== "note" && !(h.answer && !h.answer.stale && (h.answer.state === "ok" || h.answer.state === "issue"));
+const isOpen = h => h.sev !== "note" && !h.proof && !h.together && !(h.answer && !h.answer.stale && (h.answer.state === "ok" || h.answer.state === "issue"));
 const PLAN = { held: ["good", OKG, "held"], read: ["warning", "?", "to read"], owed: ["quiet", "-", "owed"] };
 const ROW = {
   tied: ["good", OKG, "answered by a test"], answered: ["good", OKG, "answered in words"], owed: ["serious", "!", "touches this code, no answer"],
@@ -63,17 +65,20 @@ function kindChip(kindId, href) {
 }
 function guardText(f) {
   const g = f.guard || { open: true, by: [], modifiers: [] };
-  if (g.open) return (g.own || []).length ? "anyone, for what is their own" : "anyone";
+  /* a modifier named like a role whose body looks at nobody who calls: the proof is the line of that body */
+  const quiet = (g.unnamed || []).map(m => `\`${m.name}\` looks at nobody who calls: line ${m.line} of ${m.file}`).join("; ");
+  if (g.open) return ((g.own || []).length ? "anyone, for what is their own" : "anyone") + (quiet ? ` (${quiet})` : "");
   /* what the caller is compared with says who that is: a key somebody holds is named bare; a contract is said to be one */
   const say = b => (b.kind === "self" || b.to.replace(/\s/g, "") === "address(this)" ? "the contract itself" : b.kind === "app" ? `${b.to} (a contract of the app)`
-    : b.kind === "outside" ? `${b.to} (another protocol's contract, calling back)` : b.kind === "unknown" ? `${b.to} (fixed for good, holder not said)` : b.to);
+    : b.kind === "outside" ? `${b.to} (another protocol's contract, calling back)` : b.kind === "unknown" ? `${b.to} (${b.why ? "not decided: " + b.why : "fixed for good, holder not said"})`
+    : b.list ? `the addresses on the list ${b.to}${(b.filled || []).length ? ", which " + b.filled.join(", ") + " fills" : ""}` : b.to);
   return [...g.by.map(say), ...g.modifiers].filter((x, i, a) => a.indexOf(x) === i).join(", ");
 }
 /* Who may call an entry point of the dependency map, in words. A review written by an older version has no `who`. */
 function whoMay(e) {
   const who = e.who || (e.open ? "anyone" : "key");
   return who === "anyone" ? "anyone" : who === "own" ? "anyone, for what is their own" : who === "self" ? "the contract itself" : who === "app" ? `${e.guard} (a contract of the app)`
-    : who === "outside" ? `${e.guard} (another protocol's contract, calling back)` : who === "unknown" ? `${e.guard} (fixed for good, holder not said)` : e.guard;
+    : who === "outside" ? `${e.guard} (another protocol's contract, calling back)` : who === "unknown" ? `${e.guard} (${((e.by || []).find(b => b.why) || {}).why ? "not decided: " + (e.by || []).find(b => b.why).why : "fixed for good, holder not said"})` : e.guard;
 }
 
 /* Shared line icons. The names and counts beside them carry the meaning. */
@@ -196,7 +201,7 @@ function nav() {
   let counts = {};
   $("#build").replaceChildren();
   if (D && D.ok && !D.sample) {
-    const open = D.checks.hits.filter(isOpen);
+    const open = waitingOf(D.checks);
     const fails = open.filter(h => h.sev === "fail").length;
     counts = {
       code: `<span title="Entry points" aria-label="${D.index.entryPoints.length} entry points">${D.index.entryPoints.length}</span>`,
@@ -263,13 +268,13 @@ function pageSample(m) {
 /* ── overview ── */
 function pageOverview(parts, m) {
   const ix = D.index, pr = ix.project, c = D.checks.summary, rs = D.roadmap.summary, ps = D.plan.summary, dep = D.depend;
-  const open = D.checks.hits.filter(isOpen);
+  const open = waitingOf(D.checks);
   const fails = open.filter(h => h.sev === "fail").length, looks = open.length - fails;
   const srcContracts = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract");
   const todo = [];
   if (!ix.testsOk) todo.push(["The tests do not compile, so the contracts were read alone. Fix the test build first.", "#/tests"]);
   if (fails) todo.push([`${plural(fails, "place breaks", "places break")} a rule. Fix each, or write why it is right.`, "#/checks"]);
-  if (looks) todo.push([`${plural(looks, "place")} to read and answer in the audit checks.`, "#/checks"]);
+  if (looks) todo.push([`${plural(looks, "question")} of the audit checks to read and answer.`, "#/checks"]);
   if (ps.untested) todo.push([`No test was found to reach ${plural(ps.untested, "entry point that changes", "entry points that change")} state.`, "#/tests"]);
   const next = D.plan.ladder.find(s => s.n === ps.next);
   if (next) todo.push([`Next step of the test framework: ${next.n}. ${next.title}.`, "#/tests"]);
@@ -288,13 +293,15 @@ function pageOverview(parts, m) {
 
   const tag = Object.fromEntries(dep.entries.map(e => [e.fn, e]));
   const hitsByFn = {};
-  for (const h of open) if (h.fn != null) hitsByFn[h.fn] = (hitsByFn[h.fn] || 0) + 1;
-  const rows = ix.entryPoints.map(F).filter(f => f && f.where === "src").map(f => {
+  for (const h of D.checks.hits.filter(isOpen)) if (h.fn != null) hitsByFn[h.fn] = (hitsByFn[h.fn] || 0) + 1;
+  const doors = ix.entryPoints.map(F).filter(f => f && f.where === "src");
+  const doorRow = f => {
     const e = tag[f.id] || { tags: {} };
     return `<tr class="click" data-href="#/fn/${f.id}"><td>${fnLink(f.id)}</td><td data-label="Kind">${f.mutating ? "changes state" : "reads"}</td>` +
       `<td data-label="Who may call">${esc(guardText(f))}</td><td data-label="Needs"><div class="chips">${Object.keys(e.tags).map(k => kindChip(k)).join("") || '<span class="muted small">its own state only</span>'}</div></td>` +
       `<td class="num" data-label="Tests">${(f.tests || []).length}</td><td class="num" data-label="Open checks">${hitsByFn[f.id] || 0}</td></tr>`;
-  }).join("");
+  };
+  const changing = doors.filter(f => f.mutating);
 
   const written = D.docs.expected.filter(e => e.exists && !e.placeholders).length;
   const metrics = [
@@ -332,6 +339,7 @@ function pageOverview(parts, m) {
     </section>
     ${versionNotice()}
     ${expiryBox(D)}
+    ${onlyYou()}
     <div class="grid g4 metrics">${metrics.map(metric).join("")}</div>
     <div class="grid insights">
       <a class="card tile" data-tone="forks" href="#/crops/parts" title="Open what the app needs outside its own code">
@@ -351,8 +359,10 @@ function pageOverview(parts, m) {
       : `<p>${st("good", OKG, "Nothing is open in what this app can see.")} A scan finds patterns and does not replace an audit.</p>`}</div>
     <h2>Entry points</h2>
     <p class="lead">Every function somebody outside can call. Each row says who may call it, and what it needs besides the contract's own state.</p>
-    <div class="card tablecard entries"><table><thead><tr><th>Entry point</th><th>Kind</th><th>Who may call</th><th>Needs</th><th class="num">Tests</th><th class="num">Open checks</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>
+    ${numbers([{ n: doors.length, label: "entry points" }, { n: changing.length, label: "change state" }, { n: doors.length - changing.length, label: "only read" },
+      { n: changing.filter(f => !(f.tests || []).length).length, label: "change state and no test reaches them", tone: "serious" }, { n: doors.filter(f => hitsByFn[f.id]).length, label: "with an open audit check" }])}
+    ${longList({ id: "entries", rows: doors, row: doorRow, noun: ["entry point", "entry points"], text: f => `${f.short} ${f.mutating ? "changes state" : "reads"} ${guardText(f)}`, find: "Find an entry point",
+      wrap: [`<div class="card tablecard entries"><table><thead><tr><th>Entry point</th><th>Kind</th><th>Who may call</th><th>Needs</th><th class="num">Tests</th><th class="num">Open checks</th></tr></thead><tbody>`, "</tbody></table></div>"] })}
   </div>`;
 }
 
@@ -366,7 +376,7 @@ function fromZero() {
     ["code", "Read every function, and mark it", own ? "" : `${plural(b.implemented.length, "function")} with code.`, own ? [code.done, code.all, "marked"] : null],
     ["why", "Read why it is built this way", own ? "" : `${plural(D.docs.why.length, "reason")}.`, own && why.all ? [why.done, why.all, "marked"] : null],
     ["docs/guarantees", "Hold the guarantees against their tests", D.docs.guarantees.length ? "" : "None is written yet.", D.docs.guarantees.length ? [held, D.docs.guarantees.length, "held by a test"] : null],
-    ["checks", "Read what the scan found", must.length ? "" : "It found nothing to read.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "answered"] : null],
+    ["checks", "Read what the scan found", must.length ? "" : "It found nothing to read.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "settled"] : null],
     ["auditors", "Go through the known kinds of bugs", au && au.summary.total ? "" : "The sweep is not started.", au && au.summary.total ? [au.summary.answered, au.summary.total, "answered"] : null],
     ["forks", "Ask what Ethereum's next upgrades change", rs.scheduled ? "" : "No scheduled change is observable.", rs.scheduled ? [rs.scheduledHeld === undefined ? Math.max(0, rs.scheduled - rs.scheduledOpen) : rs.scheduledHeld + rs.scheduledUntouched, rs.scheduled, "scheduled changes answered or touching nothing"] : null],
     ["gas", "Look at what each call costs", doors ? "" : "No function changes state.", doors ? [gasRowed().length, doors, "measured by a row of the gas log"] : null],

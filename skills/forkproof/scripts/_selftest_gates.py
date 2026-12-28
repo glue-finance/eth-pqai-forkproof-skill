@@ -217,12 +217,14 @@ def run(bad):
         rel = "audit/external/dec.md"
         fresh = read(os.path.join(root, rel)) or ""
         dec = next(x for x in firmlists.firms() if x["key"] == "dec")
-        must(all(f"| {r['id']} |" in fresh for r in dec["rows"]) and "This is not an audit by" in fresh, "auditors.py --start leaves a row of a list out, or does not say that the firm audited nothing")
+        mine = auditors.alone(next(x for x in auditors.look(project, False)["lists"] if x["key"] == "dec"))    # what the code answers has no line
+        asked = [r for r in dec["rows"] if r["id"] not in mine]
+        must(all((f"| {r['id']} |" in fresh) == (r in asked) for r in dec["rows"]) and len(asked) > 9 and "This is not an audit by" in fresh, "auditors.py --start leaves a row of a list out, or does not say that the firm audited nothing")
         must(lists("--check")[0] == 0 and lists("--strict")[0] == 1, "auditors.py --check refuses a list that was only started, or --strict takes it as answered")
 
         def answer(*rows):
             text = fresh
-            for r, (verdict, tests_, why) in zip(dec["rows"], rows):
+            for r, (verdict, tests_, why) in zip(asked, rows):
                 line = next(x for x in fresh.split("\n") if x.startswith(f"| {r['id']} |"))
                 text = text.replace(line, line.replace("|  |  |  |", f"| {verdict} | {tests_} | {why} |"))
             put(rel, text)
@@ -234,7 +236,7 @@ def run(bad):
         before_ = read(os.path.join(root, rel))
         lists("--start", "dec")
         must(read(os.path.join(root, rel)) == before_, "auditors.py --start changes answers that were written")
-        gone = next(x for x in before_.split("\n") if x.startswith(f"| {dec['rows'][-1]['id']} |"))
+        gone = next(x for x in before_.split("\n") if x.startswith(f"| {asked[-1]['id']} |"))
         put(rel, before_.replace(gone + "\n", ""))
         lists("--start", "dec")
         must(gone in (read(os.path.join(root, rel)) or ""), "auditors.py --start does not add a row the skill's list has and the document has not")

@@ -77,6 +77,8 @@ day or a month.
 **How to test it.** Search the source for `block.number` and for constants that are a number of blocks. For each one
 that stays, run the scenario with 1-second and 12-second blocks and assert the same outcome.
 
+**Proved by.** `TIME-1`
+
 **Raised by.** The section's lists.
 
 ### Every instruction the build uses exists on every target chain

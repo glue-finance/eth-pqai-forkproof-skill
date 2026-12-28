@@ -255,7 +255,9 @@ def audit_checks(r, want):
     want("a key replaced in one call, also through a pointer", sorted(r.hits("ACC-4")), ["Desk.setGuardian", "Pointed.pass"])
     want("the same key, given up, is the same key", r.guard("Pointed.leave"), ("key", ["Chairs.chair"]))
     want("a holder the code does not say is said as that", "does not say whether a person or a contract holds it" in fixed.get("Desk.tend", ""), True)
-    narrow = r.hits("MATH-3")
+    proved = {h["short"] for h in r.checks["hits"] if h["rule"] == "MATH-3" and h.get("proof")}
+    want("a narrowing the code itself bounds is settled, with its lines", sorted(k for k in proved if k.startswith("Narrow.")), ["Narrow.bounded", "Narrow.high", "Narrow.roundTrip"])
+    narrow = {k: v for k, v in r.hits("MATH-3").items() if k not in proved}
     want("a narrowing with no bound, a wider bound, or a value written again", sorted(k for k in narrow if k.startswith("Narrow.")),
          ["Narrow.cut", "Narrow.moved", "Narrow.wide"])
     want("a wider bound is shown to the reader", "type(uint128).max" in narrow.get("Narrow.wide", ""), True)

@@ -3,6 +3,117 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.3.0 (2026-12-28)
+
+Forkproof decides by itself. Every question the code can answer is now answered by the code, with the lines the answer
+rests on, and a person is asked only for what is nowhere in the folder. An automatic answer is never a kind guess: where
+one step could not be followed, the page says "not decided" and names that line. The long pages show numbers or a
+picture first, and the list when you ask for it.
+
+**In a project that uses the skill already,** `version.py` (`npx forkproof version`) lists five things to do once: read
+the audit checks again, let your AI work through `review.py --left`, confirm the lines of the box "Only you can say
+this", run your tests once through `run_tests.py` if you want the plan to show what really ran, and write the published
+folder again if you publish one. Nothing has to be renamed, and every answer you wrote is kept.
+
+**Who answers a question**
+
+- **Every answer on the pages says where it comes from,** and the app tries the five in this order: proved by the code,
+  seen in a run of the tests, found in a file of the folder, read by an AI, said by the builder. Only the last kind asks
+  a person.
+- **The Overview has one box, "Only you can say this":** where the source is published, since when the code is live, who
+  audited it, which parts sit outside the contracts. Each line is filled in from what the folder shows (the git remote,
+  the deploy records, a report, a `package.json`), and you confirm or correct it with one click.
+- **`review.py --left`** (`npx forkproof review --left`) prints everything that still waits, sorted by who answers it:
+  for the AI each place with its code and the command that writes the answer, for you the lines of the box.
+
+**What each key can do (CROPS, "Limited powers")**
+
+- **Every stored value a key can write is followed to every line that reads it,** across contracts, and the page says
+  what the key can do, never only which functions it may call: pictures and text only, who holds the key, a right given
+  up, the split of the app's own income, what a user pays or gets (with or without a limit), code that runs inside
+  users' calls, a call it can make refuse, value it can move. A logo no longer weighs as much as a fee.
+- **A limit is read from the refusals and printed as a number** ("at most 5%", "between 50% and 100%"). It counts only
+  on the very value it was checked on: the same argument, or the same field of a struct. The reader follows a limit a
+  helper checks, "zero or inside a band", and a sum kept under a number. A limit on what is added at each call is no
+  limit on the sum, and a check the reader cannot read is "not decided", with its line.
+- **"Can make a call refuse" is said only of a value that stands in the refusal itself:** read there, copied there
+  unchanged, or itself the amount taken out of a stored number. An amount that is only worked out from the value and
+  compared later is "not decided", with that line.
+
+**The project's powers and the users' own powers are two things**
+
+- **"Between users"** is a section of its own. A power of whoever opens one entry among many (a pool, a position, a
+  program, a market) and a person's power over their own account are told there, with their limits, as facts about that
+  entry. They are no keys of the project and lower no rating.
+- A caller compared with a value it chose itself (an account it acts for, and whoever that account let in) acts for its
+  own entry. A role handed out through a list is the key that fills the list. A modifier that names nobody is no key.
+- **A folder of test helpers inside the source folder is read as test code** when its name says so, no file of the app
+  imports it and no deploy script names it. The page says which folders were set aside and what was read to say so. A
+  project that kept such helpers in `src/` was told that a mock's owner is a key and that a test proxy makes the app
+  upgradeable.
+
+**The other CROPS questions**
+
+- **"No website needed"** is answered from the contracts: for every way out the page writes the direct call, and checks
+  that each argument can be read from the chain.
+- **The folder is read** for a website, an indexer, a server or a scheduled job, for deploy records (the date the code
+  went live) and for audit reports (who, when, which commit). A rehearsal, a test network and a local copy are never
+  "live", and a list of a firm's questions is no audit.
+- **The largest loss:** a cap, a rate limit or funds kept apart are looked for; with none, the page says that one bug
+  could cost everything the contract holds.
+- **What the app publishes:** each field of an event is compared with what is public anyway (the caller, the call's
+  arguments), and only a field that says more about a person is reported.
+
+**The audit checks**
+
+- **A place the code proves says "Proved by the code" and shows the lines;** where the proof stopped, it names the line
+  it stopped at. Fifteen rules have such proofs (a cast that fits by its type, a write after a call to the app's own
+  contract, a flag tested on every path, and others).
+- **Places that wait for one thing are one question.** `--check` prints it once with the number of places it settles
+  (`LOCK`, `HELPER`); one answer settles them all, until that code changes.
+- Code that only reads is a note, not a question. A written answer is never removed: it stays beside the proof.
+
+**The auditors' lists**
+
+- **A row about something your code has no trace of is answered by the code** (no signature, no price feed, no bridge,
+  no proxy), with what was looked for, and comes back on the day the feature appears. Such rows are no longer written
+  into a new document. Rows you already answered stay as they are.
+- A row that one of the audit checks answers is tied to it, and `auditors.py --next` hands out each open row with the
+  tests that ran the code in question. A proposal is no answer: read the test before you write `ALREADY SAFE`.
+
+**The tests: what really ran**
+
+- **`run_tests.py`** (`npx forkproof run-tests`, or the button on the Tests page) runs your tests with forge and keeps
+  what each call did in `.forkproof/seen.json`. A line of the plan is then "Seen in a run" when a test that passed made
+  that call and got that error or event. Calls no source line shows (a callback, a call through a raw address) go to
+  `.forkproof/seen-edges.json`. It runs only the test contracts that changed, never by itself, and refuses while another
+  forge works in the folder. It runs your project's code: do not run it on a project you did not read.
+
+**The Map page, and every long list**
+
+- **An entry point opens with its numbers and a picture:** what it can run, write, send and refuse, and "only reads"
+  when nothing it reaches writes. The steps open on request, each function written once ("already above" after that),
+  never more than 200 rows a click, with a note when a limit cut something.
+- The long tables of Documents, Gas, Auditors, CROPS and the Overview open the same way.
+
+**Corrected**
+
+- A call into a base contract kept in a library folder was passed over in silence by the reading of a key's values. It
+  is now a "not decided" line that names the call.
+- A project that Foundry compiles in several runs is read from the build records, where every run holds every file.
+  Before, two readings of the same code could differ.
+- A review made with 1.1.0, opened or compared in a newer app, printed "undefined of 9" on its Gas page, under "What can
+  move these prices next". The count is now read from that review as 1.1.0 wrote it.
+
+**What the reader still cannot decide** (it says "not decided" or "read this", never "fine")
+
+- A payment a key makes out of a pile that only holds the app's own fees still reads "a key can send value out: read
+  whether it can reach what belongs to other people".
+- A step anybody can run that a key's call also runs is counted as the key's write.
+- A stop that goes through a worked-out amount (a waiting time added to the clock and stored) reads "not decided" with
+  its line, not "can stop".
+- A packed storage word is read as one value, and a limit on the items of a list is not read.
+
 ## 1.2.1 (2026-12-27)
 
 One count corrected. **In a project that uses the skill already** there is nothing to do but the stamp

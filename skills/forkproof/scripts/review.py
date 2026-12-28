@@ -11,12 +11,17 @@
                                            gas, tests or docs
   python3 review.py [project] --json       print everything the pages show, as JSON
   python3 review.py [project] --check      print one line per open point and exit 1 when a check fails
+  python3 review.py [project] --left [N]   print what is left, sorted by who answers it: for the AI every place with its
+                                           code and the command that writes the answer (with N, the first N places), for
+                                           the builder the lines only they can say
   python3 review.py [project] --answer RULE FUNCTION --ok --note "why it is right here"
   python3 review.py [project] --answer RULE FUNCTION --issue --note "what is wrong (F-2)"
   python3 review.py [project] --answer RULE FUNCTION --clear
                                            write, or remove, the answer to one place a check marked, as the page does:
                                            RULE and FUNCTION as `--check` prints them (`ID-1 Bank.sweep`). The answer is
                                            kept with a hash of the function and is asked again when the function changes.
+                                           A question that settles several places is answered the same way, once: its rule
+                                           is LOCK or HELPER, as `--check` prints it (`LOCK Bank.enter`).
   python3 review.py [project] --answers FILE
                                            write many answers after one reading of the code. FILE is a JSON list of
                                            {"rule": "ID-1", "place": "Bank.sweep", "state": "ok" or "issue", "note": "why"}:
@@ -41,6 +46,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "app", "server"))
 import checks  # noqa: E402
 import compiler  # noqa: E402
 import gas  # noqa: E402
+import left  # noqa: E402
 import roadmap  # noqa: E402
 import serve  # noqa: E402
 from _common import open_project  # noqa: E402
@@ -145,6 +151,8 @@ def main():
     ap.add_argument("--only", choices=SECTIONS, help="with --report: print this section alone")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--left", nargs="?", type=int, const=0, default=None, metavar="N",
+                    help="print what is left, with its code, sorted by who answers it: the AI, or the builder. With N: the first N places of the audit checks")
     ap.add_argument("--answer", nargs=2, metavar=("RULE", "FUNCTION"))
     ap.add_argument("--answers", metavar="FILE")
     ap.add_argument("--ok", action="store_true")
@@ -154,7 +162,7 @@ def main():
     ap.add_argument("--by", default="the command line", help="who writes the answer (shown beside it in the page)")
     a = ap.parse_args()
 
-    app = not (a.answer or a.answers or a.report or a.json or a.check)
+    app = not (a.answer or a.answers or a.report or a.json or a.check or a.left is not None)
     project = the_example() if app and a.project is None and not has_contracts(".") else open_project(a.project or ".")
 
     if a.answer:
@@ -162,7 +170,7 @@ def main():
     if a.answers:
         return answer_many(project, a)
 
-    if a.report or a.json or a.check:
+    if a.report or a.json or a.check or a.left is not None:
         data = serve.build_all(project)
         if a.json:
             print(json.dumps(data, indent=1))
@@ -174,6 +182,9 @@ def main():
             return 2
         if a.check:
             return check(data)
+        if a.left is not None:
+            print(left.run(data, project, a.by if a.by != "the command line" else "NAME-OF-THE-AI", a.left), flush=True)
+            return 0
         print(report(data, a.only), flush=True)
         if not a.only and not data["example"]:
             # on the error stream, so that a report saved to a file or pasted into a chat holds no path of this machine
@@ -213,9 +224,15 @@ def main():
 
 
 def places(hits, rule, fn):
-    """The places a check marked that `rule` and `fn` name: the function as --check prints it, its contract, or the key."""
+    """The places a check marked that `rule` and `fn` name: the function as --check prints it, its contract, or the key. A
+    question several places wait for (answered.py) can name two functions: either one names it."""
     return [h for h in hits if h["rule"] == rule and
-            (fn in (h.get("short"), h.get("contract"), h["key"]) or h["key"].split("|", 1)[-1].startswith(fn + "("))]
+            (fn in (h.get("short"), h.get("contract"), h["key"], *(h.get("short") or "").split(" + ")) or h["key"].split("|", 1)[-1].startswith(fn + "("))]
+
+
+def questions(d):
+    """Everything that can be answered: each place a check marked, and each question several places wait for."""
+    return d["checks"]["hits"] + d["checks"]["asks"]
 
 
 def answer_many(project, a):
@@ -232,7 +249,7 @@ def answer_many(project, a):
     todo, wrong = [], []
     for n, w in enumerate(wanted, 1):
         rule, fn, state, note = str(w.get("rule", "")).upper(), str(w.get("place", "")), w.get("state"), str(w.get("note", "")).strip()
-        hits = places(data["checks"]["hits"], rule, fn)
+        hits = places(questions(data), rule, fn)
         if state not in ("ok", "issue"):
             wrong.append(f"entry {n} ({rule} {fn}): `state` is ok or issue")
         elif len(note) < 12:
@@ -262,9 +279,9 @@ def answer(project, a):
     if not data["ok"]:
         sys.exit("the contracts do not compile, so no place can be answered")
     rule, fn = a.answer[0].upper(), a.answer[1]
-    hits = places(data["checks"]["hits"], rule, fn)
+    hits = places(questions(data), rule, fn)
     if len(hits) != 1:
-        near = [h for h in data["checks"]["hits"] if h["rule"] == rule] or data["checks"]["hits"]
+        near = [h for h in questions(data) if h["rule"] == rule] or questions(data)
         lines = "\n".join(f"  {h['rule']} {h.get('short') or h.get('contract')}   (key: {h['key']})" for h in near[:20])
         sys.exit(f"{'no place' if not hits else str(len(hits)) + ' places'} of {rule} in `{fn}`. "
                  f"Name one of these (the key in place of the function when two share a name):\n{lines}")
@@ -282,14 +299,17 @@ def answer(project, a):
 
 def check(d):
     c, r, dc, p = d["checks"], d["roadmap"], d["docs"], d["plan"]
-    fails, looks = checks.waiting(c["hits"])
+    fails, looks = checks.waiting(c["hits"], c["asks"])
+    s = c["summary"]
     for h in fails:
         said = h.get("answer") or {}
         print(f"FAIL  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}"
               + ("  (recorded as an issue: " + clip(said["note"], 80) + ")" if said.get("state") == "issue" and not said.get("stale") else ""))
     for h in looks:
-        print(f"LOOK  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}")
-    issues = [h for h in c["hits"] if (h.get("answer") or {}).get("state") == "issue" and not h["answer"]["stale"]]
+        print(f"LOOK  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}"
+              + (f"  (one answer for {_n(len(h['places']), 'place')} of {' and '.join(h['rules'])}: {h['asks']})" if h.get("places") else "")
+              + (f"  (asked again: the code changed after the answer of {h['answer'].get('at') or 'an unknown day'})" if (h.get("answer") or {}).get("stale") else ""))
+    issues = [h for h in questions(d) if (h.get("answer") or {}).get("state") == "issue" and not h["answer"]["stale"]]
     for h in issues:
         if h not in fails:
             print(f"ISSUE {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}  ({clip(h['answer']['note'], 80)})")
@@ -308,6 +328,8 @@ def check(d):
         print(f"CONF  {m}")
     print(f"── {len(fails)} failing, {len(looks)} to read and answer, {len(issues)} recorded as an issue, {len(dc['outOfStep'])} names out of step, "
           f"{p['summary']['owed']} plan lines owed, {r['summary']['scheduledOwed']} scheduled fork changes unanswered")
+    print(f"   of the {_n(s['fail'] + s['look'], 'place')} the audit checks ask about: {s['answered']} have a written answer, {s['provedAlone']} more are settled by the code itself"
+          + (f", {s['grouped']} more by one answer for several places" if s["grouped"] else "") + f", {s['waiting']} wait. {_n(s['note'], 'note')} beside them")
     return 1 if fails or dc["outOfStep"] or r["ties"]["unknownKeys"] or r["ties"]["missingTests"] else 0
 
 
@@ -363,8 +385,10 @@ def auditors_lines(a):
     """The sweep and the firms' public lists: how many rows have an answer."""
     s, L = a["summary"], ["## The sweep and the auditors' public lists", ""]
     if not s["total"]:
-        return L + [f"None was started. The sweep and the lists of {s['lists']} firms hold {s['all']:,} questions: `auditors.py --start` writes them into `audit/`. No firm audited this project.", ""]
-    L += [f"{s['answered']:,} of {s['total']:,} rows answered. The questions are the firms' public ones; no firm audited this project.", "", "| List | Rows | Held by a test | Read | By design | Does not apply | Open finding | No answer yet |",
+        code = f" The code answers {s['byCodeAll']} of them by itself." if s["byCodeAll"] else ""
+        return L + [f"None was started. The sweep and the lists of {s['lists']} firms hold {s['all']:,} questions.{code} `auditors.py --start` writes {'the others' if code else 'them'} into `audit/`. No firm audited this project.", ""]
+    code = f", {s['byCode']} of them by the code alone" if s["byCode"] else ""
+    L += [f"{s['answered']:,} of {s['total']:,} rows answered{code}. The questions are the firms' public ones; no firm audited this project.", "", "| List | Rows | Held by a test | Read | By design | Does not apply | Open finding | No answer yet |",
           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     L += [f"| {x['firm']} | {x['total']} | {x['count']['safe'] + x['count']['new']} | {x['count']['read']} | {x['count']['design']} | {x['count']['na']} | {x['count']['finding']} | {x['count']['open']} |" for x in a["lists"] if x["started"]]
     later = [x["key"] for x in a["lists"] if not x["started"]]
@@ -389,7 +413,9 @@ def report(d, only=None):
           f"- {_n(len(src_contracts), 'contract')}, {_n(len([f for f in fns.values() if f['where'] == 'src']), 'function')}, "
           f"{_n(len(ix['entryPoints']), 'entry point')}, {_n(len(ix['tests']), 'test')}"
           + ("" if ix.get("testsOk", True) else " (THE TESTS DO NOT COMPILE: the contracts were read alone)"),
-          "- " + roadmap.expiry_line(r), ""]
+          "- " + roadmap.expiry_line(r)]
+    # a folder of the source folder that is test code, or only named like it: said, never dropped in silence
+    head += ["- " + x["says"] for x in (ix.get("aside") or {}).get("aside", []) + (ix.get("aside") or {}).get("kept", [])] + [""]
     reads = first_reads(d)
     if reads:
         head += ["Bug classes to read first, by what this code does (each file is under `references/audit/bug-classes/`; the sweep "
@@ -414,23 +440,41 @@ def report(d, only=None):
     s = c["summary"]
     L = S["checks"]
     L += ["## Audit checks", "",
-          f"{s['rulesRun']} rules ran; {s['rulesClean']} found nothing. Places that break a rule: {s['fail']}. Places to read and answer: "
-          f"{s['look']} ({s['answered']} answered). Notes: {s['note']}. A check finds a pattern; it does not prove a bug, and a clean scan does not prove "
-          "there is none.", ""]
+          f"{s['rulesRun']} rules ran; {s['rulesClean']} found nothing. Places that break a rule: {s['fail']}. Places to read: "
+          f"{s['look']}. {s['answered']} places have a written answer, {s['provedAlone']} more are settled by the code itself"
+          + (f", {s['grouped']} more by one answer for several places" if s["grouped"] else "") + f". {_n(s['open'], 'question')} left. Notes: {s['note']}. "
+          "A check finds a pattern; it does not prove a bug, and a clean scan does not prove there is none.", ""]
     rules = {x["id"]: x for x in c["rules"]}
+    left = {x["key"] for part in checks.waiting(c["hits"], c["asks"]) for x in part}
+    tag = lambda ans: "" if not ans else f" [answered {ans['state']}{', but the code changed since' if ans['stale'] else ''}]"
+    groups = [q for q in c["asks"] if q["key"] in left or q.get("answer")]
+    if groups:
+        L += ["### One question for several places", ""]
+        for q in groups:
+            some = ", ".join("`" + k.replace("|", " ", 1).split("(")[0] + "`" for k in q["places"][:12]) + (f" and {len(q['places']) - 12} more" if len(q["places"]) > 12 else "")
+            L.append(f"- **{q['rule']}** `{q['short']}` ({q['file']}:{q['line']}){tag(q.get('answer'))}: {q['asks']} {q['why']} The places: {some}.")
+        L.append("")
     for sev, label in (("fail", "Breaks a rule"), ("look", "To read and answer")):
-        hits = [h for h in c["hits"] if h["sev"] == sev]
+        hits = [h for h in c["hits"] if h["sev"] == sev and h["from"] != "code"]
+        hits.sort(key=lambda h: h["key"] not in left)           # what waits comes first
         if not hits:
             continue
         L += [f"### {label}", ""]
         for h in hits[:60]:
             rule = rules[h["rule"]]
-            ans = h.get("answer")
-            a = "" if not ans else f" [answered {ans['state']}{', but the code changed since' if ans['stale'] else ''}]"
-            L.append(f"- **{h['rule']} {rule['title']}** at `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){a}: "
-                     f"`{clip(h['text'], 110)}`. {rule['rule']} Reference: `{rule['ref']}`.")
+            stuck = (h.get("stuck") or {}).get("stuck")
+            L.append(f"- **{h['rule']} {rule['title']}** at `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){tag(h.get('answer'))}: "
+                     f"`{clip(h['text'], 110)}`. {rule['rule']} Reference: `{rule['ref']}`."
+                     + (f" The reader stopped at {stuck['file']}:{stuck['line']}: {stuck['says']}." if stuck and h["key"] in left else "")
+                     + (" The question above settles it." if h.get("wait") in left else ""))
         if len(hits) > 60:
             L.append(f"- ... and {len(hits) - 60} more (`--json` lists all).")
+        L.append("")
+    proved = [h for h in c["hits"] if h["from"] == "code"]
+    if proved:
+        L += ["### Settled by the code itself", "", "Each one rests on lines of the code, which the page shows and `--json` lists.", ""]
+        L += [f"- {h['rule']} `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){tag(h.get('answer'))}: {h['proof']['says']}" for h in proved[:60]]
+        L += [f"- ... and {len(proved) - 60} more (`--json` lists all)."] if len(proved) > 60 else []
         L.append("")
 
     S["auditors"] += auditors_lines(d["auditors"])

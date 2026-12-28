@@ -6,6 +6,7 @@
   --rpc URL            a node of the chain (default: the environment variable ETH_RPC_URL). Only two or three questions are
                        asked: the chain's number, the code at the address, and one storage slot that tells a proxy
   --contract NAME      the contract's name, or src/Vault.sol:Vault when two files hold a contract of one name
+  --sourcify           also ask Sourcify whether it holds a verified source for the address (see below)
   --ignore-metadata    take the code as the same when only the compiler's fingerprint of the sources differs
 
 It compares the runtime the node answers with the runtime of the last build, byte by byte. Build first, from a clean tree
@@ -15,6 +16,10 @@ of the commit you deployed: `forge clean && forge build`. Three things differ on
   linked libraries  the addresses of the libraries the code calls: check each of them the same way
   the metadata      a fingerprint of the sources and the settings, at the end of the code. When it alone differs, the
                     instructions are the same, and a comment, a path or a setting was not: exit 1, unless --ignore-metadata
+
+With `--sourcify` it asks one thing more: does Sourcify, a public service, hold a source for this address that compiles to
+the code on the chain? It prints what it sends before it sends it: the chain's number and the address, to sourcify.dev, and
+nothing of the project. Whoever runs that service then knows that somebody at your network address asked about it.
 
 It says nothing about storage: read the owner, the settings and the bindings the constructor wrote, one by one.
 It sends no transaction and writes nothing. Exit 0 when the code is the same, 1 when it is not or there is none at the
@@ -33,6 +38,7 @@ import urllib.request
 from _common import open_project
 
 IMPLEMENTATION = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"        # ERC-1967
+SOURCIFY = "https://sourcify.dev/server/v2/contract"
 METADATA = re.compile(rb"\xa2\x64ipfs\x58\x22\x12\x20.{32}\x64solc\x43.{3}\x00\x33", re.S)
 CLONE = re.compile(r"^363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3$")
 
@@ -59,6 +65,34 @@ def ask(url, method, *params):
 
 def host(url):
     return urllib.parse.urlsplit(url).hostname or "the address given"
+
+
+def sourcify(chain_id, address):
+    """Does Sourcify hold a source that compiles to the code at this address? True, False, or None when it gave no answer
+    that can be read. It says first what it sends. It never changes the result of the comparison: a source that is held
+    there is some source, and only the comparison says that it is this one."""
+    url = f"{SOURCIFY}/{chain_id}/{address}"
+    print(f"asking {host(url)} about chain {chain_id} and the address {address}: GET {url}, as `check-deployed`. Nothing of the project is sent", flush=True)
+    said, why = None, ""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "check-deployed"}), timeout=30) as r:
+            said = json.loads(r.read(5_000_000))
+    except urllib.error.HTTPError as e:
+        try:                                                        # "not verified" comes as 404 with the same JSON
+            said, why = json.loads(e.read(100_000)) if e.code == 404 else None, f"it answered {e.code}"
+        except (OSError, ValueError):
+            why = f"it answered {e.code}"
+    except (OSError, ValueError) as e:
+        why = str(getattr(e, "reason", e))
+    if not isinstance(said, dict) or "match" not in said:
+        print(f"NO ANSWER   {host(url)} gave no answer that can be read" + (f": {why}" if why else ""))
+        return None
+    kind = said.get("runtimeMatch") or said.get("match")
+    if not kind:
+        print(f"NOT HELD    {host(url)} holds no verified source for this address")
+        return False
+    print(f"VERIFIED    {host(url)} holds a source that compiles to this code" + ("" if kind == "exact_match" else ", the compiler's fingerprint of the sources excepted"))
+    return True
 
 
 def artifacts(project, name):
@@ -155,6 +189,7 @@ def main():
     ap.add_argument("--address", required=True)
     ap.add_argument("--contract", required=True)
     ap.add_argument("--ignore-metadata", action="store_true")
+    ap.add_argument("--sourcify", action="store_true")
     a = ap.parse_args()
 
     def stop(words):
@@ -186,6 +221,8 @@ def main():
     if not code:
         print("DIFFERENT   there is no code at this address on this chain")
         sys.exit(1)
+    if a.sourcify:
+        sourcify(chain_id, a.address)
     clone = CLONE.match(code)
     if clone or code.startswith("ef0100"):
         print(f"DIFFERENT   the address holds {'a minimal proxy' if clone else 'an account that lends its code'} and runs the code of 0x{clone.group(1) if clone else code[6:46]}: compare that address")

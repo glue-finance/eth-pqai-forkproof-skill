@@ -12,7 +12,12 @@ ledger. Beside each line stands what the test tree already shows:
          that names the error somewhere else than next to its call of the entry point is "read", and the line says so
   owed   no test reaches the entry point, or none names the error or the event
 
-"Held" is what a reader of code can see, never a proof that the assertion is the right one.
+That much is read from the source of the tests. Where a run of the tests is kept (seen.py), a line is held when a test that
+passed made the call and got that error or that event, and the line says so and names the test: `by` is "run". A run only
+adds: a line it does not show stays what the source says, `by` "source". What only a reader can judge (what a hostile
+token did to the books, whether a clock was met at its boundary, who a guard lets in) stays with the source, whatever ran.
+
+"Held" is what a reader of code can see, or what a run showed. It is never a proof that the assertion is the right one.
 
 A plan line is a question the builder answers with a test. It is never a generated test: a test body nobody thought
 about asserts nothing.
@@ -57,6 +62,8 @@ def run(index, project, depend=None, roadmap=None, docs=None):
     named_anywhere = set()
     for t in tests.values():
         named_anywhere.update(t.get("names", []))
+    ran = index.get("seen") or {}
+    ran_tests = set(ran.get("ran", []))
 
     def name_of(did):
         d = decls.get(str(did)) or {}
@@ -67,7 +74,10 @@ def run(index, project, depend=None, roadmap=None, docs=None):
         f = fns.get(str(fid))
         if not f or f["where"] != "src" or not f.get("mutating"):
             continue
-        mine = [tests[t] for t in f.get("tests", []) if t in tests]
+        every = [tests[t] for t in f.get("tests", []) if t in tests]
+        only_ran = set(f.get("testsSeen", ()))                  # the tests a run showed here, which the source does not
+        mine = [t for t in every if t["fn"] not in only_ran]
+        saw = (ran.get("fns") or {}).get(str(fid)) or {}
         named = set()
         for t in mine:
             named.update(t.get("names", []))
@@ -92,25 +102,45 @@ def run(index, project, depend=None, roadmap=None, docs=None):
 
         reach_ids = [str(fid)] + [str(x) for x in (f.get("reach") or {}).get("ids", [])]
         tags = (tag_of.get(int(fid)) or {}).get("tags", {})
-        some = "read" if mine else "owed"
+        some = "read" if every else "owed"
         items = []
 
-        def add(kind, text, state, why=""):
-            items.append({"kind": kind, "text": text, "state": state, "why": why})
+        def add(kind, text, state, why="", more="", run=None, shows=True):
+            """One line. `state` and `more` are what the source of the tests says of it. `run` is what the kept runs show:
+            under "asked" the tests that hold it, under "helper" the ones in which a contract of the tests got it, under
+            "loose" the ones in which it happened and that do not ask for it.
+            `shows`: a run could show this line, so a held line it did not show says so."""
+            item = {"kind": kind, "text": text + more, "state": state, "why": why, "by": "source"}
+            asked, helper, loose = ((run or {}).get(k) for k in ("asked", "helper", "loose"))
+            if asked:
+                item.update(text=text, state="held", by="run", test=asked["tests"][0], more=asked["n"] - 1, was=state)
+            elif helper or loose:
+                item["note"] = "helper" if helper else "loose"
+                item["test"] = (helper or loose)["tests"][0]
+            elif shows and run is not None and state == "held" and calling and all(t["fn"] in ran_tests for t in calling if t["kind"] != "symbolic"):
+                item["note"] = "unseen"
+            items.append(item)
+
+        def landed(*kinds_):
+            """The tests seen making this call themselves and landing it, by the kind of the test."""
+            rows = [v for k, v in (saw.get("lands") or {}).items() if not kinds_ or k in kinds_]
+            return {"asked": {"n": sum(r["n"] for r in rows), "tests": [t for r in rows for t in r["tests"]]}} if rows else {}
 
         # nothing this entry point runs can change anything: it books nothing, and a token, another protocol or a payee has
         # nothing to break
         quiet = _only_reads(fns, f, reach_ids)
         if quiet:
             add("reads", "it changes nothing: every function it can run is a read. One test shows that a call through it answers, and leaves every stored value as it was",
-                "held" if own_kinds else some, "every path from it only reads")
-        elif own_kinds & {"unit", "fuzz"}:
-            add("lands", "the call lands: every number it books and every balance it moves is the one promised", "held", "always owed")
-        elif kinds & {"unit", "fuzz"}:
-            add("lands", "the call lands: every number it books and every balance it moves is the one promised: tests reach it "
-                "only through another call, and none calls it itself", "read", "always owed")
+                "held" if own_kinds else some, "every path from it only reads", run=landed())
         else:
-            add("lands", "the call lands: every number it books and every balance it moves is the one promised", "owed", "always owed")
+            text = "the call lands: every number it books and every balance it moves is the one promised"
+            run_ = landed("unit", "fuzz", "coverage walk")
+            if own_kinds & {"unit", "fuzz"}:
+                add("lands", text, "held", "always owed", run=run_)
+            elif kinds & {"unit", "fuzz"} or any(t["kind"] in ("unit", "fuzz") for t in every):
+                add("lands", text, "read", "always owed", more=": tests reach it only through another call, and none calls it itself", run=run_)
+            else:
+                add("lands", text, "owed", "always owed", run=run_)
         # every refusal it can raise, own sites first
         seen_err = set()
         for x in reach_ids:
@@ -123,13 +153,14 @@ def run(index, project, depend=None, roadmap=None, docs=None):
                 seen_err.add(rv["to"])
                 where = "" if x == str(fid) else f" (raised in `{fx['short']}`)"
                 state, more = shown(rv["to"])
-                text = f"refuses with `{name_of(rv['to'])}`{where}{more}"
+                text = f"refuses with `{name_of(rv['to'])}`{where}"
                 if state == "owed" and fx["contract"] != f["contract"] and rv["to"] in named_anywhere:
                     # an error of a library, tested on the library itself: the open question is whether this entry
                     # point can reach it at all
                     state = "read"
-                    text += ": a test names it, but not through this entry point. Reach it from here, or write why it cannot be reached"
-                add("refuses", text, state, f"{fx['file']}:{rv['line']}")
+                    more = ": a test names it, but not through this entry point. Reach it from here, or write why it cannot be reached"
+                sel = (decls.get(str(rv["to"])) or {}).get("sel")
+                add("refuses", text, state, f"{fx['file']}:{rv['line']}", more, (saw.get("errs") or {}).get(sel[:8], {}) if sel else None)
         g = f.get("guard") or {}
         if not g.get("open", True):
             who = ", ".join([b["to"] for b in g.get("by", [])] + g.get("modifiers", []))
@@ -143,7 +174,8 @@ def run(index, project, depend=None, roadmap=None, docs=None):
                 if ev["to"] not in seen_ev:
                     seen_ev.add(ev["to"])
                     state, more = shown(ev["to"])
-                    add("emits", f"emits `{name_of(ev['to'])}` with the values that were booked{more}", state, "")
+                    sel = (decls.get(str(ev["to"])) or {}).get("sel")
+                    add("emits", f"emits `{name_of(ev['to'])}` with the values that were booked", state, "", more, (saw.get("logs") or {}).get(sel[:16], {}) if sel else None)
         facts = set((f.get("reach") or {}).get("facts", [])) | {ft["k"] for ft in f["facts"]}
         if quiet:
             tags = {k: v for k, v in tags.items() if k not in ("token", "protocol")}
@@ -172,14 +204,20 @@ def run(index, project, depend=None, roadmap=None, docs=None):
         if facts & {"valuecall", "stipend"}:
             add("hostile", "a payee whose wallet refuses the native coin", some, "it sends the native coin")
         if "try" in facts:
-            add("tolerated", "the tolerated call fails: the entry point lands, and what it then does is the promised outcome", some, "it goes on after a failed call")
-            add("tolerated", "the tolerated call succeeds: the same entry point, the other branch", some, "")
+            # two calls tolerated under one name cannot be told apart in a run, and one with no name is not seen in it
+            tried = [(x, q["line"], q.get("fn")) for x in reach_ids for q in (fns.get(x) or {}).get("facts", []) if q["k"] == "try"]
+            tried = {n for _, _, n in tried} if len({n for _, _, n in tried}) == len(tried) and all(n and n != "new" for _, _, n in tried) else set()
+            both = {k: _every(fns, saw.get(k) or {}, tried) for k in ("soft", "went")}
+            add("tolerated", "the tolerated call fails: the entry point lands, and what it then does is the promised outcome", some, "it goes on after a failed call", run=both["soft"])
+            add("tolerated", "the tolerated call succeeds: the same entry point, the other branch", some, "", run=both["went"])
         if facts & {"tstore", "tload"}:
-            add("frames", "a second top-level call in the same transaction, after the first returned, lands", some, "it keeps a lock or a mark in transient storage")
+            add("frames", "a second top-level call in the same transaction, after the first returned, lands", some, "it keeps a lock or a mark in transient storage",
+                run={"asked": saw["again"]} if saw.get("again") else {})
         if facts & {"timestamp"}:
             add("clock", "the second before a time boundary, the boundary itself and the second after", some, "it reads the block's time")
         if facts & {"muldiv", "divmul"} or any("Math" in fns.get(str(c["to"]), {}).get("contract", "") for x in reach_ids for c in fns.get(x, {}).get("calls", [])):
-            add("rounding", "every division rounds against the caller, compared with arithmetic the contract did not write", "held" if "fuzz" in kinds else some, "it multiplies and divides")
+            add("rounding", "every division rounds against the caller, compared with arithmetic the contract did not write", "held" if "fuzz" in kinds else some, "it multiplies and divides",
+                run=_as_run([t["fn"] for t in every if t["kind"] == "fuzz" and t["fn"] in only_ran]), shows=False)
         numbers = [i for i, p in enumerate(f.get("params", [])) if re.match(r"u?int", p[0])]
         uses = {i: _use(fns, fid, i, set()) for i in numbers}
         if numbers and not all(u == {"key"} for u in uses.values()):
@@ -187,16 +225,16 @@ def run(index, project, depend=None, roadmap=None, docs=None):
             # sent, stored, or used in a way this reader cannot place
             which = [f["params"][i][1] or f"the {i + 1}. argument" for i in numbers if uses[i] != {"key"}]
             add("fuzz", f"a fuzz test over {_listed(which)}, with a control that shows the test can fail",
-                "held" if "fuzz" in own_kinds else "read" if "fuzz" in kinds else "owed", "it takes a number that is not only an id")
+                "held" if "fuzz" in own_kinds else "read" if "fuzz" in kinds else "owed", "it takes a number that is not only an id", run=landed("fuzz"), shows=False)
         if str(fid) not in gas_within:                      # what runs only inside another call is measured in that call
             row = gas_rows.get(str(fid))
             add("gas", "a row of the gas ledger: the heaviest shape a user can reach", "held" if row else "owed",
                 f"the ledger's row \"{max(row, key=lambda r: r['paid'])['what']}\"" if row else "")
 
-        fam = _family(calling, mine, width, f["name"])
+        fam = _family(calling, mine or every, width, f["name"])
         held = sum(1 for i in items if i["state"] == "held")
         owed = sum(1 for i in items if i["state"] == "owed")
-        entries.append({"fn": int(fid), "short": f["short"], "family": fam, "tests": len(mine), "items": items,
+        entries.append({"fn": int(fid), "short": f["short"], "family": fam, "tests": len(every), "items": items,
                         "held": held, "owed": owed, "read": len(items) - held - owed})
 
     # invariants the state suggests
@@ -224,11 +262,32 @@ def run(index, project, depend=None, roadmap=None, docs=None):
     tot_h = sum(e["held"] for e in entries)
     tot_o = sum(e["owed"] for e in entries)
     tot_r = sum(e["read"] for e in entries)
+    lines = [i for e in entries for i in e["items"]]
+    by_run = [i for i in lines if i["by"] == "run"]
+    kept = dict({k: v for k, v in ran.items() if k not in ("fns", "ran")}, held=len(by_run), was={k: sum(1 for i in by_run if i["was"] == k) for k in ("read", "owed")},
+                **{k: sum(1 for i in lines if i.get("note") == k) for k in ("loose", "helper", "unseen")})
     return {"entries": entries, "invariants": invariants, "invariantTests": len(inv_tests), "coverageWalks": len(walks),
-            "ladder": ladder, "profiles": runs, "summary": {"entries": len(entries), "untested": sum(1 for e in entries if not e["tests"]),
+            "ladder": ladder, "profiles": runs, "run": kept, "summary": {"entries": len(entries), "untested": sum(1 for e in entries if not e["tests"]),
                                           "held": tot_h, "owed": tot_o, "read": tot_r, "items": tot_h + tot_o + tot_r,
                                           "tests": len(index.get("tests", [])),
                                           "next": next((s["n"] for s in ladder if s["state"] in ("todo", "partly")), None)}}
+
+
+def _as_run(tests):
+    return {"asked": {"n": len(tests), "tests": tests[:3]}} if tests else {}
+
+
+def _every(fns, seen_, names):
+    """The tests that show every tolerated call of an entry point, each by its name, in one branch: failing, or landing. One
+    that no test showed leaves the line as it was: the others say nothing about it."""
+    by = {}
+    for sel, row in seen_.items():
+        for n in {f["name"] for f in fns.values() if f.get("selector") == sel}:
+            by[n] = row
+    if not names or not names <= set(by):
+        return {}
+    rows = [by[n] for n in sorted(names)]
+    return {"asked": {"n": max(r["n"] for r in rows), "tests": rows[0]["tests"]}}
 
 
 def _globs(body, key):
@@ -523,7 +582,8 @@ def markdown(plan, index):
          "Generated from the entry points of the code. Each line is a test the app owes, with what the test tree shows",
          "today: `held` (a test calls the entry point itself and expects this error or this event from that call), `read`",
          "(tests reach the entry point, or one names the error away from its call: read whether one covers the line) and",
-         "`owed` (nothing covers it). A test of a refusal also shows that nothing changed and that the same call can be",
+         "`owed` (nothing covers it). `held, seen in a run` names the test that made the call and got that error or that event",
+         "when the tests were last run by scripts/run_tests.py. A test of a refusal also shows that nothing changed and that the same call can be",
          "made again once the cause is gone. Generate the plan again after every change of the contracts.", ""]
     s = plan["summary"]
     L += [f"- Entry points that change state: {s['entries']} (no test was found to reach {s['untested']})",
@@ -538,7 +598,8 @@ def markdown(plan, index):
         L += [f"### `{e['short']}` ({ids}{f['file']}:{f['line']})", ""]
         for it in e["items"]:
             box = "x" if it["state"] == "held" else " "
-            L.append(f"- [{box}] {it['state']}: {it['text']}")
+            seen_ = f", seen in a run (`{fns[str(it['test'])]['name']}`)" if it["by"] == "run" and str(it.get("test")) in fns else ""
+            L.append(f"- [{box}] {it['state']}{seen_}: {it['text']}")
         L.append("")
     L += ["## Invariants the state suggests", ""]
     for i in plan["invariants"]:

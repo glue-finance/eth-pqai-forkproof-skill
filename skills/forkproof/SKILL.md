@@ -4,7 +4,7 @@ description: Build, test, audit and review smart contracts for Ethereum and EVM 
 license: MIT
 metadata:
   author: lalilulel0x and Glue Finance
-  version: "1.2.1"
+  version: "1.3.0"
 ---
 
 # Forkproof
@@ -25,7 +25,8 @@ carries five things:
    first guarantee test to invariant campaigns, a measured gas ledger, a size gate and a test for every coming fork
    change the code can feel. The plan is generated from the project's own entry points.
 4. **The audit method** (`references/audit/`): scope, threat model, entry-point map, a sweep of 326 classes of bugs, the
-   public lists of twelve audit firms (`data/auditors/`), each row answered with a test, a reason or a finding, the
+   public lists of twelve audit firms (`data/auditors/`), each row answered with a test, a reason or a finding (the
+   rows about something the code has no trace of are answered by the code), the
    two tests of every finding, and the filter that keeps false positives out.
 5. **A review app** (`scripts/review.py`): a local page that reads the project live and shows the code, the call map,
    the audit checks, the audit firms' lists with this project's answers, the CROPS level with what the app needs off-chain, the coming forks with the contracts' expiry
@@ -258,6 +259,31 @@ An answer to a check is stored in the project, in `.forkproof/review.json`, toge
 function it is about: when the function changes, the answer is asked again. `--check` prints the same open points for
 a terminal or a CI job and exits 1 when a check fails without a written answer.
 
+Some places need no answer. Where the code itself proves that a place is right, the page says "Proved by the code" and
+shows the lines; where the proof stopped, it names the line it stopped at. Places that all wait for the same thing are
+one question, printed by `--check` with the number of places it settles, and one answer settles all of them. An answer
+somebody wrote stays beside a proof.
+
+**Who answers a question.** Every answer on the pages says where it comes from, and the app tries the five in this
+order: proved by the code, seen in a run of the tests, found in a file of the folder, read by an AI, said by the builder.
+A person is asked only for the last kind. So never hand the person a place to read that you can read yourself, and never
+write for them a fact that only they can know:
+
+```bash
+python3 <skill>/scripts/review.py <project> --left        # everything that still waits, sorted by who answers it
+python3 <skill>/scripts/review.py <project> --left 10     # the same, the first ten places of the audit checks
+```
+
+It prints, for you, every place of the audit checks that no proof settled, with the code of its function, the line the
+reader stopped at and the command that writes the answer; the stored values of a key that the reader lost on one line;
+the questions of CROPS that are not decided; and how many rows of the auditors' lists have no answer. Work through them:
+read the code it prints, then answer with `--by` and your name, so that the page shows the answer as "Read by an AI". A
+place that looks like a bug is an issue, not an `--ok`. The last section is the builder's: the lines of the box "Only
+you can say this" on the Overview (where the source is published, the day the code went live, who audited it, whether
+the app has a part outside its contracts). Each is filled in from what the folder shows, and the person confirms or
+corrects it with one click. Show them the box; do not write one of those lines yourself, and do not confirm one for
+them.
+
 The person answers in the page. You answer from the command line, and only for a place you have read:
 
 ```bash
@@ -281,7 +307,9 @@ time, anything that is not a contract, and what a function does through a generi
 
 The framework is built in order, and each step has a "done when" command in
 [framework.md](references/testing/framework.md). `test_plan.py --next` says which step is next for this project and
-lists the plan lines no test holds yet.
+lists the plan lines no test holds yet. Run `run_tests.py` once the tests pass, and again after a change of tests or
+contracts: the plan then shows what the tests really did. On a project you did not write, ask the person first: it runs
+that project's code.
 
 | Step | What it adds |
 | --- | --- |
@@ -395,7 +423,7 @@ lists the rows that touch the code and have no answer.
 | `audit-poc/` | bug proofs of open findings; not committed | you |
 | `test/kit/` | the test kit | `init.py` |
 | `test/roadmap/ties.json` | the project's answers to the roadmap registry | you |
-| `.forkproof/` | `config.json`, `dependencies.json` (parts no contract shows, and the CROPS answers only a person can give), `runtime-edges.json` (calls the compiler cannot see), `review.json` (the user's answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with) | `init.py`, you, the app, `version.py --stamp` |
+| `.forkproof/` | `config.json`, `dependencies.json` (parts no contract shows, and the CROPS answers only a person can give), `runtime-edges.json` (calls the compiler cannot see), `seen.json` and `seen-edges.json` (what the tests did when they ran, and the calls only a run shows; `run_tests.py` writes both, never edit them), `review.json` (the user's answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with) | `init.py`, you, the app, `version.py --stamp` |
 
 ## Scripts
 
@@ -404,9 +432,10 @@ lists the rows that touch the code and have no answer.
 | `review.py [--report [--only <section>] \| --json \| --check]` | the review app, or the same content in the terminal; `--only` prints one section (`entries`, `checks`, `crops`, `forks`, `gas`, `tests`, `docs`) | `--check`: a check fails without an answer, or a name is out of step |
 | `init.py [--dry-run] [--ci] [--auditors]` | sets a project up, the gate `scripts/check.sh` included; `--ci` adds a workflow that runs the gate, `--auditors` the page for an outside auditor; never overwrites | |
 | `test_plan.py [--next \| --write]` | the test plan generated from the entry points | |
+| `run_tests.py [--plan] [--all] [--only <contracts>] [--check]` | runs the project's own tests with forge and keeps what each call really did, so that the test plan says "Seen in a run"; it runs only the test contracts that changed; `--plan` says how many, and runs none | a test contract has no up-to-date result, or a test failed |
 | `tests_list.py [--check]` | writes `audit/TESTS-LIST.md`; reports tests without id or notice | the list is out of date, or a test breaks a naming rule |
 | `claims_map.py [--add \| --prune \| --check \| --strict]` | writes `audit/CLAIMS-MAP.md`: every promise of the contracts' comments, and the test that holds it | `--check`: the map is stale or names a missing test; `--strict`: also while a promise has no answer |
-| `auditors.py [--start [lists] \| --next [n] \| --check \| --strict \| --index \| --fetch [lists] \| --newer]` | the skill's sweep and the public lists of twelve audit firms: writes the documents to answer, hands out the next rows, checks every answer | `--check`: an answer names a test or a finding that does not exist, or gives no reason; `--strict`: also while a row has no answer |
+| `auditors.py [--start [lists] \| --next [n] \| --check \| --strict \| --index \| --fetch [lists] \| --newer]` | the skill's sweep and the public lists of twelve audit firms: writes the documents to answer, hands out the next rows with the tests that ran the code in question, checks every answer. A row that the code answers by itself is not written | `--check`: an answer names a test or a finding that does not exist, or gives no reason; `--strict`: also while a row has no answer |
 | `mutate.py [--propose [n]] [--only <ids>] [--all] [--check] [--jobs <n>]` | `--propose` reads the contracts and lists bugs to plant; without it, plants the bugs of `audit/mutants.json` one at a time in private copies, and records which test turned red | a bug survived or could not be planted; `--check`: one has no result on today's code |
 | `check_dead_code.py [--json]` | names every declaration of the contracts that nothing uses | something is dead, or the list of what is kept on purpose is no longer true |
 | `gas_table.py [--functions \| --diff \| --check \| --rules <hardfork>]` | runs the gas tests under Glamsterdam's rules and writes the table of `audit/GAS-COSTS.md`; `--functions` prices every function from the whole suite's calls; `--diff` measures again, writes nothing and names each row that moved; `--rules` adds a table for a chain that has not adopted Glamsterdam | a flow is over 2^24 regular gas; `--diff`: a row is dearer and no reason is written; `--check`: a table is stale |

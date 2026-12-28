@@ -192,7 +192,7 @@ def version_layer(bad):
     must([versions.order(v["version"]) for v in record] == sorted({versions.order(v["version"]) for v in record}) and record[-1]["version"] == running,
          f"data/versions.json must list every version once, the oldest first, and end with the one that runs ({running})")
     command = read(os.path.join(os.path.dirname(os.path.dirname(SKILL)), "bin", "forkproof.mjs"))
-    words = set(re.findall(r"(?m)^\s*(\w+): \[\"\w+\.py\"", command or ""))
+    words = set(re.findall(r"(?m)^\s*\"?([\w-]+)\"?: \[\"\w+\.py\"", command or ""))
     for v in record:
         must(all(isinstance(v.get(k), list) for k in ("adds", "keeps", "once")) and isinstance(v.get("standard"), int) and re.fullmatch(r"\d{4}-\d\d-\d\d", v.get("date", "")),
              f"data/versions.json: the entry of {v.get('version')} is not whole")

@@ -10,7 +10,7 @@ const GAS_STEPS = [
   { key: "hegota", title: "Hegot\u00e1", says: "Scheduled, no date set. Checking a signature costs 2,900 more; no other price is set yet.", how: "Glamsterdam's figure, plus the one price Hegot\u00e1 is known to move" },
   { key: "noRefund", title: "If refunds go", says: "No fork has taken it. If clearing storage pays nothing back, a call pays its gas in full.", how: "Glamsterdam's figure, without the refund it got" },
 ];
-const GAS = { step: "amsterdam", open: null };
+const GAS = { step: "amsterdam", pick: "" };                      // the column the page shows, and the function an address named
 const n0 = n => Math.round(n).toLocaleString("en-US");
 const kGas = n => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : n0(n));
 const pctOf = (n, of) => Math.round(100 * n / of);
@@ -72,8 +72,8 @@ function gasField(step) {
   let last = -99;
   const heads = marks.slice().sort((a, b) => a.paid - b.paid).map(m => { const x = at(m.paid), low = x - last < 17; last = low ? last : x; return { ...m, x, low }; });
   return `<div class="gas-field">
-    <div class="gas-head"><span></span><div class="gas-heads">${heads.map(m => `<span class="of-${m.id}${m.low ? " low" : ""}" style="left:${m.x}%"${tipOf(`${m.name}: ${n0(m.paid)} gas. ${m.what}.`)}>${icon(m.id, 14)}<b>${esc(m.name)}</b><em>${kGas(m.paid)}</em></span>`).join("")}</div><span></span></div>
-    <div class="gas-rows">${rows.filter(r => r.g || !hidden.length).map(({ f, g }) => {
+    ${longList({ id: "gas-bars", rows: rows.filter(r => r.g || !hidden.length), first: 12, few: 16, noun: ["function", "functions"], text: r => r.f.short, wrap: [`<div class="gas-head"><span></span><div class="gas-heads">${heads.map(m => `<span class="of-${m.id}${m.low ? " low" : ""}" style="left:${m.x}%"${tipOf(`${m.name}: ${n0(m.paid)} gas. ${m.what}.`)}>${icon(m.id, 14)}<b>${esc(m.name)}</b><em>${kGas(m.paid)}</em></span>`).join("")}</div><span></span></div><div class="gas-rows">`, `<div class="gas-lines" aria-hidden="true">${heads.map(m => `<i class="of-${m.id}" style="left:${m.x}%"></i>`).join("")}</div></div>`],
+      row: ({ f, g }) => {
     if (!g) return `<a class="gas-row empty" href="#/gas/${f.id}"><span class="mono">${esc(f.name)}</span><span class="gas-track"></span><span class="gas-n">not measured</span></a>`;
     const { low, high, one } = g, state = Math.max(0, Math.min(low.paid, low.state || 0)), broken = high.paid > top, least = at(low.paid);
     const first = low.paid > top && state ? Math.min(at(low.paid - state), 97.8) : at(low.paid - state);      // after the break a bar shows what it ends with
@@ -81,8 +81,7 @@ function gasField(step) {
     return `<a class="gas-row" href="#/gas/${f.id}"${tipOf(`${says}${broken ? " The bar is broken: it goes on past the end of the scale." : ""}`)}>
       <span class="mono">${esc(f.name)}${f.open ? "" : '<i class="keyed" title="only a role may call it"></i>'}</span>
       <span class="gas-track${broken ? " cut" : ""}"><i class="run" style="width:${first}%"></i>${state ? `<i class="made" style="width:${least - first}%"></i>` : ""}${at(high.paid) > least ? `<i class="upto" style="width:${at(high.paid) - least}%"></i>` : ""}</span>
-      <span class="gas-n${one ? "" : " span"}"><b>${upTo(low.paid, high.paid)}</b><small>${spanOf(low.paid, high.paid, marks[1].paid)}<span>${high.paid >= 10 * marks[1].paid ? " a swap" : " of a swap"}</span></small></span></a>`; }).join("")}
-      <div class="gas-lines" aria-hidden="true">${heads.map(m => `<i class="of-${m.id}" style="left:${m.x}%"></i>`).join("")}</div></div>
+      <span class="gas-n${one ? "" : " span"}"><b>${upTo(low.paid, high.paid)}</b><small>${spanOf(low.paid, high.paid, marks[1].paid)}<span>${high.paid >= 10 * marks[1].paid ? " a swap" : " of a swap"}</span></small></span></a>`; } })}
     ${hidden.length ? `<p class="gas-rest">${plural(hidden.length, "more function")} ${hidden.length === 1 ? "is" : "are"} not measured, so ${hidden.length === 1 ? "it has" : "they have"} no bar. The last card of “Function by function” names them.</p>` : ""}
   </div>
   <div class="legend"><span class="marks">${marks.map(m => `<span class="of-${m.id}">${icon(m.id, 13)}${esc(m.name)}</span>`).join("")}</span><span><i class="sw run"></i>running the call</span><span><i class="sw made"></i>creating state that stays: a new balance, a new entry</span>${rows.some(r => r.g && !r.g.one) ? '<span><i class="sw upto"></i>from the cheapest situation measured to the dearest</span>' : ""}<span><i class="keyed"></i>only a role may call it</span>${cut ? '<span><i class="sw broken"></i>broken bar: it goes on past the end of the scale, read its number</span>' : ""}</div>`;
@@ -121,12 +120,14 @@ function gasCard(f, step) {
   </section>`;
 }
 /* rows of the ledger as bars, the cheapest first; a call that did not land, or that nobody can tell, says so */
-const gasBars = (rows, max) => bars(rows.slice().sort((a, b) => a.paid - b.paid).map(r => ({ label: `${r.what}${gasEnd(r) ? ` (${gasEnd(r)})` : ""}`, value: r.paid, show: n0(r.paid), cls: "tone",
-  tip: `${r.id ? `${r.id}: ` : ""}${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}` })), { plain: true, wide: true, max: max || Math.max(1, ...rows.map(r => r.paid)) });
+const gasBarOf = rows => rows.slice().sort((a, b) => a.paid - b.paid).map(r => ({ label: `${r.what}${gasEnd(r) ? ` (${gasEnd(r)})` : ""}`, value: r.paid, show: n0(r.paid), cls: "tone",
+  tip: `${r.id ? `${r.id}: ` : ""}${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}` }));
+const gasBars = (rows, max) => bars(gasBarOf(rows), { plain: true, wide: true, max: max || Math.max(1, ...rows.map(r => r.paid)) });
+const BARE_BARS = ['<div class="bars wide">', "</div>"];           // bars that stand in a card already
 
 /* ── what no transaction calls by itself, what is only read, and the rows that count for no function ── */
 function gasInside() {
-  const xs = D.gas.functions.filter(f => f.inside);
+  const xs = D.gas.functions.filter(f => f.inside).sort(gasFirst);
   if (!xs.length) return "";
   const what = f => {
     const { rows, maybe } = f.inside, name = F(f.id) ? F(f.id).short : f.short;
@@ -134,27 +135,28 @@ function gasInside() {
     return (rows.length ? `<p class="small">${rows.length === 1 ? "The measured call it runs in costs" : `The ${n0(rows.length)} measured calls it runs in cost`} <b>${upTo(Math.min(...rows.map(r => r.paid)), Math.max(...rows.map(r => r.paid)), n0)}</b> gas, its own work included.</p><details class="fold"><summary>${plural(rows.length, "call")} it runs in</summary><div class="body">${gasBars(rows)}</div></details>` : "") + asks;
   };
   return `<h2>What runs inside another call</h2><p class="lead">Nobody calls these functions by their name. Each one runs inside a call sent to something else, or when the coin or a call the contract does not know arrives. The gas of that call holds the gas of the function, so none of them owes a figure of its own.</p>
-    <div class="grid gas-grid">${xs.map(f => `<section class="card gas-card" id="gas-${f.id}"><header><h3>${fnLink(f.id, f.short)}</h3></header><p class="small muted gas-what">${ticked(f.inside.why)}</p>${what(f)}</section>`).join("")}</div>`;
+    ${longList({ id: "gas-inside", rows: xs, first: 2, few: 4, noun: ["function", "functions"], text: f => `${f.short} ${f.inside.why}`, key: f => f.id, wrap: ['<div class="grid gas-grid">', "</div>"],
+      row: f => `<section class="card gas-card" id="gas-${f.id}"><header><h3>${fnLink(f.id, f.short)}</h3></header><p class="small muted gas-what">${ticked(f.inside.why)}</p>${what(f)}</section>` })}`;
 }
 function gasReads() {
   const g = D.gas, own = g.reads.filter(r => r.rows.length), asked = g.reads.filter(r => r.calls), ask = r => (r.id ? `#/fn/${r.id}` : "");
   if (!own.length && !asked.length) return "";
   return `<h2>The reads</h2><p class="lead">A read costs nothing to a person or an app that asks for it. It costs gas when another contract makes it inside a transaction.</p>
-    ${own.length ? `<div class="card"><p class="small muted" style="margin-top:0">Measured by the gas tests, each one as a transaction of its own: the figure holds at least the 15,000 gas a transaction pays before any code runs (EIP-2780). A contract that makes the read inside its own call pays less.</p>${bars(own.flatMap(r => r.rows.map(x => ({ html: `<span class="mono">${esc(r.short)}</span> <small class="muted">${esc(x.what)}</small>`, value: x.paid, show: n0(x.paid), cls: "tone", href: ask(r), tip: `${x.id ? `${x.id}: ` : ""}${n0(x.regular)} to run` }))).sort((a, b) => b.value - a.value), { wide: true })}</div>` : ""}
-    ${asked.length ? `<div class="card"><p class="small muted" style="margin-top:0">What a read added to the contract that made it, in the tests' own calls: the middle one of them.</p>${bars(asked.map(r => ({ label: r.name, value: r.calls.median, show: n0(r.calls.median), cls: "tone", href: ask(r), tip: `the middle one of ${n0(r.calls.calls)} calls in the tests` })).sort((a, b) => b.value - a.value), { wide: true })}</div>` : ""}`;
+    ${own.length ? `<div class="card"><p class="small muted" style="margin-top:0">Measured by the gas tests, each one as a transaction of its own: the figure holds at least the 15,000 gas a transaction pays before any code runs (EIP-2780). A contract that makes the read inside its own call pays less.</p>${longBars({ id: "gas-reads", noun: ["read", "reads"], wrap: BARE_BARS, rows: own.flatMap(r => r.rows.map(x => ({ html: `<span class="mono">${esc(r.short)}</span> <small class="muted">${esc(x.what)}</small>`, value: x.paid, show: n0(x.paid), cls: "tone", href: ask(r), tip: `${x.id ? `${x.id}: ` : ""}${n0(x.regular)} to run` }))).sort((a, b) => b.value - a.value) })}</div>` : ""}
+    ${asked.length ? `<div class="card"><p class="small muted" style="margin-top:0">What a read added to the contract that made it, in the tests' own calls: the middle one of them.</p>${longBars({ id: "gas-asked", noun: ["read", "reads"], wrap: BARE_BARS, rows: asked.map(r => ({ label: r.name, value: r.calls.median, show: n0(r.calls.median), cls: "tone", href: ask(r), tip: `the middle one of ${n0(r.calls.calls)} calls in the tests` })).sort((a, b) => b.value - a.value) })}</div>` : ""}`;
 }
 /* rows that begin with a name several contracts have: the page does not choose, it asks */
 function gasUnsure() {
   const xs = D.gas.unsure;
   if (!xs.length) return "";
   return `<div class="notice" id="gas-unsure"><b>${plural(xs.length, "row counts", "rows count")} for no function, because several functions have the name ${xs.length === 1 ? "it begins" : "they begin"} with.</b> Begin the row's text with the contract's name, and write the parameter types after the function's when one contract has the name twice (<span class="mono">deposit(uint256)</span>). For example <span class="mono">${esc(`${xs[0].names[0].split(" ")[0]}, ${xs[0].row.what.replace(/^(read|view)\s+/, "").replace(/^[\w$.]+(\([^()]*\))?[,:]?\s*/, "") || "the usual call"}`)}</span>.
-    <ul>${xs.map(u => `<li>\u201c${esc(`${u.row.id} ${u.row.what}`.trim())}\u201d, ${n0(u.row.paid)} gas: is it ${u.names.map(n => `<span class="mono">${esc(n)}</span>`).join(" or ")}?</li>`).join("")}</ul></div>`;
+    ${longList({ id: "gas-unsure", rows: xs, first: 6, noun: ["row", "rows"], wrap: ["<ul>", "</ul>"], row: u => `<li>\u201c${esc(`${u.row.id} ${u.row.what}`.trim())}\u201d, ${n0(u.row.paid)} gas: is it ${u.names.map(n => `<span class="mono">${esc(n)}</span>`).join(" or ")}?</li>` })}</div>`;
 }
 /* the rows of no function of the project: what it inherits from a library it did not write, and the rest of the ledger */
 function gasBeside() {
   const g = D.gas, rest = (g.others.amsterdam || []).filter(r => !/^coin transfer\b/.test(r.what));
-  return `${g.foreign.length ? `<h2>Functions a library wrote</h2><p class="lead">The project's contracts have these functions, and the code is a library's.</p><div class="card">${gasBars(g.foreign.flatMap(x => x.rows))}</div>` : ""}
-    ${rest.length ? `<h2>Beside the functions</h2><p class="lead">Rows whose text begins with no function of the project. If one of them measures a function, tie it to that function in <span class="mono">${GAS_FILE}</span>: ${gasTie("Contract.function", { rows: [`${rest[0].id} ${rest[0].what}`.trim()] })}</p><div class="card">${gasBars(rest)}</div>` : ""}`;
+  return `${g.foreign.length ? `<h2>Functions a library wrote</h2><p class="lead">The project's contracts have these functions, and the code is a library's.</p>${longBars({ id: "gas-foreign", plain: true, noun: ["situation", "situations"], rows: gasBarOf(g.foreign.flatMap(x => x.rows)) })}` : ""}
+    ${rest.length ? `<h2>Beside the functions</h2><p class="lead">Rows whose text begins with no function of the project. If one of them measures a function, tie it to that function in <span class="mono">${GAS_FILE}</span>: ${gasTie("Contract.function", { rows: [`${rest[0].id} ${rest[0].what}`.trim()] })}</p>${longBars({ id: "gas-beside", plain: true, noun: ["row", "rows"], rows: gasBarOf(rest) })}` : ""}`;
 }
 
 /* one line about a function's gas, for the code page */
@@ -176,7 +178,10 @@ function gasLive() {
     ${gasField(GAS.step)}`;
 }
 const gasMost = f => { const g = gasSpan(f, "amsterdam"); return g ? g.high.paid : 0; };
-const gasCards = () => gasDoors().slice().sort((a, b) => b.open - a.open || gasMost(b) - gasMost(a)).filter(f => !gasUnmeasured(GAS.step).includes(f)).map(f => gasCard(f, GAS.step)).join("") + gasRest(gasUnmeasured(GAS.step));
+const gasFirst = (a, b) => (String(b.id) === GAS.pick) - (String(a.id) === GAS.pick);
+/* the cards, dearest first; the function an address named comes before them all, so that its card is there without opening the list */
+const gasCards = () => longList({ id: "gas-cards", rows: gasDoors().filter(f => !gasUnmeasured(GAS.step).includes(f)).sort((a, b) => gasFirst(a, b) || b.open - a.open || gasMost(b) - gasMost(a)), row: f => gasCard(f, GAS.step), first: 2, few: 4,
+  noun: ["function", "functions"], text: f => `${f.short} ${(f.rows.amsterdam || []).map(r => `${r.id} ${r.what}`).join(" ")}`, key: f => f.id, wrap: ['<div class="grid gas-grid">', "</div>"] }) + gasRest(gasUnmeasured(GAS.step));
 function gasRest(xs) {
   const only = xs.filter(f => (f.rows.amsterdam || []).length), maybe = xs.filter(f => gasMaybe(f).length), plain = xs.length - only.length - maybe.filter(f => !only.includes(f)).length;
   return xs.length ? `<section class="card gas-card empty gas-restcard"><header><h3>${plural(xs.length, "function")} not measured</h3></header>
@@ -190,6 +195,7 @@ function pageGas(parts, m) {
   const measured = gasMeasured();
   if (!gasDoors().some(f => gasAt(f, GAS.step))) GAS.step = "amsterdam";
   const place = heatOpen(parts);
+  GAS.pick = place ? "" : parts[1] || "";
   const q = g.quality, marks = gasMarks("amsterdam");
   if (!measured.length) {
     m.innerHTML = `<div class="page">${sectionTitle("gas", "Gas")}<p class="lead">What every function costs from Glamsterdam on, beside a token transfer, a Uniswap swap and an OpenSea sale.</p>
@@ -222,7 +228,7 @@ function pageGas(parts, m) {
     ${heatRows().length ? heatSection() : ""}
     <h2>Function by function</h2>
     <p class="lead">Each ring is one comparison. A full ring is 100%; what goes past it starts a second ring inside. Under them, the same call on its way through the upgrades.${ranged ? ` Where there are two figures, the pale part lies between the cheapest situation and the dearest. A project that knows its usual call names that row in <span class="mono">${GAS_FILE}</span>, and one figure stands in place of the two: ${gasTie(ranged.short, { usual: (r => `${r.id} ${r.what}`.trim())(gasSpan(ranged, "amsterdam").low) })}` : ""}</p>
-    <div class="grid gas-grid" id="gas-cards">${gasCards()}</div>
+    <div id="gas-cards">${gasCards()}</div>
     ${gasInside()}
     <h2>What can move these prices next</h2>
     <p class="lead">After Glamsterdam no price is final. This is what is on the roadmap today, and which of this project's functions each one meets. A figure is given only where a proposal sets one. A change that meets every function, or nearly every one, is said here once for the whole project, and not again on the card of each function.</p>

@@ -57,8 +57,9 @@ function heatMap() {
   const step = n => (n > 0 ? 1 + Math.min(6, Math.floor(7 * (Math.log(n) - low) / ((high - low) || 1))) : 0), many = new Set(shown.map(x => x.home)).size > 2;
   const edge = i => Math.exp(low + (high - low) * i / 7);
   if (!shown.length) return none("No situation has these words.");
-  return `<div class="heat-rows">${shown.map(x => `<div><span class="heat-name">${x.f ? `<a class="mono" href="#/fn/${x.f.id}">${esc(x.name)}</a>${many ? `<small>${esc(x.home)}</small>` : ""}` : `<span class="muted">${esc(x.name)}</span>`}</span>
-      <span class="heat-cells">${x.rows.map(r => `<button type="button" class="hot h${step(r[HEAT.by])}${HEAT.at === gasKey(r) ? " on" : ""}" data-cell="${esc(gasKey(r))}"${tipOf(`${r.what} (${r.id})${gasEnd(r) ? `, ${gasEnd(r)}` : ""}: ${n0(r.paid)} gas. ${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}.${canPrice("eth") ? ` ${priced(r.paid, "eth")}${canPrice("usd") ? `, ${priced(r.paid, "usd")}` : ""} at the prices you typed.` : ""}`)} aria-label="${esc(`${r.what}: ${priced(r[HEAT.by])}`)}"><b>${r[HEAT.by] ? inCell(r[HEAT.by]) : "0"}</b><span>${esc((r.outcome === "refused" ? "refused: " : "") + (x.f ? r.what.replace(new RegExp(`^((read|view) )?(\\w+\\.)?${x.name}(?=[,: ]|$)[,:]?\\s*`), "") || "the call" : r.what))}</span></button>`).join("")}</span></div>`).join("")}</div>
+  const found = HEAT.find.trim() !== "";                          // what somebody looked for is shown at once, up to the most one click may add
+  return `${longList({ id: "heat", rows: shown, noun: ["row", "rows"], first: found ? LONG_STEP : 6, few: found ? LONG_STEP : 9, key: x => gasKey(x.rows[0]), wrap: ['<div class="heat-rows">', "</div>"], row: x => `<div><span class="heat-name">${x.f ? `<a class="mono" href="#/fn/${x.f.id}">${esc(x.name)}</a>${many ? `<small>${esc(x.home)}</small>` : ""}` : `<span class="muted">${esc(x.name)}</span>`}</span>
+      <span class="heat-cells">${x.rows.map(r => `<button type="button" class="hot h${step(r[HEAT.by])}${HEAT.at === gasKey(r) ? " on" : ""}" data-cell="${esc(gasKey(r))}"${tipOf(`${r.what} (${r.id})${gasEnd(r) ? `, ${gasEnd(r)}` : ""}: ${n0(r.paid)} gas. ${n0(r.regular)} to run${r.state ? `, ${n0(r.state)} for new state` : ""}${r.refund ? `, ${n0(r.refund)} given back` : ""}.${canPrice("eth") ? ` ${priced(r.paid, "eth")}${canPrice("usd") ? `, ${priced(r.paid, "usd")}` : ""} at the prices you typed.` : ""}`)} aria-label="${esc(`${r.what}: ${priced(r[HEAT.by])}`)}"><b>${r[HEAT.by] ? inCell(r[HEAT.by]) : "0"}</b><span>${esc((r.outcome === "refused" ? "refused: " : "") + (x.f ? r.what.replace(new RegExp(`^((read|view) )?(\\w+\\.)?${x.name}(?=[,: ]|$)[,:]?\\s*`), "") || "the call" : r.what))}</span></button>`).join("")}</span></div>` })}
     ${values.length ? `<div class="heat-key"><span>${esc(inCell(edge(0)))}</span>${[1, 2, 3, 4, 5, 6, 7].map(i => `<i class="h${i}"${tipOf(`from ${priced(edge(i - 1))} to ${priced(edge(i))}`)}></i>`).join("")}<span>${esc(inCell(edge(7)))}${HEAT.unit === "gas" ? " gas" : HEAT.unit === "eth" ? " ETH" : ""}</span><span class="muted">Each step of the colour is the same number of times dearer than the one before it.</span></div>` : ""}`;
 }
 function heatLive() {
@@ -120,10 +121,10 @@ function onLine(points, n, k) {                                   // [figure, ho
 }
 const HOW = { measured: ["good", "\u2713", "measured"], between: ["warning", "~", "worked out, between two measured sizes"], beyond: ["warning", "~", "worked out, past the largest measured size"], below: ["warning", "~", "worked out, under the smallest measured size"] };
 function whatIf() {
-  return sizeSeries().map((s, i) => {
+  return longList({ id: "what-if", rows: sizeSeries().map((s, i) => ({ s, i })), first: 2, few: 4, noun: ["list", "lists"], text: ({ s }) => `${s.text.join(" ")} ${s.f ? s.f.short : ""}`, wrap: ['<div class="grid g2">', "</div>"], row: ({ s, i }) => {
     const last = s.points[s.points.length - 1].n, most = s.most || Math.max(last * 2, last + 10), n = Math.min(most, HEAT.size[s.key] ?? last);
     return `<div class="card what-if" data-series="${i}"><h3>${esc(s.text[0])}<output>${n0(n)}</output>${esc(s.text[1])}</h3><input type="range" min="0" max="${most}" step="1" value="${n}" data-size="${i}" aria-label="The size"><div class="what-if-out">${whatIfAt(s, n, most)}</div></div>`;
-  }).join("");
+  } });
 }
 function whatIfAt(s, n, most) {
   const [paid, how] = onLine(s.points, n, "paid"), [regular] = onLine(s.points, n, "regular"), W = 460, H = 150, P = 6, ys = [0, most].map(x => onLine(s.points, x, "paid")[0]).concat(s.points.map(p => p.r.paid)), top = Math.max(...ys) * 1.06 || 1;
@@ -137,16 +138,17 @@ function whatIfAt(s, n, most) {
 
 /* ── the three parts on the page, and what the reader does with them ── */
 function heatSection() {
-  const series = sizeSeries();
-  return `<h2>Every situation, side by side</h2><p class="lead">One cell is one situation the gas tests measured; one row is one function. The last rows hold the situations that belong to no one function. ${esc(HEAT_BY[HEAT.by][0])} decides the colour until you choose another part of the gas.</p><div class="card" id="heat">${heatLive()}</div>
+  const series = sizeSeries(), rows = heatRows(), all = rows.flatMap(x => x.rows).sort((a, b) => a.paid - b.paid), low = all[0], high = all[all.length - 1];
+  const strip = numbers([{ n: all.length, label: all.length === 1 ? "situation measured" : "situations measured", tone: "gas" }, { n: rows.filter(x => x.home).length, label: "functions and reads they are of" }, { n: kGas(low.paid), label: `gas at least: ${low.what}`, tip: `${n0(low.paid)} gas (${low.id})` }, { n: kGas(high.paid), label: `gas at most: ${high.what}`, tip: `${n0(high.paid)} gas (${high.id})` }]);
+  return `<h2>Every situation, side by side</h2><p class="lead">One cell is one situation the gas tests measured; one row is one function. The last rows hold the situations that belong to no one function. ${esc(HEAT_BY[HEAT.by][0])} decides the colour until you choose another part of the gas.</p>${strip}<div class="card" id="heat">${heatLive()}</div>
     <h2>Try a scenario</h2><p class="lead">What a person, or a whole day, costs: put situations together and say how often each one happens. Each one is a transaction of its own.</p><div class="card" id="mix">${mixLive()}</div>
-    ${series.length ? `<h2>What if the list is longer</h2><p class="lead">Situations the tests measured at more than one size. Between two of them the figure is a straight line, and past them it is a guess that says so.</p><div class="grid g2" id="what-if">${whatIf()}</div>` : ""}`;
+    ${series.length ? `<h2>What if the list is longer</h2><p class="lead">Situations the tests measured at more than one size. Between two of them the figure is a straight line, and past them it is a guess that says so.</p><div id="what-if">${whatIf()}</div>` : ""}`;
 }
 function drawHeat() { const at = $("#heat"); if (at) at.innerHTML = heatLive(); }
 function drawMix() { const at = $("#mix"); if (at) at.innerHTML = mixLive(); }
 function heatOpen(parts) {                                        // an address can open one cell, a filter or a ready-made scenario
   const [, what, name] = parts;
-  if (what === "s") HEAT.at = name; else if (what === "find") HEAT.find = name || ""; else if (what === "mix") takeMix(mixesOf().scenarios.find(s => s.name === name)); else return null;
+  if (what === "s") { const row = gasRow(name); HEAT.at = name; if (row) longAt("heat", gasKey(row.rows[0])); } else if (what === "find") HEAT.find = name || ""; else if (what === "mix") takeMix(mixesOf().scenarios.find(s => s.name === name)); else return null;
   return what === "mix" ? "#mix" : "#heat";
 }
 function takeMix(s) { if (s) HEAT.basket = s.items.map(([id, what, n]) => [`${id} ${what}`, n]); }

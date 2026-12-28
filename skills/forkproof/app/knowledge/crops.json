@@ -56,7 +56,7 @@
     {
      "id": "C-SITE", "title": "No website needed", "judged": false, "no": "medium", "partly": "medium",
      "q": "Can people use it without the project's website, indexer or server?",
-     "raise": "Make every read a user needs a call on the contract, and publish how to call it directly. Then declare it in `.forkproof/dependencies.json`."
+     "raise": "Make every argument of a way out something the chain itself tells (an event, a public read), so that a person can send the call from a terminal. Then confirm the list of the parts in the box \"Only you can say this\"."
     }
    ]
   },

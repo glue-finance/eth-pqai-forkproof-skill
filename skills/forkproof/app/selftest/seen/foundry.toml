@@ -1,0 +1,15 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = ["lib"]
+isolate = false
+# two contracts with the same code then have the same bytes: East and West
+bytecode_hash = "none"
+cbor_metadata = false
+
+[profile.default.fuzz]
+runs = 16
+
+[profile.default.invariant]
+runs = 2
+depth = 6

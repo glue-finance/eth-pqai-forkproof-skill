@@ -113,7 +113,7 @@ document.addEventListener("close", e => { if (e.target.id === "window") keep("st
 function facts(d) {
   const ix = d.index, c = d.checks, p = d.plan.summary, cr = d.crops, h = d.roadmap.horizon, g = d.gas, dep = d.depend;
   const src = Object.values(ix.functions).filter(f => f.where === "src"), doors = ix.entryPoints.map(id => ix.functions[String(id)]).filter(f => f && f.where === "src" && f.mutating);
-  const free = doors.filter(f => !f.guard || f.guard.open).length, openHits = c.hits.filter(isOpen), fails = openHits.filter(x => x.sev === "fail").length;
+  const free = doors.filter(f => !f.guard || f.guard.open).length, openHits = waitingOf(c), fails = openHits.filter(x => x.sev === "fail").length;
   const own = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract"), lines = Object.values(ix.files).filter(f => f.where === "src").reduce((a, f) => a + (+f.lines || 0), 0);
   const reached = doors.filter(f => (f.tests || []).length).length, q = g && g.quality, gates = h ? h.gates.filter(x => x.reached).length : null;
   const kinds = k => dep.items.filter(i => i.class === k).length, docs = d.docs.expected, done = docs.filter(e => e.exists && !e.placeholders).length;

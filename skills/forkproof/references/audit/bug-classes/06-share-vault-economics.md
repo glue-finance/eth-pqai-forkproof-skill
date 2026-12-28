@@ -36,6 +36,8 @@ and assets, or lock a first deposit that nobody can redeem.
 Sweep D and V over many orders of magnitude and assert that the user's loss is at most the stated rounding and that
 the attacker never ends with more than it spent. Control: the user alone.
 
+**Only with.** `shares`, `trade`, `lending`
+
 **Raised by.** The section's lists.
 
 ### A donation moves no value between holders beyond their shares

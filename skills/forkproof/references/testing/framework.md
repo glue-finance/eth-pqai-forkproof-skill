@@ -42,8 +42,8 @@ Commands run from the project's root. `<skill>` stands for the folder this skill
 
 ### How the test plan decides that a test reaches an entry point
 
-`test_plan.py` and the review app read the compiler's program tree; they do not run the tests. A test reaches an
-entry point when a line of the test, or of a helper the test calls, calls it: directly, through
+`test_plan.py` and the review app read the compiler's program tree; they do not run the tests
+([a command of its own does](#what-a-run-of-the-tests-adds)). A test reaches an entry point when a line of the test, or of a helper the test calls, calls it: directly, through
 `abi.encodeCall(C.f, ...)`, or by naming `C.f.selector`. An invariant also reaches what its campaign presses: the
 functions its suite's `setUp` names to `targetSelector`, or every state-changing function of a contract `setUp`
 passes to `targetContract`.
@@ -71,6 +71,23 @@ the tests that already call the entry point belong to one family.
 
 When the default profile of `foundry.toml` leaves test files out (`skip`, `no_match_path`, `match_path`), the page
 says how many tests the default run leaves out, and which profile runs them.
+
+### What a run of the tests adds
+
+`run_tests.py`, or the button on the Tests page, runs the project's own tests with forge and keeps what they did in
+`.forkproof/seen.json`. A line of the plan is then held, "Seen in a run", and names the test, when a test that passed
+called this entry point itself, the function's own code gave this error or this event in that call, and the test asks
+for it. A plain transfer that reaches a `receive` or a `fallback` is seen, whatever the test calls the address.
+
+- Run it when the tests pass, and again after a change of the tests or of the contracts. It runs only the test contracts
+  whose files changed. `run_tests.py --check` ends with 1 while one has no up-to-date result.
+- A run never makes a line worse. A line it does not show keeps what the source says.
+- The calls no source line shows (a callback, a call through a raw address) go to `.forkproof/seen-edges.json`, each with
+  the test that made it. The app reads that file beside your own `runtime-edges.json`, which it never writes.
+- Of a fuzz test forge hands over one case, and of an invariant campaign one sequence of calls. A line only another case
+  reaches is not seen.
+- "Held" says that a test asks for the error or the event and that the function gave it. It does not say that the test
+  checks the amounts.
 
 ### What is general and what belongs to Foundry
 

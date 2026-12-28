@@ -1,0 +1,14 @@
+/* What each key can do, and between users (powers.js), on the page "CROPS". */
+.pw-sum { display: grid; gap: 6px; } .pw-sum > .origin { justify-self: start; }
+.pw-nums { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 8px 0 2px; }
+.pw-nums div { display: grid; gap: 1px; } .pw-nums b { font: 650 22px/1.15 var(--sans); font-variant-numeric: tabular-nums; }
+.pw-nums span { font-size: 12.5px; color: var(--ink2); }
+.pw-key { margin-top: 12px; } .pw-key > p { margin: 6px 0 2px; }
+.pw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .pw-head b { font-size: 14.5px; }
+.pw-list { margin-top: 8px; } .pw-list > summary { cursor: pointer; font-size: 13px; color: var(--ink2); padding: 4px 0; }
+.pw-list[open] > summary { margin-bottom: 4px; }
+.pw-proof { margin: 6px 10px 10px 36px; padding: 9px 12px; border-left: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); background: color-mix(in srgb, var(--blue) 4%, transparent); border-radius: 0 8px 8px 0; }
+.pw-key > .pw-proof { margin-left: 0; margin-right: 0; }
+.pw-proof p { margin: 6px 0 2px; }
+.pw-three { margin: 8px 0 4px; grid-template-columns: 190px minmax(0, 1fr); gap: 7px 14px; font-size: 13.5px; }
+@media (max-width: 760px) { .pw-three { grid-template-columns: minmax(0, 1fr); gap: 2px; } .pw-proof { margin-left: 8px; } }

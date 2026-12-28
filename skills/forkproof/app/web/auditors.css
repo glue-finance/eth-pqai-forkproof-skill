@@ -8,5 +8,6 @@
 .aud .rule-id { white-space: nowrap; }
 .aud-charts .wall { max-height: none; }
 .aud-states { margin-top: -4px; }
+.aud-topic { display: grid; gap: 4px; } .aud-topic .b-track { height: 9px; border-radius: 3px; } .aud-topic small { font-size: 11.5px; }
 .aud-firm h3 { margin: 0 0 4px; } .aud-firm p { margin: 0 0 6px; } .aud-firm p:last-child { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 700px) { .aud .aud-say { display: none; } .aud > summary { align-items: flex-start; } }
+@media (max-width: 700px) { .aud .aud-say { display: none; } .aud > summary { align-items: flex-start; } .aud .aud-check { flex-basis: 55%; } /* the chip goes under the text */ }

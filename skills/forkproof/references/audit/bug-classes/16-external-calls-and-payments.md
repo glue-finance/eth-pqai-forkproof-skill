@@ -85,6 +85,10 @@ contract that cannot be changed.
 **How to test it.** Search the source for `.transfer(`, `.send(` and `gas:`. Pay a recipient whose `receive` writes a
 storage word: the payment lands.
 
+**Only with.** `native`
+
+**Proved by.** `GAS-2`, `GAS-3`
+
 **Raised by.** The section's lists.
 
 ### The result of every low-level call is checked
@@ -96,6 +100,10 @@ happened. A token that returns `false` and does not revert has the same effect.
 
 **How to test it.** Make each called contract revert, and use the token of `test/kit/HostileTokens.sol` that returns
 `false`. Assert that the call reverts, or that the books and the events say "not paid".
+
+**Only with.** `lowcall`
+
+**Proved by.** `CALL-2`
 
 **Raised by.** The section's lists.
 
@@ -122,6 +130,8 @@ deployed yet, or was mistyped, "accepts" a transfer, and the depositor is credit
 **How to test it.** Name an address without code in every argument and setting that takes a contract. Assert the typed
 refusal, with nothing booked.
 
+**Only with.** `lowcall`
+
 **Raised by.** The section's lists.
 
 ### `msg.value` is spent once
@@ -134,6 +144,8 @@ multicall that uses `delegatecall`, each inner call sees the same `msg.value`.
 **How to test it.** Call each payable entry point through the batch function twice with the value of one, and assert
 the refusal. Send one unit more and one unit less than the exact amount to every payable entry point: refused. Send
 any value to an entry point that is paid in a token: refused.
+
+**Only with.** `native`
 
 **Raised by.** The section's lists.
 
@@ -149,6 +161,8 @@ mistake loses it. Or it accepts coin through a payable function that does not bo
 **How to test it.** Send coin with no call data from every kind of sender: refused, or it can be withdrawn by the
 party the documents name. Invariant, with its coverage walk: the booked coin is never above the balance. Do not assert
 that they are equal, because coin can reach an address without running its code.
+
+**Only with.** `native`
 
 **Raised by.** The section's lists.
 

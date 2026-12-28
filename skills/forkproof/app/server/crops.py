@@ -18,7 +18,14 @@ import json
 import os
 import re
 
+import answered
 import depend
+import direct
+import folder
+import loss
+import origin
+import powers
+import publishes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWLEDGE = os.path.join(os.path.dirname(HERE), "knowledge")
@@ -42,6 +49,10 @@ TEXTS = [("Business Source License", re.compile(r"business source licen[sc]e", r
          ("Unlicense", re.compile(r"free and unencumbered software", re.I), True), ("CC0", re.compile(r"cc0 1\.0|creative commons zero", re.I), False)]
 VIEWKEY = re.compile(r"view(ing)?_?key|audit(or)?_?key|(un)?mask_?key|deanon|decrypt(or|ion)_?key|compliance_?key", re.I)
 NO_MIDDLEMAN = {"press"}
+
+
+# who answers a question when nothing says otherwise: the code. These are read from a file of the project
+FROM = {"O-LICENCE": "folder", "S-AUDIT": "folder", "S-FORKS": "folder"}
 
 
 def load():
@@ -242,6 +253,10 @@ def run(index, project, dep, checks, docs, roadmap):
     def say(key, answer, text, where=()):
         A[key] = {"answer": answer, "text": text, "fns": [w for w in where if w is not None][:12]}
 
+    def by_code(key, got):
+        """An answer the contracts give by themselves: its sentence, its proof and the rows the page draws."""
+        A[key] = {"answer": got["answer"], "text": got["text"], "fns": [], "from": got["from"], "proof": got["proof"], "items": got["items"]}
+
     def names_read(rx, es):
         """(name, entry point) for every storage word or modifier with such a name that these entry points reach."""
         out = []
@@ -268,19 +283,25 @@ def run(index, project, dep, checks, docs, roadmap):
     shut = [(t, e) for e in opened for t in e["tags"].get("pause", []) if t.get("one")]
     found = {t.get("on") for t, _ in shut}
     lists, ids = [(w, e) for w, e in names_read(LISTS, opened) if w not in found], names_read(IDENTITY, opened)
+    # and a stored list read at the caller that a key fills: only the people on it may call, and the key says who they are
+    listed = [(b, e) for e in gated for b in e.get("by") or [] if b.get("list")]
     if not entries:
         say("C-ANYONE", "yes", "No function changes state: anybody can read it, and there is nothing to ask leave for.")
     elif not opened and gated:
         say("C-ANYONE", "no", f"No function that changes state can be called by a user: {share}.", [e["fn"] for e in gated])
-    elif shut or lists or ids:
+    elif shut or lists or ids or listed:
         kinds = [k for k, x in (("a list", lists), ("an identity", ids)) if x]
         text = share + "."
+        if listed:
+            text += " A key says who is on a list the code reads at the caller: " + "; ".join(dict.fromkeys(
+                f"`{e['short']}` asks `{b['list']}`" + (f", which {_list(b['filled'], 2)} fills" if b.get("filled") else "") for b, e in listed[:4])) \
+                + (f"; and {len(listed) - 4} more" if len(listed) > 4 else "") + "."
         if shut:
             text += " A key can shut single accounts or entries out: " + "; ".join(dict.fromkeys(f"`{e['short']}` {t['what']}" for t, e in shut[:4])) \
                 + (f"; and {len(shut) - 4} more" if len(shut) > 4 else "") + "."
         if kinds:
             text += f" {_list(list(dict.fromkeys(w for w, _ in lists + ids)))} is read on the way, {' or '.join(kinds)} by its name: read whether it keeps people out."
-        say("C-ANYONE", "partly", text, [e["fn"] for _, e in shut + lists + ids])
+        say("C-ANYONE", "partly", text, [e["fn"] for _, e in shut + lists + ids + listed])
     else:
         say("C-ANYONE", "yes", f"{share}. No list of who may was found, and nothing asks who a person is."
             + (f" The {len(gated)} of a key are listed under the limited powers." if gated else ""))
@@ -311,7 +332,8 @@ def run(index, project, dep, checks, docs, roadmap):
     untold = [r for r in dep["roles"] if r["kind"] == "unknown"]
     setup = [r for r in dep["roles"] if r["kind"] == "setup"]
     takes = [x for x in dep["exits"] if x["flow"] == "key"]
-    powers = "; ".join(f"`{r['who']}` alone can call {_list([short(i) for i in r['entries']], 6)}" for r in holders)
+    key_calls = "; ".join((f"the addresses on the list `{r['who']}`, which {_list(r.get('filled') or [], 3) or 'a key'} fills, alone" if r.get("list") else f"`{r['who']}` alone")
+                          + f" can call {_list([short(i) for i in r['entries']], 6)}" for r in holders)
     # the holder of one entry: what moves its own value is its own affair; what only decides about the entry is a power over
     # whoever else put value under that entry (a pool others join), and the scan cannot tell whether anybody did
     decides, groups = [e for e in own if not (e.get("pays") or e.get("takes") or e.get("flow"))], {}
@@ -322,14 +344,21 @@ def run(index, project, dep, checks, docs, roadmap):
               + (f" {len(own) - len(decides)} of them move that holder's own value." if len(own) > len(decides) else "")
               + (f" {len(decides)} only decide about the entry: " + "; ".join(f"`{k}` for {_list(v, 5)}" for k, v in groups.items())
                  + ". Where other people put value under such an entry, its holder has a power over them: the scan cannot tell, so read these." if decides else "")
-              if own else "") \
-        + (" Not known: " + "; ".join(f"`{r['who']}` is fixed for good and the code does not say who holds it ({_list([short(i) for i in r['entries']], 3)})" for r in untold) + "." if untold else "") \
+              if own else "")
+    tail = (" Not known: " + "; ".join((f"`{r['who']}`: {r['why']}" if r.get("why") else f"`{r['who']}` is fixed for good and the code does not say who holds it")
+                                       + f" ({_list([short(i) for i in r['entries']], 3)})" for r in untold) + "." if untold else "") \
         + (" Setup: " + "; ".join(f"`{r['who']}` can call {_list([short(i) for i in r['entries']], 3)}, which works once" for r in setup) + "." if setup else "")
+    beside += tail
+    # what each key can really do: every value it can write, followed to every line that reads it
+    pw = powers.run(index, dep)
+    told = powers.words(pw) if pw.get("ok") and (pw.get("keys") or pw.get("users")) else None
     if takes:
         say("C-KEY", "no", "A key can send value out: " + "; ".join(f"`{x['short']}` ({x['guard']}), line {x['money'][0]['line']} of `{x['money'][0]['in']}`" for x in takes[:4] if x["money"])
-            + f". Read whether it can reach what belongs to other people.{beside}", [x["fn"] for x in takes])
+            + ". Read whether it can reach what belongs to other people." + (" " + told["text"] + tail if told else beside), [x["fn"] for x in takes])
+    elif told and (holders or untold or setup or "role" in items):
+        say("C-KEY", told["answer"], told["text"] + tail, [e["fn"] for e in gated])
     elif holders or ("role" in items and not (untold or setup)):
-        say("C-KEY", "partly", f"{powers or 'A key alone can call ' + _list([e['short'] for e in gated], 6)}. None of them pays anybody. "
+        say("C-KEY", "partly", f"{key_calls or 'A key alone can call ' + _list([e['short'] for e in gated], 6)}. None of them pays anybody. "
             "Write down what each can do at most: a power that is limited, the same for everybody and away from payments and withdrawals counts as yes." + beside,
             [e["fn"] for e in gated])
     elif untold or setup:
@@ -393,9 +422,10 @@ def run(index, project, dep, checks, docs, roadmap):
     outside = [i for i in outside if i["kind"] != "signature" or any(w != "permit()" for w in i["whats"])
                and any(fns[str(p["fn"])]["name"] != "permit" for p in i["places"])]
     site = dep["ladder"][3]
-    say("C-SITE", "unknown" if site["yes"] is None else "yes" if site["yes"] else "no",
-        "The parts outside the contracts are not declared yet." if site["yes"] is None else
-        "The builder declares no part that a user needs." if site["yes"] else f"A user needs {', '.join(site['because'])}.")
+    by_code("C-SITE", direct.run(index, dep))
+    if A["C-SITE"]["answer"] != "yes" and site["yes"] is not None:      # what the code leaves open, the builder's own list of parts answers
+        A["C-SITE"].update({"answer": "yes" if site["yes"] else "no", "from": "builder",
+                            "text": ("The builder declares no part that a user needs." if site["yes"] else f"A user needs {', '.join(site['because'])}.") + " The code alone: " + A["C-SITE"]["text"]})
 
     # ── open source ──
     files = {p: m for p, m in index["files"].items() if m["where"] == "src"}
@@ -445,6 +475,8 @@ def run(index, project, dep, checks, docs, roadmap):
     else:
         say("O-PARTS", "unknown", "The parts outside the contracts are not declared yet." if site["yes"] is None else
             f"A user needs {', '.join(site['because'])}: say whether its source is published, and under which licence.")
+    if site["yes"] is not None:
+        A["O-PARTS"]["from"] = "builder"                               # read from the list of the parts the builder wrote
     say("O-PUBLIC", "unknown", "No contract shows where its source is published, or the address it runs at.")
     say("O-BUILD", "yes", f"The contracts were built here from the files of this folder: {index['how']}.")
     public = [fns[str(i)] for i in index["entryPoints"] if fns[str(i)]["where"] == "src" and fns[str(i)]["contractKind"] != "interface"]
@@ -477,15 +509,7 @@ def run(index, project, dep, checks, docs, roadmap):
     say("P-DEFAULT", "unknown", "No contract shows which way a person gets without choosing.")
     say("P-SET", "unknown", "No contract shows what the project publishes about the size of the crowd.")
     say("P-THIRD", "unknown", "No contract shows what a website, a relay or a node provider learns.")
-    events, maps, required = published(index)
-    must = f" A token standard requires {_list(required, 6)} of the contract: no choice of the builder." if required else ""
-    if events or maps:
-        parts = ([f"{_n(len(events), 'event names', 'events name')} an account beside a number ({_list(events, 4)})"] if events else []) \
-            + ([f"{_n(len(maps), 'public list answers', 'public lists answer')} for any account ({_list(maps, 4)})"] if maps else [])
-        say("P-PUBLISH", "partly", " and ".join(parts) + f". Say why each is needed, or leave it out.{must}")
-    else:
-        say("P-PUBLISH", "yes", "No event names an account beside a number, and no public list is kept by account, "
-            + ("but for what a token standard requires. " if required else "") + f"The calls themselves are still public.{must}")
+    by_code("P-PUBLISH", publishes.run(index, dep))
 
     # ── security ──
     mints = [e for e in gated if re.match(r"^_?(mint|issue)", e["short"].split(".")[-1], re.I)]
@@ -504,11 +528,11 @@ def run(index, project, dep, checks, docs, roadmap):
             + (f" Other contracts call it: {_list([c['who'] for c in dep['callers']], 6)}, each a part of the app or a fixed contract of another protocol, and "
                "no address a person holds." if dep.get("callers") else ""))
     say("S-AGE", "unknown", "Not live yet, or the day is not written down. A security rating waits for the code to run on the chain.")
-    say("S-LOSS", "unknown", "No contract shows what one bug could cost at most.")
-    waiting = [h for h in checks["hits"] if h["sev"] in ("fail", "look") and (not h.get("answer") or h["answer"].get("stale") or h["answer"].get("state") == "issue")]
-    broken, to_read = [h for h in waiting if h["sev"] == "fail"], [h for h in waiting if h["sev"] == "look"]
+    by_code("S-LOSS", loss.run(index, dep))
+    broken, to_read = answered.waiting(checks["hits"], checks["asks"])
+    to_read = to_read + [h for h in checks["hits"] + checks["asks"] if h["sev"] == "look" and answered.valid(h.get("answer"), "issue")]
     say("S-CHECKS", "no" if broken else "partly" if to_read else "yes",
-        f"{_n(len(broken), 'place breaks', 'places break')} a rule and {_n(len(to_read), 'place waits', 'places wait')} to be read." if waiting else
+        f"{_n(len(broken), 'place breaks', 'places break')} a rule and {_n(len(to_read), 'question waits', 'questions wait')} to be read." if broken or to_read else
         f"{checks['summary']['rulesRun']} rules ran and none stands open. A scan finds patterns; it does not prove that no bug is there.",
         [h.get("fn") for h in broken + to_read])
     unreached = [e for e in changing if not fns[str(e["fn"])].get("tests")]
@@ -533,13 +557,36 @@ def run(index, project, dep, checks, docs, roadmap):
     say("S-FORKS", "partly" if owed else "yes", f"{_n(owed, 'scheduled change touches', 'scheduled changes touch')} the code and {'has' if owed == 1 else 'have'} no answer yet." if owed else
         "No scheduled change of Ethereum that touches the code is without an answer.")
 
+    # ── what the folder shows: five questions whose answer is in a file of the project, never in a contract ──
+    # The folder's reading takes the place of "not known" and of nothing else, and it never says yes. Each answer keeps the
+    # files it rests on, and the one line a person confirms where a file cannot say the rest.
+    fold = folder.run(project)
+    left = folder.undeclared(fold["facts"], dep.get("declared"))
+    for key, a in fold["answers"].items():
+        mine = A[key]["answer"] == "unknown" and not A[key].get("items")
+        if mine:
+            A[key].update(answer=a["answer"], text=a["text"])
+        elif A[key]["answer"] == "unknown":                             # the code said what it could not follow: the folder's reading stands beside it
+            A[key]["text"] += " " + a["text"]
+        elif left and key in ("C-SITE", "O-PARTS") and A[key]["answer"] == "yes" and A[key].get("from") == "builder":
+            # the builder's list says that a user needs nothing else, and the folder holds a part the list leaves out
+            mine = True
+            A[key].update(answer="unknown", text="The builder's list of the parts outside the contracts leaves out "
+                          + _list([f"{x['title']} (`{x['signs'][0]['file']}`)" for x in left], 3) + f", which this folder holds. {a['text']}")
+        mine and A[key].update({"from": "folder"})
+        # the line to confirm is offered where a person's word can still change the answer, and nowhere else
+        asks = mine or (key == "S-AUDIT" and not openf) or (key == "C-SITE" and A[key]["answer"] != "yes" and site["yes"] is None)
+        seen = {k: a[k] for k in ("from", "decided", "says", "lines", "stuck") if k in a}
+        A[key].update(confirm=a.get("confirm") if asks else None, ask=bool(a.get("ask")) and asks, **({"folder": seen} if A[key].get("proof") and not mine else {"proof": seen}))
+
     # ── the builder's answers, only where a scan cannot decide ──
     known = {q["id"]: q for p in know["properties"] for q in p["questions"]}
     may = lambda key: known[key]["judged"] and not (key == "S-AUDIT" and openf)
     refused = []
 
-    def told_by(key, answer, text):
-        A[key].update(scan=A[key]["answer"], scanText=A[key]["text"], answer=answer, text=text, said=True)
+    def told_by(key, answer, text, who="builder"):
+        A[key].update(scan=A[key]["answer"], scanText=A[key]["text"], answer=answer, text=text, said=True, confirm=None, ask=False,
+                      scanFrom=A[key].get("from") or FROM.get(key, "code"), **{"from": who})
 
     for key, v in said.items():
         answer, why = str(v.get("answer", "")).lower(), str(v.get("why", "")).strip()
@@ -556,15 +603,15 @@ def run(index, project, dep, checks, docs, roadmap):
             else:
                 age = (datetime.date.today() - since).days
                 told_by(key, "no" if age < limits["young_days"] else "partly" if age < limits["aged_days"] else "yes",
-                        f"{_n(age, 'day')} with no critical change, since {since.isoformat()}. {why}")
+                        f"{_n(age, 'day')} with no critical change, since {since.isoformat()}. {why}", origin.written(v))
         elif key == "C-UPGRADE" and days:
-            told_by(key, "yes" if days >= limits["notice_days"] else "partly", f"Every change waits {_n(days, 'day')}. {why}")
+            told_by(key, "yes" if days >= limits["notice_days"] else "partly", f"Every change waits {_n(days, 'day')}. {why}", origin.written(v))
         elif key == "C-UPGRADE" and up["sure"]:
             refused.append("`C-UPGRADE`: the code can be replaced, and no promise changes that. Only a delay in front of every change does: write how many `days` it is, and in `why` the contract that enforces it")
         elif answer not in ("yes", "partly", "no") or not _reason(v):
             refused.append(f"`{key}` needs an `answer` of yes, partly or no, and its reason in `why`")
         else:
-            told_by(key, answer, why)
+            told_by(key, answer, why, origin.written(v))        # `by` in the file names an AI that read the place; without it, the builder
 
     private = A["P-HIDE"]["answer"] != "no"
     titles = {x["id"]: x["title"] for x in know["ratings"]}
@@ -578,7 +625,9 @@ def run(index, project, dep, checks, docs, roadmap):
                 continue
             got = A[q["as"]] if q.get("as") else A[q["id"]]     # one fact, asked of two properties
             made = {"yes": "good", "unknown": "unknown"}.get(got["answer"]) or q.get(got["answer"], "")
-            qs.append(dict(q, **got, judged=may(q["id"]), counts=q.get("counts", True), makes=made if q.get("counts", True) else ""))
+            one = dict(q, **got, judged=may(q["id"]), counts=q.get("counts", True), makes=made if q.get("counts", True) else "")
+            one["from"] = got.get("from") or FROM.get(q.get("as") or q["id"], "code")       # who answered it
+            qs.append(one)
         made = [q["makes"] for q in qs if q["counts"]]
         rating = next((x for x in ("bad", "medium", "transparent", "unknown") if x in made), "good")
         props.append({"id": p["id"], "title": p["title"], "letters": p["letters"], "says": p["says"], "plain": p["plain"], "rating": rating, "ratingTitle": titles[rating],
@@ -598,5 +647,5 @@ def run(index, project, dep, checks, docs, roadmap):
     line = ("None of the four holds yet." if not good else f"{' and '.join([', '.join(names[:-1])] * (len(names) > 1) + names[-1:])} {'holds' if level == 1 else 'hold'}.") + ("" if level == 4 else " " + " ".join(rest))
     return {"level": level, "of": len(props), "levelTitle": f"{level} of {len(props)}", "line": line, "bad": [p["title"] for p in props if p["rating"] == "bad"],
             "upgradeable": A["C-UPGRADE"]["answer"] == "no", "source": know["source"], "mandate": know["mandate"], "ratings": know["ratings"], "upgradeSays": know["upgrade"]["says"],
-            "properties": props, "features": features, "refused": refused,
+            "properties": props, "features": features, "refused": refused, "powers": pw,
             "share": {"open": len(opened), "of": len(entries), "anyone": len(anyone), "own": len(own), "key": len(gated), "contract": len(machine)}}

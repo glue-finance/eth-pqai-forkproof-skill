@@ -18,9 +18,33 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 SKIP_DIRS = {"node_modules", "lib", "out", "cache", "artifacts", "broadcast", ".git", "dependencies", "typechain",
              "typechain-types", "coverage", "audit-poc"}
+
+# A folder INSIDE the source folder whose name says tests, mocks or a testing tool's harness. Its name alone decides
+# nothing: `Project.helpers` reads who imports it and which deploy script names it before one file of it is left out
+# of the app.
+HELPER_DIRS = {"test", "tests", "testing", "mock", "mocks", "harness", "harnesses", "fixtures", "echidna", "medusa",
+               "certora", "halmos", "fuzz"}
+# Where a project keeps what deploys it, and the kinds of file read there.
+DEPLOY_DIRS = ("script", "scripts", "deploy", "deployments", "ignition", "migrations", "tasks")
+DEPLOY_EXTS = (".sol", ".js", ".ts", ".mjs", ".cjs", ".sh", ".py", ".json", ".toml", ".yml", ".yaml")
+DEPLOY_FILES = {"makefile", "justfile", "taskfile", "procfile"}
+_DEPLOYS = re.compile(r"(?i)\b(?:deploy\w*|broadcast|forge\s+create|forge\s+script|hardhat\s+run|ignition|cast\s+send)\b")
+LOCK_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "foundry.lock", "soldeer.lock", "tsconfig.json"}
+_IMPORT = re.compile(r"""\bimport\b[^"';]*?["']([^"'\n]+)["']""")
+_DECLARES = re.compile(r"\b(?:abstract\s+)?(?:contract|library)\s+([A-Za-z_$][\w$]*)")
+_COMMENT = re.compile(r'"(?:[^"\\\n]|\\.)*"|' r"'(?:[^'\\\n]|\\.)*'|" r"//[^\n]*|/\*.*?\*/", re.S)
+
+
+def _no_comments(text):
+    """The text with every comment blanked, each line where it was (a string keeps what it holds)."""
+    def blank(m):
+        t = m.group(0)
+        return t if t[0] in "\"'" else re.sub(r"[^\n]", " ", t)
+    return _COMMENT.sub(blank, text)
 
 # The audit documents of the standard, each under the key a project uses in .forkproof/config.json, `documents`, to say
 # that it keeps that document under a name of its own. A project that says nothing has the standard names.
@@ -59,6 +83,7 @@ class Project:
         self.profile = {}       # the plain settings of foundry.toml's default profile, as written
         self.remappings = []
         self.config = {}        # .forkproof/config.json, as written
+        self._helpers = None    # (when it was read, what `helpers` found)
         self._detect()
 
     # ── the project's own names ──
@@ -171,8 +196,7 @@ class Project:
         return maps
 
     # ── files ──
-    def sources(self, folder):
-        """Every .sol file under a folder of the project, relative to the root, sorted."""
+    def _walk(self, folder):
         base = os.path.join(self.root, folder)
         found = []
         for dirpath, dirnames, filenames in os.walk(base):
@@ -182,11 +206,173 @@ class Project:
                     found.append(os.path.relpath(os.path.join(dirpath, f), self.root).replace(os.sep, "/"))
         return sorted(found)
 
+    def sources(self, folder):
+        """Every .sol file under a folder of the project, relative to the root, sorted. The source folder is listed
+        without the folders `helpers` sets aside as test code, and the test folder with them."""
+        found = self._walk(folder)
+        if folder not in (self.src, self.test):
+            return found
+        aside = self._aside()
+        if not aside:
+            return found
+        if folder == self.src:
+            return [p for p in found if not p.startswith(aside)]
+        return sorted(set(found) | {p for p in self._walk(self.src) if p.startswith(aside)})
+
     def in_src(self, path):
-        return path == self.src or path.startswith(self.src + "/")
+        if not (path == self.src or path.startswith(self.src + "/")):
+            return False
+        aside = self._aside()
+        return not (aside and path.startswith(aside))
 
     def in_test(self, path):
-        return path.startswith(self.test + "/") and not self.in_src(path)
+        if self.in_src(path):
+            return False
+        aside = self._aside()
+        return path.startswith(self.test + "/") or bool(aside and path.startswith(aside))
+
+    # ── test code kept inside the source folder ──
+    def _aside(self):
+        """The folders set aside, each as a prefix that ends with `/`: a tuple `str.startswith` takes."""
+        return self.helpers()["prefixes"]
+
+    def helpers(self):
+        """The folders of the source folder that are test code, and the ones that only look like it.
+
+        {"aside": [{"folder", "files", "read", "scripts"}], "kept": [{"folder", "by", "line", "text", "why"}], "prefixes": (...)}
+
+        A folder is set aside when THREE things hold, each read from the files on disk: its own name says tests or
+        mocks (`HELPER_DIRS`, or it is the test folder the project's own settings name); no file of the source folder
+        outside it imports one of its files; and no file of a deploy folder names one of its files or one of the
+        contracts it declares. One import this reader cannot place, with the name of a file of the folder, keeps the
+        folder with the app: the cautious side, with the line. A folder that is kept is read as the app."""
+        now = time.monotonic()
+        if self._helpers and now - self._helpers[0] < 5:
+            return self._helpers[1]
+        out = self._read_helpers()
+        self._helpers = (time.monotonic(), out)
+        return out
+
+    def _read_helpers(self):
+        base = self.src + "/"
+        own_test = self.test + "/" if self.test.startswith(base) else None
+        folders, app = {}, []                           # a candidate folder -> its files; every other file of the source folder
+        for path in self._walk(self.src):
+            parts = path[len(base):].split("/")[:-1]
+            at = next((i for i, seg in enumerate(parts) if seg.lower() in HELPER_DIRS), None)
+            named = base + "/".join(parts[:at + 1]) if at is not None else None
+            if own_test and path.startswith(own_test) and (named is None or len(named) >= len(own_test) - 1):
+                folders.setdefault(own_test[:-1], []).append(path)
+            elif named is not None:
+                folders.setdefault(named, []).append(path)
+            else:
+                app.append(path)
+        if not folders:
+            return {"aside": [], "kept": [], "prefixes": ()}
+        owner = lambda path: next((d for d in folders if path.startswith(d + "/")), None)
+        names = {d: {os.path.basename(f) for f in files} for d, files in folders.items()}
+        kept = {}
+
+        def keep(d, by, line, text, why):
+            kept.setdefault(d, {"folder": d, "by": by, "line": line, "text": " ".join(text.split())[:160], "why": why})
+
+        def imports_of(path, text):
+            """Each import of a file: its line, its text, the candidate folder it reaches or None, whether it was placed."""
+            for m in _IMPORT.finditer(text):
+                imp, line = m.group(1), text.count("\n", 0, m.start()) + 1
+                tries = []
+                if imp.startswith("."):
+                    tries.append(os.path.normpath(os.path.join(os.path.dirname(path), imp)).replace(os.sep, "/"))
+                else:
+                    for r in sorted(self.remappings, key=lambda r: -len(r.split("=")[0])):
+                        pre, _, to = r.partition("=")
+                        pre = pre.split(":")[-1]
+                        if pre and imp.startswith(pre):
+                            tries.append(os.path.normpath(os.path.join(to, imp[len(pre):])).replace(os.sep, "/"))
+                    tries += [os.path.normpath(os.path.join(top, imp)).replace(os.sep, "/") for top in ["", self.src] + list(self.libs)]
+                hit = next((owner(t) for t in tries if owner(t)), None)
+                placed = hit is not None or any(os.path.isfile(os.path.join(self.root, t)) for t in tries)
+                yield line, m.group(0), hit, placed, imp
+
+        def read_sol(path, why_import, why_lost):
+            text = _no_comments(self._read(os.path.join(self.root, path)) or "")
+            for line, stmt, hit, placed, imp in imports_of(path, text):
+                if hit:
+                    keep(hit, path, line, stmt, why_import)
+                elif not placed:
+                    for d in folders:
+                        if os.path.basename(imp) in names[d]:
+                            keep(d, path, line, stmt, why_lost)
+            return text
+
+        for path in app:
+            read_sol(path, "a file of the app imports it", "an import this reader could not place carries the name of one of its files")
+        # the deploy folders: a script that names a file of the folder, or a contract the folder declares, deploys it
+        declared = {}
+        for d, files in folders.items():
+            for f in files:
+                for m in _DECLARES.finditer(_no_comments(self._read(os.path.join(self.root, f)) or "")):
+                    declared.setdefault(d, set()).add(m.group(1))
+        scripts = 0
+        # the deploy folders whole, and the files that sit at the project's root or among its workflows (a Makefile, a
+        # package.json, a shell script: each can hold the command that deploys)
+        for folder in dict.fromkeys(list(DEPLOY_DIRS) + [x for x in (self.profile.get("script"),) if x] + ["", ".github/workflows"]):
+            top = os.path.join(self.root, folder) if folder else self.root
+            if not os.path.isdir(top) or folder == self.src or folder.startswith(base) or folder == self.test:
+                continue
+            for dirpath, dirnames, filenames in os.walk(top):
+                dirnames[:] = [] if folder in ("", ".github/workflows") else [x for x in dirnames if x not in SKIP_DIRS and not x.startswith(".")]
+                for f in sorted(filenames):
+                    full = os.path.join(dirpath, f)
+                    try:
+                        if not (f.endswith(DEPLOY_EXTS) or f.lower() in DEPLOY_FILES) or f.lower() in LOCK_FILES or f.startswith(".") \
+                                or scripts >= 4000 or os.path.getsize(full) > 2000000:
+                            continue
+                    except OSError:
+                        continue
+                    scripts += 1
+                    rel = os.path.relpath(full, self.root).replace(os.sep, "/")
+                    text = read_sol(rel, "a deploy script imports it", "an import of a deploy script that this reader could not place carries the name of one of its files") \
+                        if f.endswith(".sol") else (self._read(full) or "")
+                    lines = text.split("\n")
+                    for d in folders:
+                        if d in kept:
+                            continue
+                        hits = [m for n in sorted(declared.get(d, ())) for m in re.finditer(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])", text)] \
+                            + [m for p in folders[d] for m in re.finditer(re.escape(p), text)]
+                        for hit in sorted(hits, key=lambda m: m.start()):
+                            line = text.count("\n", 0, hit.start()) + 1
+                            # a file of a deploy folder deploys what it names; a file at the root or a workflow runs the tests and
+                            # the analysers too, so there a name counts beside a word about deploying (three lines each way)
+                            if folder not in ("", ".github/workflows"):
+                                keep(d, rel, line, lines[line - 1], "a deploy script names it")
+                            elif _DEPLOYS.search("\n".join(lines[max(0, line - 4):line + 3])):
+                                keep(d, rel, line, lines[line - 1], "a line about deploying names it")
+                            if d in kept:
+                                break
+        # a candidate that a KEPT candidate imports is used by the app too: until nothing changes
+        again = True
+        while again:
+            again = False
+            for d in [d for d in folders if d in kept]:
+                for path in folders[d]:
+                    for line, stmt, hit, placed, imp in imports_of(path, _no_comments(self._read(os.path.join(self.root, path)) or "")):
+                        if hit and hit not in kept:
+                            keep(hit, path, line, stmt, "a folder that is read as the app imports it")
+                            again = True
+        n = lambda k, one, many: f"{k} {one if k == 1 else many}"
+        read = len(app) + sum(len(folders[d]) for d in kept)
+        aside = [{"folder": d, "files": len(folders[d]), "read": read, "scripts": scripts,
+                  "says": f"`{d}/` ({n(len(folders[d]), 'file', 'files')}) is read as test code and not as the app. Its name says so; "
+                          f"{'the one other Solidity file' if read == 1 else f'none of the {read} other Solidity files'} of `{self.src}/` "
+                          f"{'does not import' if read == 1 else 'imports'} a file of it; and "
+                          + (f"neither a deploy script nor a line about deploying, in a file at the project's root or in a workflow, names a "
+                             f"file of it or a contract it declares ({n(scripts, 'file', 'files')} read)." if scripts
+                             else "the project has no deploy script and no file at its root that could name it.")}
+                 for d in sorted(folders) if d not in kept]
+        for k in kept.values():
+            k["says"] = f"`{k['folder']}/` is named like test code and is read as the app, because {k['why']}: `{k['by']}:{k['line']}` (`{k['text']}`)."
+        return {"aside": aside, "kept": [kept[d] for d in sorted(kept)], "prefixes": tuple(a["folder"] + "/" for a in aside)}
 
     # ── the compiler ──
     def _pragma_minor(self):
@@ -358,17 +544,42 @@ class Project:
         with tempfile.TemporaryDirectory(prefix="forkproof-") as d:
             built, cache = os.path.join(d, "out"), os.path.join(d, "cache")
             try:
-                p = subprocess.run(["forge", "build", "--ast", "--out", built, "--cache-path", cache], cwd=self.root,
+                # `--build-info` keeps, for each run of a compiler, the tree of EVERY file of that run: the artifacts alone
+                # hold one tree for a file two runs compiled, and which run wrote it changes from one build to the next
+                p = subprocess.run(["forge", "build", "--ast", "--build-info", "--out", built, "--cache-path", cache], cwd=self.root,
                                    capture_output=True, text=True, timeout=1800)
             except (OSError, subprocess.SubprocessError) as e:
                 return {"sources": {}}, [f"forge could not be run: {e}"]
             if p.returncode != 0:
                 return {"sources": {}}, [(p.stderr or p.stdout)[-4000:]]
-            return {"sources": self._merge(self._units(built, cache))}, []
+            units = self._units(built, cache)
+            sources = self._merge(units)
+            lost = self._unjoined(sources, self.in_src)
+            if lost:
+                # nothing is read from trees with holes in them: a call through a lost reference would be missed in silence
+                names = ", ".join(f"`{path}` ({n})" for path, n in lost[:4]) + (f" and {len(lost) - 4} more" if len(lost) > 4 else "")
+                return {"sources": {}}, [f"Foundry compiled this project in {len(units)} runs, and {sum(n for _, n in lost)} references in the "
+                                         f"contracts point at a declaration that no run's tree holds: {names}. A call through one of them "
+                                         "would be missed, so nothing is read. A current Foundry keeps the trees of every run: `foundryup`."]
+            return {"sources": sources}, []
 
     def _units(self, built, cache):
         """[{path: (file id, tree)}], one entry per run of a compiler: forge runs one solc for each version it needs, and
         each run numbers its files and its nodes from zero."""
+        whole = []                                      # the runs as the compiler handed them back, each with all its files
+        for info in sorted(glob.glob(os.path.join(built, "build-info", "*.json"))):
+            given = ((self._read_json(info) or {}).get("output") or {}).get("sources") or {}
+            unit = {}
+            for path, v in given.items():
+                ast = v.get("ast") if isinstance(v, dict) else None
+                if isinstance(ast, dict) and isinstance(v.get("id"), int):
+                    unit.setdefault(ast.get("absolutePath") or path, (v["id"], ast))
+            if unit:
+                whole.append(unit)
+        if whole:
+            # the largest run first, and two of one size in the order of their files: the same folder is read the same way twice
+            return sorted(whole, key=lambda u: (-len(u), sorted(u)))
+        # a forge that writes no tree into its build record: the artifacts, one tree for each file
         run_of = {}                                     # artifact, relative to `built` -> the id of its run
         files = (self._read_json(os.path.join(cache, "solidity-files-cache.json")) or {}).get("files") or {}
         stack = list(files.values())
@@ -427,6 +638,27 @@ class Project:
                     cls._renumber(ast, nodes, files, k * cls._STEP)
                 sources[path] = {"id": files.get(fid, fid + k * cls._STEP), "ast": ast}
         return sources
+
+    @staticmethod
+    def _unjoined(sources, mine=lambda path: True):
+        """[(file, how many)]: the references, in the files `mine` accepts, to a declaration that no tree holds. Trees joined
+        out of several runs have such holes when one run's tree of a shared file is missing."""
+        held, refs = set(), {}
+        for path, s in sources.items():
+            stack, own = [s["ast"]], mine(path)
+            while stack:
+                x = stack.pop()
+                if isinstance(x, dict):
+                    if "nodeType" in x and isinstance(x.get("id"), int):
+                        held.add(x["id"])
+                    r = x.get("referencedDeclaration")
+                    if own and isinstance(r, int) and not isinstance(r, bool) and r >= 0:
+                        refs.setdefault(path, []).append(r)
+                    stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+                else:
+                    stack.extend(v for v in x if isinstance(v, (dict, list)))
+        out = [(path, sum(1 for r in rs if r not in held)) for path, rs in sorted(refs.items())]
+        return [(path, n) for path, n in out if n]
 
     @classmethod
     def _pair(cls, a, b, nodes):

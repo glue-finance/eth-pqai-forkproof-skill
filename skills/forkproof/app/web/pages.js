@@ -1,5 +1,5 @@
 /* The review app's pages: the map and the audit checks. Helpers (D, F, esc, st, seg, ...) are in app.js
-   and md.js, the pictures in charts.js, the other pages each in a file of its own. */
+   and md.js, the box "What one call does" of the map in map.js, the pictures in charts.js, the other pages each in a file of its own. */
 "use strict";
 
 /* Small circuit illustration for the section headings. */
@@ -124,16 +124,15 @@ function pageMap(parts, m) {
       <div class="card tablecard" style="margin-top:8px"><table><thead><tr><th>From</th><th>To</th><th>Kind</th><th class="num">Calls</th></tr></thead><tbody>
       ${edges.map(e => `<tr><td>${esc(e[0].replace(/^@/, ""))}</td><td>${esc(e[1])}</td><td>${esc(e[2] === "calls" ? "calls an entry point" : e[2])}</td><td class="num">${e[3]}</td></tr>`).join("")}</tbody></table></div></details>
     <h2>What one call does</h2>
-    <p class="lead">Pick an entry point. The line shows its steps in the order they run, the drawing under it which contract each step runs in, and the tree names every function, down to the calls that leave the contract.</p>
+    <p class="lead">Pick an entry point. The box says what one call of it can do, in numbers and as a picture, and names every function on request, down to the calls that leave the contract. Under it, the steps in the order they run, and which contract each one runs in.</p>
     ${homes.length > 1 ? `<div class="toolbar homes"><span class="muted small">Contract</span>${homes.map(c => `<a class="btn ${sel && sel.contract === c ? "on" : ""}" href="#/map/${entries.find(f => f.contract === c).id}">${esc((ix.contracts[c] || {}).short || c)}</a>`).join("")}</div>` : ""}
     <div class="toolbar">${mine.map(f => `<a class="btn ${sel && sel.id === f.id ? "on" : ""}" href="#/map/${f.id}">${esc(f.name)}</a>`).join("")}</div>
-    ${sel ? `<div class="card" style="margin-bottom:12px">${trace(sel)}</div>
-    <div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">From contract to contract</h3>${seqDiagram(sel)}</div>` : ""}
-    <div class="card tree">${sel ? callTree(sel) : '<p class="muted">No entry point changes state.</p>'}</div>
+    <div id="map-call">${sel ? mapCall(sel) : '<div class="card"><p class="muted">No entry point changes state.</p></div>'}</div>
     <h2>Who touches which state${homes.length > 1 && sel ? `, from ${esc((ix.contracts[sel.contract] || {}).short || sel.contract)}` : ""}</h2>
     <p class="lead">Every state name an entry point can change, itself or through what it runs. A column with one full square is written from one place only.</p>
-    <div class="card">${stateGrid(mine)}</div>
+    <div class="card">${mapState(mine)}</div>
   </div>`;
+  mapFit();
   if (stay != null) main().scrollTop = stay; else if (parts[1]) $(".map-page .toolbar").scrollIntoView();
   const svgEl = $("svg.map", m);
   svgEl.addEventListener("mouseover", e => {
@@ -145,46 +144,22 @@ function pageMap(parts, m) {
   svgEl.addEventListener("click", e => { const g = e.target.closest("g.n[data-href]"); if (g) location.hash = g.dataset.href; });
 }
 
-function callTree(root) {
-  const rows = [];
-  const walk = (f, depth, kind, path) => {
-    const bits = [];
-    if (f.writes.length) bits.push("writes " + [...new Set(f.writes.map(w => w.field))].join(", "));
-    if (f.emits.length) bits.push("emits " + [...new Set(f.emits.map(e => (D.index.decls[String(e.to)] || {}).name))].join(", "));
-    if (f.reverts.length) bits.push("can refuse with " + [...new Set(f.reverts.map(e => (D.index.decls[String(e.to)] || {}).name))].join(", "));
-    const outside = f.contractKind === "interface" || f.where !== "src";
-    rows.push(`<div class="row" style="padding-left:${depth * 22}px">${depth ? `<span class="muted mono">${outside ? "\u2197" : "\u2514"}</span>` : ""}${fnLink(f.id)}` +
-      `${kind ? `<span class="chip">${esc(outside ? "leaves the contract" : kind)}</span>` : `<span class="chip">${esc(guardText(f))} may call</span>`}<span class="what">${esc(bits.join("; "))}</span></div>`);
-    if (outside || depth > 7) return;
-    const seen = new Set();
-    for (const c of [...f.calls].sort((a, b) => a.line - b.line)) {
-      const t = F(c.to);
-      if (!t || seen.has(c.to) || path.has(c.to)) continue;
-      seen.add(c.to);
-      walk(t, depth + 1, c.kind, new Set([...path, c.to]));
-    }
-    for (const x of f.facts.filter(x => x.k === "lowcall" || x.k === "valuecall")) {
-      rows.push(`<div class="row" style="padding-left:${(depth + 1) * 22}px"><span class="muted mono">\u2197</span><a class="mono" href="${codeHref(f.file, x.line)}">${esc(x.op || "call")} ${esc(x.to || "")}</a><span class="chip">leaves the contract</span></div>`);
-    }
-  };
-  walk(root, 0, "", new Set([root.id]));
-  return rows.join("");
-}
-
 /* ── audit checks ── */
 let CHECK_FILTER = "open";
 function pageChecks(parts, m) {
   const c = D.checks;
   const only = parts[1] || "";
   const groups = Object.fromEntries(c.groups.map(g => [g.id, g]));
-  const hits = c.hits.filter(h => only ? h.rule === only : CHECK_FILTER === "all" ? true : CHECK_FILTER === "open" ? isOpen(h)
-    : CHECK_FILTER === "answered" ? (h.answer && !h.answer.stale) : h.sev === CHECK_FILTER);
-  const open = c.hits.filter(isOpen);
+  const hits = c.hits.filter(h => only ? h.rule === only : CHECK_FILTER === "all" ? true : CHECK_FILTER === "open" ? isOpen(h) && !askFor(h)
+    : CHECK_FILTER === "answered" ? (h.answer && !h.answer.stale) : CHECK_FILTER === "proved" ? h.proof : h.sev === CHECK_FILTER);
+  const open = waitingOf(c), asks = asksOf(c).filter(q => only ? q.rule === only || q.rules.includes(only) : CHECK_FILTER === "open" ? open.includes(q)
+    : CHECK_FILTER === "answered" ? (q.answer && !q.answer.stale) : ["all", "asks"].includes(CHECK_FILTER));
   const byRule = new Map();
   for (const h of hits) (byRule.get(h.rule) || byRule.set(h.rule, []).get(h.rule)).push(h);
   const clean = c.rules.filter(r => !c.perRule[r.id]);
-  const filters = [["open", `Open (${open.length})`], ["fail", "Breaks a rule"], ["look", "To read"], ["note", "Notes"], ["answered", "Answered"], ["all", "All"]];
-  let body = "";
+  const filters = [["open", `Open (${open.length})`], ["fail", "Breaks a rule"], ["look", "To read"], ["proved", `Proved by the code (${c.hits.filter(h => h.proof).length})`],
+    ...(asksOf(c).length ? [["asks", `One question for several (${asksOf(c).length})`]] : []), ["note", "Notes"], ["answered", "Answered"], ["all", "All"]];
+  let body = asks.map(askBlock).join("");
   for (const r of c.rules) {
     const hs = byRule.get(r.id);
     if (!hs) continue;
@@ -197,17 +172,18 @@ function pageChecks(parts, m) {
   }
   m.innerHTML = `<div class="page">
     ${sectionTitle("checks", "Audit checks")}
-    <p class="lead">Each check looks for one pattern in the code the compiler read. A place it marks may be perfectly right: the point is that
-      somebody reads it and writes the answer down. A clean scan does not prove that no bug exists.</p>
+    <p class="lead">Each check looks for one pattern in the code the compiler read. A place it marks may be perfectly right. Where the code
+      itself proves that, the place is settled and shows the lines that prove it; the others wait until somebody reads them and writes the answer down.
+      A clean scan does not prove that no bug exists.</p>
     <div class="grid g4">
       <div class="card tile" data-tone="fail"><div class="label">${icon("alert")}<span>Break a rule</span></div><div class="value">${c.summary.fail}</div><div class="sub">to fix, or to justify in writing</div></div>
-      <div class="card tile" data-tone="forks"><div class="label">${icon("note")}<span>To read and answer</span></div><div class="value">${c.summary.look}</div><div class="sub">${c.summary.answered} of ${c.summary.fail + c.summary.look} answered, places that break a rule included</div></div>
+      <div class="card tile" data-tone="forks"><div class="label">${icon("note")}<span>To read and answer</span></div><div class="value">${c.summary.look}</div><div class="sub">${whoSettled(c.summary)}</div></div>
       <div class="card tile" data-tone="docs"><div class="label">${icon("info")}<span>Notes</span></div><div class="value">${c.summary.note}</div><div class="sub">nothing to answer</div></div>
       <div class="card tile" data-tone="checks"><div class="label">${icon("checks")}<span>Rules that found nothing</span></div><div class="value">${c.summary.rulesClean} of ${c.summary.rulesRun}</div><div class="sub">listed at the end of this page</div></div>
     </div>
     <div class="grid checks-charts charts">${chartCard("Every rule, one square each", `${c.summary.rulesRun} rules by subject. Click a square to read its rule.`, rulesWall())}
       ${chartCard("Where the marks are", "The functions with the most marks", whereMarks())}</div>
-    <div class="toolbar">${only ? `<a class="btn" href="#/checks">Show every rule</a><span class="muted small">Showing ${esc(only)} only.</span>`
+    <div class="toolbar">${only ? `<a class="btn" href="#/checks">Show every rule</a><span class="muted small">Showing ${["LOCK", "HELPER"].includes(only) ? "the questions several places wait for together" : esc(only)} only.</span>`
       : filters.map(f => `<button type="button" data-filter="${f[0]}" class="${CHECK_FILTER === f[0] ? "on" : ""}">${esc(f[1])}</button>`).join("")}</div>
     ${body || `<div class="card">${st("good", OKG, "Nothing in this view.")}</div>`}
     <h2>Rules that found nothing</h2>
@@ -222,15 +198,11 @@ function pageChecks(parts, m) {
 }
 
 function hitBlock(h) {
-  const a = h.answer || {};
   const where = h.fn != null ? fnLink(h.fn) : `<span class="mono">${esc(h.contract || h.file || "the project")}</span>`;
-  return `<div class="item" data-key="${esc(h.key)}" data-hash="${esc(h.hash)}"><div class="head">${where}${h.file && h.line ? `<a class="small muted" href="${codeHref(h.file, h.line)}">${esc(h.file)}:${h.lines.length > 1 ? h.lines.join(", ") : h.line}</a>` : ""}${hitState(h)}</div>
+  return `<div class="item" data-key="${esc(h.key)}" data-hash="${esc(h.hash)}"><div class="head">${where}${h.file && h.line ? `<a class="small muted" href="${codeHref(h.file, h.line)}">${esc(h.file)}:${h.lines.length > 1 ? h.lines.join(", ") : h.line}</a>` : ""}${hitState(h)}${whoWrote(h)}</div>
     ${h.text ? `<a class="codeline" href="${codeHref(h.file, h.line)}">${highlightSol(h.text)}</a>` : ""}
     ${h.msgs.length ? `<div class="small muted">${esc(h.msgs.join("; "))}</div>` : ""}
-    ${h.sev === "note" ? "" : D.of ? (a.note ? `<p class="site-answer">${esc(a.note)}</p>` : "") : `<div class="answer"><textarea placeholder="Why it is right here, or what is wrong. One reading per sentence." aria-label="Your answer">${esc(a.note || "")}</textarea>
-      <div class="row"><button type="button" class="btn ${a.state === "ok" && !a.stale ? "on" : ""}" data-answer="ok">It is right, for the reason written</button>
-      <button type="button" class="btn ${a.state === "issue" && !a.stale ? "on" : ""}" data-answer="issue">It is an issue</button>
-      ${a.state ? `<button type="button" class="btn" data-answer="">Clear</button><span class="muted small">answered ${esc(a.at || "")}${a.by ? ` from ${esc(a.by)}: confirm it, or change it here` : ""}</span>` : ""}</div></div>`}</div>`;
+    ${howSettled(h)}${h.sev !== "note" || (h.answer && h.answer.state) ? answerBox(h, h.proof || h.wait) : ""}</div>`;
 }
 
 async function sendAnswer(btn) {

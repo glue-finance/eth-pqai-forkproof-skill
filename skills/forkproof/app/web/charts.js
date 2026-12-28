@@ -63,7 +63,7 @@ function whatTestsReach() {
 /* ── map: one call from its first step to its last, and who touches which state ── */
 function traceOf(root) {                                       // every step of one call, in order, with how deep it is
   // a function met a second time is one step: its own steps stand where it ran first
-  const out = [], shown = new Set(), push = (kind, depth, text, href, view) => out.length < 90 && out.push({ kind, depth, text, href, view });
+  const out = [], shown = new Set(), push = (kind, depth, text, href, view) => (out.length < 90 ? out.push({ kind, depth, text, href, view }) : (out.cut = true));
   const walk = (f, depth, path) => {
     const list = [];
     for (const c of f.calls) { const t = F(c.to); if (t && !path.has(c.to)) list.push([c.line, c.kind === "modifier" ? 0 : 2, () => {
@@ -89,7 +89,7 @@ function trace(root) {
     ? `It writes state after a call that left the contract (step ${firstOut + 1}). Read whether that contract could call back in between.` : "Every write is made before the first call that leaves the contract.";
   return `<div class="trace" style="--deep:${deep + 1}">${steps.map((s, i) => `<a class="${s.kind}${s.view ? " view" : ""}" href="${esc(s.href)}" style="--d:${s.depth}"${tipOf(`Step ${i + 1}: ${s.text}`)} aria-label="${esc(s.text)}">${icon(STEP[s.kind][0], 13)}</a>`).join("")}</div>
     <div class="legend trace-key">${Object.entries(STEP).map(([k, v]) => `<span><i class="${k}">${icon(v[0], 11)}</i>${v[1]}</span>`).join("")}<span><i class="out view">${icon("arrow", 11)}</i>asks another contract, and changes nothing there</span><span class="muted">Left to right: the order they run in. Lower: a function inside a function.</span></div>
-    <p class="small" style="margin:10px 0 0">${esc(note)}</p>`;
+    <p class="small" style="margin:10px 0 0">${esc(note)}</p>${steps.cut ? `<p class="small muted" style="margin:4px 0 0">The line stops after ${steps.length} steps: the call has more, and the sentence above speaks of the ones shown.</p>` : ""}`;
 }
 /* the height a slanted head needs for its longest name */
 const slant = names => `style="height:${Math.round(18 + 5.4 * Math.max(...names.map(n => n.length)))}px"`;
@@ -112,20 +112,21 @@ function ruleState(r) {
   const hs = D.checks.hits.filter(h => h.rule === r.id), open = hs.filter(isOpen);
   if (!hs.length) return ["good", "found nothing"];
   if (open.some(h => h.sev === "fail")) return ["critical", `${plural(open.length, "place breaks", "places break")} it`];
-  if (open.length) return ["warning", `${plural(open.length, "place")} to read`];
-  if (hs.some(h => h.answer && h.answer.state === "issue" && !h.answer.stale)) return ["serious", "marked as an issue"];
+  const asked = waitingOf({ hits: open, asks: D.checks.asks }).length;
+  if (open.length) return ["warning", `${plural(open.length, "place")} to read${asked < open.length ? `, as ${plural(asked, "question")}` : ""}`];
+  if (hs.some(h => h.together === "issue" || (h.answer && h.answer.state === "issue" && !h.answer.stale))) return ["serious", "marked as an issue"];
   if (hs.every(h => h.sev === "note")) return ["note", plural(hs.length, "note")];
-  return ["good done", `${plural(hs.length, "place")}, each answered`];
+  return ["good done", `${plural(hs.length, "place")}, each settled`];
 }
 const rulesWall = () => wall(D.checks.groups.map(g => {
   const rs = D.checks.rules.filter(r => r.group === g.id);
   return { label: g.title, cells: rs.map(r => { const [cls, say] = ruleState(r); return cell(cls, `${r.id} ${r.title}: ${say}`, D.checks.perRule[r.id] ? `#/checks/${enc(r.id)}` : `#/ref/${enc(r.ref)}`); }), show: String(rs.length) };
-}).filter(r => r.cells.length)) + key([["good", "found nothing"], ["good done", "found something, answered"], ["note", "a note"], ["warning", "to read"], ["serious", "marked as an issue"], ["critical", "breaks a rule"]]);
+}).filter(r => r.cells.length)) + key([["good", "found nothing"], ["good done", "found something, settled"], ["note", "a note"], ["warning", "to read"], ["serious", "marked as an issue"], ["critical", "breaks a rule"]]);
 function whereMarks() {
   const by = new Map();
   for (const h of D.checks.hits) { const k = h.fn != null ? h.fn : h.contract || h.file || "the project", had = by.get(k) || by.set(k, { open: 0, done: 0, note: 0 }).get(k); had[h.sev === "note" ? "note" : isOpen(h) ? "open" : "done"]++; }
-  const rows = [...by].map(([k, n]) => ({ label: F(k) ? F(k).short : String(k), href: F(k) ? `#/fn/${k}` : null, parts: [["warning", n.open, "open"], ["good", n.done, "answered"], ["quiet", n.note, "notes"]], sort: n.open * 100 + n.done * 10 + n.note })).sort((a, b) => b.sort - a.sort);
-  return rows.length ? stacks(rows.slice(0, 9)) + key([["warning", "open"], ["good", "answered"], ["note", "a note"]]) : none("No mark anywhere.");
+  const rows = [...by].map(([k, n]) => ({ label: F(k) ? F(k).short : String(k), href: F(k) ? `#/fn/${k}` : null, parts: [["warning", n.open, "open"], ["good", n.done, "settled"], ["quiet", n.note, "notes"]], sort: n.open * 100 + n.done * 10 + n.note })).sort((a, b) => b.sort - a.sort);
+  return rows.length ? stacks(rows.slice(0, 9)) + key([["warning", "open"], ["good", "settled"], ["note", "a note"]]) : none("No mark anywhere.");
 }
 function sizeBars() {
   const rows = Object.entries(D.checks.sizes || {}).sort((a, b) => b[1].runtime - a[1].runtime), over = rows.some(r => r[1].runtime > 24576), top = over ? 65536 : 24576;

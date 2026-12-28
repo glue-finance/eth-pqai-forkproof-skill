@@ -154,13 +154,58 @@ call.
 | another contract of the project, by its type or bound once at setup | a part of the app | no |
 | a fixed contract outside the project that calls back (an immutable or a constant of a contract type) | a callback of that contract | no: it is something the app needs |
 | an address kept per entry (`ownerOf(id)`, the owner in a row picked by an id) | anyone, for the entry that is theirs | no |
+| an address the caller named itself (the contract a pool or a market names, the account it acts for), while every other way through the same condition is followed and the function compares that address with nothing else | anyone, for the entry or the account that is theirs | no |
+| a list read at the caller whose rows each person writes under their own name (a grant, a signature of theirs) | anyone, for their own account or one that let them in | no |
+| a list read at the caller that anybody can put itself on | anyone | no |
+| a list read at the caller that a key fills (a mapping, a rank, a role kept in a struct) | a role, named by the list and by who fills it | yes |
+| a list filled at deployment, by anybody for any address, or in a way the reader cannot place | unknown: read this place, with the line | shown as unknown, never as none |
+| nothing: a modifier named like a role whose body, with everything it runs, looks at nobody who calls | anyone, with the modifier's line as the proof | no |
 | a deployer's address whose one function works once | a setup key, used up | not after it ran |
 | a stored address a function can replace, `owner()`, a role of an access-control list | a key | yes |
 | an immutable plain `address`, or a comparison the code does not settle | unknown: read this place | shown as unknown, never as none |
 
+**A refusal written through a helper.** `if (bad) Fail.with(X.selector);` is read as the refusal `if (bad) revert X();`
+when the helper is proved never to return: it has no modifier, its body holds no `return`, and its last statement is a
+`revert`, an assembly block that ends in `revert(...)` with nothing in it that returns, or a call of another such
+helper. The helper's name decides nothing. A helper that can return refuses nobody, so a comparison with the caller in
+front of it names no key and a limit in front of it limits nothing.
+
+**Users choose where they put their money.** A power of whoever opened one entry among many (a pool, a market, a
+program, a lock), and a right a person has over their own account, is no power of the project: nobody is made to use
+that entry. The page tells it under "Between users", and it lowers no rating.
+
+**A limit counts on the very value it was checked on.** When a key writes a number people are charged with, the page
+says "within a limit" only when a line refuses a higher value of that same number:
+
+| The setter | Read as |
+| --- | --- |
+| checks the value and stores it (`require(f <= MAX); fee = f;`) | within a limit, with the number |
+| checks it in one function and stores it in another (`_check(o); _write(o);`, `fee = _checked(f);`) | within a limit: what a called function refuses is ruled out for every line after the call, when the call is a statement of its own, the function has no modifier, and the refusal stands before any `return` inside a branch |
+| checks one field of a struct kept in calldata (`o.fee <= MAX`) | a limit on that field, and on no other field of the struct |
+| lets zero or a band through (`if (f != 0 && (f < A \|\| f > B)) revert`) | at most `B`: a limit holds only when each way through says it |
+| keeps a sum of unsigned amounts under a number (`a + b + c <= MAX`, outside `unchecked`) | each part at most that number; a part cut to a smaller type first is not read |
+| checks what is ADDED at each call (`require(by <= 5); fee += by;`) | no limit: the sum has none |
+| checks a field of a struct kept in memory | not decided: a struct in memory can be given another value after the check |
+| refuses on something this reader cannot read as a limit on the value (a product, a list checked in a loop, a function in assembly, a flag beside the comparison) | not decided, with the line of that check |
+| checks nothing that holds the value, or only a lowest value | no limit |
+
+**A stop is said only of a value that stands in the refusal.** `require(block.timestamp >= since + wait)` reads the
+stored `wait` itself (also through a local, a small view, or a function or modifier it is handed to): the key that
+writes it can make that line refuse. An
+amount worked out from a stored value by other lines and compared later (`require(out >= least)`, a cast that
+refuses a number too large) is another matter: whether any value the setter can store makes that line refuse was not
+followed, and the page says "not decided" with that line, never "can stop". The same holds one step further: when
+another stored place holds an amount worked out from the value (a pile a fee is added to, a mark set from it) and that
+place stands in a refusal or is what people's calls take from, the page says "not decided" and names the place. Two
+shapes stay a stop, because the value itself is there: a place the value is copied to unchanged (`left = room`), and a
+value that is itself the amount taken out of a stored number (`kept[user] -= flatFee`, also through a helper it is
+handed to).
+
 **A pause** is read by what it does: a stored flag (a bool, an enum, a bit, a deadline) that a key can write and whose
 value makes a function revert. Its name decides nothing. A lock set and cleared inside one call is none, and neither
-is a flag of one entry that the entry's own holder writes.
+is a flag of one entry that the entry's own holder writes. A refusal that fires only while a value is zero (`require(openedAt != 0)`) is
+held by a key's call only when that call can store zero there: a call whose every write of it stores the block's clock,
+`true` or a fixed number that is not zero cannot bring that refusal about.
 
 **A step somebody must press** (a harvest, a rotation, a settlement) counts as something the app needs only when
 another entry point waits for it. The page says who may press it.

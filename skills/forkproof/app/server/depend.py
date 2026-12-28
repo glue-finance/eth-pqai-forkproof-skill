@@ -187,11 +187,12 @@ def run(index, project):
     for f in doors:
         if not f.get("mutating") or not of_key(f):
             continue
-        wrote, cleared, gated = {}, {}, set()
+        wrote, cleared, gated, never0 = {}, {}, set(), {}
         for x in ids_of(f):
             fx = fns.get(x) or {"writes": [], "facts": []}
             for w in fx["writes"]:
                 wrote[pk(w, "field")] = wrote.get(pk(w, "field"), 0) + w.get("n", 1)
+                never0[pk(w, "field")] = never0.get(pk(w, "field"), 0) + w.get("never0", 0)
             for q in fx["facts"]:
                 if q["k"] == "clear":
                     cleared[pk(q, "what")] = cleared.get(pk(q, "what"), 0) + 1
@@ -200,7 +201,9 @@ def run(index, project):
         for at, n in wrote.items():
             sets = n > cleared.get(at, 0)
             if not (at in gated and sets and cleared.get(at)):
-                switch.setdefault(at, []).append({"fn": int(f["id"]), "short": f["short"], "who": ", ".join(holders(f)), "sets": sets})
+                # `can0`: can one of this call's writes store zero there? Not when each is a plain `=` of a value that is never zero
+                switch.setdefault(at, []).append({"fn": int(f["id"]), "short": f["short"], "who": ", ".join(holders(f)), "sets": sets,
+                                                  "can0": never0.get(at, 0) < n})
 
     def stops(f):
         """The switches that can hold this entry point: [(the gate, the key's entry points that write the value)]."""
@@ -209,7 +212,9 @@ def run(index, project):
             for q in (fns.get(x) or {"facts": []})["facts"]:
                 if q["k"] != "gate" or q.get("how") == "limit" or pk(q, "what") in seen:
                     continue
-                by = [w for w in switch.get(pk(q, "what"), []) if w["fn"] != int(f["id"]) and (w["sets"] or not q.get("set"))]
+                # a gate that refuses only while the value is zero is held by a key's call that can store zero there, by no other
+                by = [w for w in switch.get(pk(q, "what"), []) if w["fn"] != int(f["id"]) and (w["sets"] or not q.get("set"))
+                      and (w["can0"] or not q.get("zero"))]
                 if by:
                     seen.add(pk(q, "what"))
                     out.append((int(x), q, by))
@@ -289,6 +294,9 @@ def run(index, project):
                 kind = by.get("kind", "key")
                 if kind in ("key", "unknown"):
                     roles.setdefault(by["to"], {"kind": kind, "fns": [], "once": []})
+                    for k_ in ("why", "list", "filled"):                 # a list read at the caller: who fills it, or the line not followed
+                        if by.get(k_):
+                            roles[by["to"]].setdefault(k_, by[k_])
                     roles[by["to"]]["kind"] = "key" if "key" in (kind, roles[by["to"]]["kind"]) else "unknown"
                     roles[by["to"]]["fns"].append(int(fid))
                     roles[by["to"]]["once"] += [int(fid)] * bool(once)
@@ -327,7 +335,8 @@ def run(index, project):
             "out" if not takes else "in" if way_in else "swap"
         entries.append({"fn": int(fid), "short": f["short"], "mutating": bool(f.get("mutating")), "open": g["open"], "who": who,
                         "guard": ", ".join([b["to"] for b in g.get("by", [])] + g.get("modifiers", [])),
-                        "by": [{"to": b["to"], "kind": b.get("kind", "key"), "in": b.get("in", ""), "line": b.get("line")} for b in g.get("by", [])]
+                        "by": [dict({"to": b["to"], "kind": b.get("kind", "key"), "in": b.get("in", ""), "line": b.get("line")},
+                                    **{k_: b[k_] for k_ in ("why", "list", "filled") if b.get(k_)}) for b in g.get("by", [])]
                               + [{"to": m, "kind": "key", "in": "", "line": None} for m in g.get("modifiers", [])],
                         "own": g.get("own", []), "once": once,
                         "payable": f["mutability"] == "payable", "tags": {k: v[:12] for k, v in tags.items()}, "top": top,
@@ -437,11 +446,12 @@ def run(index, project):
                       f"they can run: {names(held)}. These need none: {names(clear)}.") + tail
 
     # the keys, one by one: an address somebody holds, one whose holder the code does not say, one used up by its one step
-    role_list = [{"who": w, "kind": "setup" if rec["fns"] and set(rec["fns"]) <= set(rec["once"]) else rec["kind"],
-                  "entries": sorted(set(rec["fns"])), "once": sorted(set(rec["once"]))} for w, rec in sorted(roles.items())]
+    role_list = [dict({"who": w, "kind": "setup" if rec["fns"] and set(rec["fns"]) <= set(rec["once"]) else rec["kind"],
+                       "entries": sorted(set(rec["fns"])), "once": sorted(set(rec["once"]))},
+                      **{k_: rec[k_] for k_ in ("why", "list", "filled") if rec.get(k_)}) for w, rec in sorted(roles.items())]
     sure_key = any(r["kind"] == "key" for r in role_list) or bool(upgrade["sure"] or upgrade["delegate"]) \
         or any(i["kind"] in ("upgrade", "pause") for i in items) or any(d["class"] == "key" for d in declared)
-    untold = [f"`{r['who']}`: " + ("fixed for good, and the code does not say who holds it" if r["kind"] == "unknown" else
+    untold = [f"`{r['who']}`: " + (r["why"] if r["kind"] == "unknown" and r.get("why") else "fixed for good, and the code does not say who holds it" if r["kind"] == "unknown" else
                                   "a setup key, which " + ", ".join("`" + fns[str(i)]["short"] + "`" for i in r["entries"][:3]) + " uses once")
               for r in role_list if r["kind"] != "key"] \
         + [x["what"] + ": the scan cannot place the code it runs" for x in upgrade["unplaced"][:2]]

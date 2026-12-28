@@ -20,7 +20,7 @@ Each fact has one home. Another file that needs the fact points to it.
 | `audit/ATTACK-MAP.md` | one row per attack tried: what the attacker does, the tests that do it, one outcome of five; and where to push next | by hand, its test ids checked |
 | `audit/claims.json`, `audit/CLAIMS-MAP.md` | every sentence of the contracts' comments that says never, always, only, exactly and the like, with the test that holds it | the verdicts by hand, the map generated |
 | `audit/SWEEP.md` | every class of bug the skill knows, with one verdict each and the test, the reason or the finding behind it | started by `auditors.py`, answered by hand, its answers checked |
-| `audit/external/` | the same for the public lists of twelve audit firms, one file a firm, and the counts in its `README.md` | started by `auditors.py`, answered by hand; the counts generated |
+| `audit/external/` | the same for the public lists of twelve audit firms, one file a firm, and the counts in its `README.md`. A row that the code answers by itself has no line in either | started by `auditors.py`, answered by hand; the counts generated |
 | `audit/mutants.json`, `audit/MUTATION.md` | the bugs planted in a copy, and the test that noticed each one | the first bugs proposed from the code, the others by hand; the results generated |
 | `audit/TESTS-LIST.md` | the families of test ids, the helpers of the test tree, and every test with the promise it states | generated from the suites |
 | `audit/GAS-COSTS.md` | the measured gas of each entry point, under Glamsterdam's rules | generated from the run's raw log |

@@ -150,6 +150,107 @@
         "Every file a project wrote with 1.2.0 is read where it is and as it is: this version corrects one count and changes no file of a project."
       ],
       "once": []
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-12-28",
+      "standard": 1,
+      "adds": [
+        {
+          "part": "origins",
+          "page": "",
+          "what": "Who answered each question: the code, a run of the tests, a file of the folder, an AI or the builder"
+        },
+        {
+          "part": "say",
+          "page": "",
+          "what": "The box \"Only you can say this\" on the Overview: the few facts that are in no contract, no run and no file"
+        },
+        {
+          "part": "crops.powers",
+          "page": "crops",
+          "what": "What each key can do, value by value with its limits, and the section \"Between users\""
+        },
+        {
+          "part": "checks.asks",
+          "page": "checks",
+          "what": "The places of the audit checks that the code proves, and one question for the places that wait for one thing"
+        },
+        {
+          "part": "auditors.auto",
+          "page": "auditors",
+          "what": "The rows of the auditors' lists that the code answers by itself, each with its proof"
+        },
+        {
+          "part": "auditors.read",
+          "page": "auditors",
+          "what": "For a row that waits, the tests that ran the code it asks about"
+        },
+        {
+          "part": "plan.run",
+          "page": "tests",
+          "what": "What the tests did when they ran: a line of the test plan is \"Seen in a run\""
+        },
+        {
+          "part": "index.seen",
+          "page": "map",
+          "what": "The calls only a run of the tests shows, beside the calls the compiler sees"
+        },
+        {
+          "part": "index.sides",
+          "page": "map",
+          "what": "For every entry point: what it can run, write and send, and whether it only reads"
+        },
+        {
+          "part": "index.aside",
+          "page": "crops",
+          "what": "The folders of test helpers inside the source folder that are read as test code, and why"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 to 1.2.1 is read where it is and as it is. Nothing has to be renamed or moved.",
+        "Every answer to an audit check stays in `.forkproof/review.json`. Where the code now proves the same thing, the proof is shown and the written answer stays beside it.",
+        "The CROPS answers a person wrote in `.forkproof/dependencies.json` are read as before, and shown as \"Said by the builder\".",
+        "Every answered row of the auditors' lists stays as written. A row the code answers by itself is left out only of a document that is written anew.",
+        "A project that never runs `run_tests.py` is read from its source as before: the test plan says what it said."
+      ],
+      "once": [
+        {
+          "id": "checks",
+          "do": "Read the audit checks once more. Places that wait for the same thing (one lock, one helper) are now one question, and one answer settles all of them; a place the code proves says \"Proved by the code\" with its lines and asks nothing. Answer what is left.",
+          "run": "review.py . --check",
+          "says": "it prints one line `LOOK` for each place, and for each question that settles several places",
+          "npx": "npx forkproof review --check"
+        },
+        {
+          "id": "left",
+          "do": "Let your AI work through what is left for it. The command prints every place no proof settled with its code and the command that writes the answer, and at the end the lines only you can say.",
+          "run": "review.py . --left",
+          "says": "it prints what is left, sorted by who answers it",
+          "npx": "npx forkproof review --left"
+        },
+        {
+          "id": "only-you",
+          "do": "Open the Overview and look at the box \"Only you can say this\". Each line is filled in from what the folder shows (where the source is published, since when the code is live, who audited it, the parts outside the contracts). Confirm or correct each line with one click: nobody else can.",
+          "run": "review.py . --no-open",
+          "says": "it starts the app; the box is on the first page",
+          "npx": "npx forkproof review"
+        },
+        {
+          "id": "run-tests",
+          "do": "Optional. When your tests pass, run them once through `run_tests.py`: the test plan then says \"Seen in a run\" where a test really made the call and got the error or the event, and the calls only a run shows join the map. Commit the two files it writes (`.forkproof/seen.json`, `.forkproof/seen-edges.json`). It runs your project's own code with forge, so run it only on a project you trust.",
+          "run": "run_tests.py . --plan",
+          "says": "with `--plan` it runs no test and says which test contracts would run; without it, it runs them",
+          "npx": "npx forkproof run-tests --plan"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review (a folder `forkproof/`), write the folder again, so that the published copy has the pages of this version.",
+          "run": "website.py .",
+          "says": "until then `check_docs.py` names the folder as made with an older version",
+          "npx": "npx forkproof website"
+        }
+      ]
     }
   ]
 }

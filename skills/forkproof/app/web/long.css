@@ -1,0 +1,23 @@
+/* The strip of figures and the long list (long.js), on any page. */
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 8px; margin: 14px 0; } .nums:first-child { margin-top: 0; }
+:where(.num-of) { --tone: var(--axis); } .num-of { display: grid; align-content: start; gap: 1px; padding: 10px 13px 9px; border-radius: 10px; color: var(--ink); background: var(--wash); border-left: 3px solid color-mix(in srgb, var(--tone) 70%, transparent); min-width: 0; }
+.num-of b { font-size: 23px; font-weight: 640; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; } .num-of span { font-size: 12.5px; line-height: 1.35; color: var(--ink2); }
+a.num-of:hover { text-decoration: none; background: var(--wash2); }
+
+.long { margin: 0 0 var(--gap); } .long + .long, .card + .long { margin-top: 12px; }
+/* one thing of many as a square, where its colour says nothing about it */
+.cell.held { background: color-mix(in srgb, var(--pink) 60%, var(--surface)); }
+.long-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; } .long-side-bar { display: inline-flex; align-items: center; gap: 10px; }
+.long-bar .filter { flex: 0 1 330px; height: 36px; }
+.long-open, .long-line { font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 11px; width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 12px 16px; font-weight: 560; transition: border-color .15s, background-color .15s; list-style: none; }
+.long-open::-webkit-details-marker { display: none; } .long-open .muted { font-weight: 450; }
+.long-open:hover, .long-line:hover { border-color: var(--axis); background: linear-gradient(var(--wash) 0 0), var(--surface); }
+.long-open[aria-expanded="true"] { margin-bottom: 10px; } .long-body > * + .long-open { margin-top: 10px; }
+.long-sign { flex: none; width: 7px; height: 7px; margin: 0 3px 0 1px; color: var(--subtle); border-right: 1.6px solid; border-bottom: 1.6px solid; transform: rotate(-45deg); transition: transform .18s; }
+[aria-expanded="true"] > .long-sign, details[open] > summary > .long-sign { transform: rotate(45deg); color: var(--accent); }
+.long-groups { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.long-group + .long-group { border-top: 1px solid var(--line); } .long-group .long-line { border: 0; border-radius: 0; background: none; } .long-group .long-line:hover { background: var(--wash); } .long-line:focus-visible { outline-offset: -3px; }
+.long-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; } .long-side { flex: 0 1 46%; min-width: 0; font-weight: 450; font-size: 12.5px; color: var(--ink2); } .long-n { flex: none; min-width: 2.6em; text-align: right; font: 12.5px var(--mono); color: var(--ink2); }
+.long-rows { padding: 0 16px 12px; } .long-rows > .card { border: 0; box-shadow: none; padding-inline: 0; background: none; border-top: 1px solid var(--line); border-radius: 0; }
+.long-name { margin: 20px 0 8px; } .long-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; } .long-none, .long-cut { margin: 10px 2px; }
+@media (max-width: 720px) { .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .long-group .long-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; } .long-side { grid-area: 2 / 2 / auto / -1; } .long-rows { padding-inline: 12px; } .long-bar .filter { flex: 1 1 100%; } }

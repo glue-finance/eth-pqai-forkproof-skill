@@ -29,6 +29,12 @@ function olderShape(d) {
   if (g) {
     for (const k of ["reads", "unsure", "foreign", "series"]) if (!Array.isArray(g[k])) g[k] = [];
     for (const x of g.moves || []) if (!Array.isArray(x.which)) x.which = [];
+    // 1.1.0 wrote on each function the changes that meet it, and no count on the change: count them as that app did
+    (g.moves || []).forEach((x, i) => {
+      if (typeof x.meets === "number") return;
+      x.meets = (g.functions || []).filter(f => f.mutating && !f.inside && (f.moves || []).includes(i)).length;
+      if (!x.reach) x.reach = "some";
+    });
   }
   return d;
 }

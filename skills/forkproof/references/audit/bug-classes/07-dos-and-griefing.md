@@ -91,6 +91,8 @@ that the call stays under the cap of one transaction, in an isolated test (`/// 
 in a test that is not isolated the list's slots are already warm, and a list four times too long still seems to fit. Then let a stranger create many records and assert that the
 honest user's call costs what the control cost.
 
+**Only with.** `loop`
+
 **Raised by.** The section's lists.
 
 ### One recipient that refuses holds nobody else
@@ -132,6 +134,8 @@ keep it out. `require(address(this).balance == totalDeposits)` then fails for ev
 
 **How to test it.** `vm.deal` one wei on top of the contract's balance, then run every entry point. Assert the same
 results as the control, and that the extra wei is credited to nobody.
+
+**Proved by.** `BAL-1`
 
 **Raised by.** The section's lists.
 
@@ -399,6 +403,8 @@ on gas then breaks:
 low-level call whose failure is taken as an answer. Pin the search as a structural test. For each tolerated failure,
 force it from the same state under two gas limits and assert that the outcome is the same and can be undone or retried
 (credited, still booked), never "marked as failed" and never a stored fact. Control: the same call at ample gas.
+
+**Proved by.** `GAS-1`, `GAS-2`, `GAS-3`, `GAS-4`, `CALL-1`, `CALL-2`
 
 **Raised by.** This skill (no firm's checklist names the two kinds of gas yet; the class extends the 63/64 starvation
 rows of the section's lists).

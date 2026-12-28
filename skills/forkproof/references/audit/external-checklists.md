@@ -25,7 +25,8 @@ python3 <skill>/scripts/auditors.py <project> --check          # answers that do
 python3 <skill>/scripts/auditors.py <project> --index          # audit/external/README.md, with the counts
 ```
 
-`--start` never changes what you wrote. After an update of the skill, run it again: it adds the rows that are new.
+`--start` never changes what you wrote. After an update of the skill, run it again: it adds the rows that are new. It
+writes no row that the code answers by itself (section 3).
 
 ## 2. The order of work
 
@@ -49,6 +50,22 @@ python3 <skill>/scripts/auditors.py <project> --index          # audit/external/
 | `BY DESIGN` | it does not hold, on purpose | the `WHY-n` of `audit/WHY.md`, or section 7 of `audit/SECURITY.md` |
 | `N/A` | the row's subject does not exist in the app | the reason it cannot apply |
 | `OPEN FINDING` | the property is false today and the finding is recorded | the `F-n` of `audit/FINDINGS.md` |
+
+**Some rows the code answers by itself.** They count as answered, the column "by code" counts them, and the page "Auditors"
+shows each one with its proof:
+
+- **The code has no trace of what the row is about.** A row about a signature is "does not apply" in an app whose code has
+  no trace of a signature check. `app/server/features.py` says what is looked for, for each feature, and what the reader
+  cannot see. In doubt the feature counts as present, and the row stays open.
+- **An audit check looks for exactly what the row asks,** and finds no place, or every place it finds has a written answer
+  about the code as it is now.
+
+Such an answer is worked out again at every run and is never written into the document. The day the feature comes into the
+code, the row is open again and `--next` names the line where it was found; `--start` then writes its row. An answer that
+you wrote stays where it is and comes first, also when the code says the same.
+
+`--next` also names up to three tests that ran the code a row is about. They are a proposal: read what a test asserts
+before you write `ALREADY SAFE`.
 
 ```markdown
 | Id | What must hold | Verdict | Tests | Why, or what was read |
@@ -121,7 +138,10 @@ version may hold rows that are not here.
    own. One row for each check that a test or a reader can answer: `check` states what must hold in one sentence of your
    own, `try` says what to set up and what to assert, `from` names the firm's file, `topic` is one of the topics of
    `app/server/firmlists.py`, `class` is the number of the file of [`bug-classes/`](bug-classes.md) that covers it, or
-   `new`. Merge what the firm says twice. Correct what is outdated: never a `gasleft()` check, a `{gas: N}` or
+   `new`. Two more fields let the code answer the row: `needs` names the features of `app/server/features.py` without which
+   the row cannot apply (one trace of any of them keeps the row open), and `proved_by` names the audit checks that find
+   exactly what the row asks. Leave both out when in doubt: a row answered by mistake is worse than a row left open. Merge
+   what the firm says twice. Correct what is outdated: never a `gasleft()` check, a `{gas: N}` or
    `.transfer()`, never `tx.origin == msg.sender` as a test for a person.
 3. `auditors.py --start <key>` then writes its document like any other.
 

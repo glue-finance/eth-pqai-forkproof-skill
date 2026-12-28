@@ -259,6 +259,17 @@ python3 <skill>/scripts/review.py <project> --answer <CHECK> <Contract.function>
 
 When it marks a real problem, write `--issue` in place of `--ok` and name the finding in the note.
 
+To see everything that still waits in one list, sorted by who answers it:
+
+```bash
+python3 <skill>/scripts/review.py <project> --left
+```
+
+The first parts are yours: each place with its code and the command that writes the answer. A place the code itself
+proves is not in the list. The last part is the person's alone: the few facts no file holds (since when the code is live,
+who audited it, where the source is published). Never answer those for them: say which lines wait, and that the box
+"Only you can say this" on the first page of the app takes one click each.
+
 ## Before a deployment
 
 Everything here is true, or the person knows which line is not:

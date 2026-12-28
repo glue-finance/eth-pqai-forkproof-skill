@@ -12,10 +12,16 @@ import os
 import re
 import time
 
+import depend
+import effects
 import flow
+import follow
 import keccak
 import kept
 import progress
+import seen
+import settled
+import sides
 
 # a library's multiply-then-divide, by its usual names; the last argument is what it divides by
 MUL_DIV = re.compile(r"^(full)?mul_?div|^md512|^mul(Wad|Ray|Down|Up)|^muldiv", re.I)
@@ -235,10 +241,11 @@ def build(project, with_tests=True, say=None):
             say.skip(name, "kept from the reading before: no source file changed")
         index["project"].update(_git(project))
         index["kept"] = True
-        return index
+        return seen.join(project, index)
     index, read = _build(project, with_tests, say)
     if index.get("ok"):
         kept.index_put(project, with_tests, index, read)
+        seen.join(project, index)                               # after it is kept: a run of the tests changes no source file
     return index
 
 
@@ -280,10 +287,14 @@ def _build(project, with_tests, say):
     casts = {}              # a stored address -> the contract types the code uses it as (`IHost(host)`)
     things = set()          # address variables the code treats as a contract: it calls them, or hands them on as a token
     map_keys = {}           # a state mapping keyed by an address -> what each key the code uses stands for
+    list_writes = {}        # a stored list (its variable, the members on the way) -> every place the project's code writes one row of it
+    mods_of = {}            # a function -> the declarations of its modifiers, in the order of their names
     by_hash = {}            # the hash of an event's or an error's signature -> its declarations
     hash_of = {}            # a declaration of an event or an error -> the hash of its signature
     const_sig = {}          # a constant whose value is the hash of a signature written as text -> that hash
     getters = {}            # a contract -> the selectors its public state variables answer
+    fn_nodes, never_memo = {}, {}   # every function's declaration by its id; which of them is proved never to return
+    never = lambda did: flow.never_returns(fn_nodes, did, never_memo)
 
     def where(path):
         return "src" if project.in_src(path) else ("test" if project.in_test(path) else "lib")
@@ -297,6 +308,8 @@ def _build(project, with_tests, say):
             if k in ("FunctionDefinition", "ModifierDefinition"):
                 decls[n["id"]] = dict(base, kind="function" if k == "FunctionDefinition" else "modifier",
                                       name=n.get("name") or n.get("kind"))
+                if k == "FunctionDefinition":
+                    fn_nodes[n["id"]] = n
             elif k == "VariableDeclaration":
                 kind = "constant" if n.get("constant") else ("immutable" if n.get("mutability") == "immutable" else "state")
                 decls[n["id"]] = dict(base, kind=kind, name=n["name"], type=_clean_type(_type(n)),
@@ -316,6 +329,7 @@ def _build(project, with_tests, say):
                 decls[n["id"]] = dict(base, kind="event", name=n["name"],
                                       params=[[_clean_type(_type(x)), x.get("name", "")] for x in (n.get("parameters") or {}).get("parameters", [])])
                 if n.get("eventSelector"):
+                    decls[n["id"]]["sel"] = n["eventSelector"]
                     by_hash.setdefault(n["eventSelector"], set()).add(n["id"])
                     hash_of[n["id"]] = n["eventSelector"]
                 if crec is not None:
@@ -323,6 +337,7 @@ def _build(project, with_tests, say):
             elif k == "ErrorDefinition":
                 decls[n["id"]] = dict(base, kind="error", name=n["name"])
                 if n.get("errorSelector"):
+                    decls[n["id"]]["sel"] = n["errorSelector"]
                     by_hash.setdefault(n["errorSelector"], set()).add(n["id"])
                     hash_of[n["id"]] = n["errorSelector"]
                 if crec is not None:
@@ -344,6 +359,7 @@ def _build(project, with_tests, say):
         digits = m_.group(1)
         return len(digits) - 1 if digits[0] == "1" and set(digits[1:]) <= {"0"} and len(digits) > 6 else None
 
+    noted = []                      # every fact of the project's own code with the node it was read from (settled.py)
     points, hands_back = {}, {}         # storage pointer -> what it was set to; function -> what it can return
     first_value = {}                 # local variable -> the expression it was declared with
     who = flow.Flow(variables)       # who the caller is, as a value (flow.py)
@@ -535,6 +551,7 @@ def _build(project, with_tests, say):
 
     # ───────────────────────────────────────────────────────────── pass 2: functions ──
     refs_by_file = {}
+    bodies = {}             # a function of the project's own code that has a body -> (its tree, its file)
 
     def add_ref(f, src, target, tail=None):
         if target not in decls:
@@ -634,6 +651,8 @@ def _build(project, with_tests, say):
             d = {"k": kind, "line": ln}
             d.update(extra)
             facts.append(d)
+            if where(f.path) == "src":
+                noted.append((d, node, n, f, r))
             return d
 
         def note_call(node):
@@ -866,19 +885,38 @@ def _build(project, with_tests, say):
                     continue
                 vid, field, transient, part = at["decl"], at["name"], at["transient"], at["part"]
                 ln = f.line_of(node["src"])
+                if in_src and not transient:
+                    # every write of storage, by the list it may be a row of: a write this reader cannot place in a row is
+                    # kept too, so that a list is never judged without it
+                    la = list_at(comp)
+                    site = {"fn": n["id"], "line": ln, "key": la["key"] if la else None, "idx": [idx_kind(i) for i in la["idx"]] if la else None}
+                    if la or (variables.get(vid) or {}).get("state"):
+                        list_writes.setdefault(la["key"][0] if la else vid, []).append(site)
+                    else:
+                        d_ = decls.get(vid) or {}
+                        list_writes.setdefault(None, []).append(dict(site, **({"struct": d_.get("struct"), "member": d_.get("name")} if d_.get("kind") == "field"
+                                                                              else {"type": field})))
                 rhs = flow.bare(node.get("rightHandSide") or {}) if node.get("nodeType") == "Assignment" and node.get("operator") == "=" else {}
                 for _ in range(6):
                     if rhs.get("nodeType") not in ("MemberAccess", "IndexAccess"):
                         break
                     rhs = flow.bare(rhs.get("expression") or rhs.get("baseExpression") or {})
                 handed_in = rhs.get("nodeType") == "Identifier" and rhs.get("referencedDeclaration") in param_at
+                # a plain `=` of a value that is never zero: the block's clock or number, `true`, a number that is not zero
+                top = flow.bare(node.get("rightHandSide") or {}) if node.get("nodeType") == "Assignment" and node.get("operator") == "=" else {}
+                never0 = int(top.get("nodeType") == "MemberAccess" and top.get("memberName") in ("timestamp", "number")
+                             and flow.bare(top.get("expression") or {}).get("name") == "block"
+                             and flow.bare(top.get("expression") or {}).get("referencedDeclaration", 0) < 0
+                             or top.get("nodeType") == "Literal" and (top.get("value") == "true" or top.get("kind") == "number"
+                                                                      and bool(re.fullmatch(r"0*[1-9][0-9_]*", top.get("value") or ""))))
                 if not transient:
                     lst = r["writes"]
                     if field not in [w["field"] for w in lst]:
-                        lst.append(dict({"field": field, "line": ln, "decl": vid, "part": part, "n": 1}, **({"arg": True} if handed_in else {})))
+                        lst.append(dict({"field": field, "line": ln, "decl": vid, "part": part, "n": 1, "never0": never0}, **({"arg": True} if handed_in else {})))
                     else:
                         was = next(w for w in lst if w["field"] == field)
                         was["n"] += 1
+                        was["never0"] = was.get("never0", 0) + never0
                         if handed_in:
                             was["arg"] = True
                     off = f.span(node["src"])[0]
@@ -893,51 +931,18 @@ def _build(project, with_tests, say):
                 else:
                     fact("tstore", node, what=field, clear=clear)
 
-        def whole(e):
-            """The number an expression is, when the code writes it: a literal, a constant expression, `type(uintN).max`."""
-            e = _unwrap(e or {})
-            m = re.match(r"int_const (\d+)$", _type(e))
-            if m:
-                return int(m.group(1))
-            if e.get("nodeType") == "MemberAccess" and e.get("memberName") == "max":
-                sign, bits = _bits(_type(e))
-                if bits:
-                    return 2 ** (bits - (1 if sign == "int" else 0)) - 1
-            return None
-
-        def bound_of(x, arg, sign_t, bits_t, parent):
-            """What the code shows about a narrowing (`uint64(x)`): {"fits": why} when the value cannot be cut (it was shifted
-            or masked to the width, it is compared with the largest value of that width before the cast, or the result
-            is compared with the value it came from), {"near": [line, bound]} when the value is compared with something
-            else before the cast, which a person has to read, and {} when nothing is compared."""
-            top = 2 ** (bits_t - (1 if sign_t == "int" else 0)) - 1
-            a = _unwrap(arg)
-            if a.get("nodeType") == "BinaryOperation":
-                op, l_, r_ = a.get("operator"), whole(a.get("leftExpression")), whole(a.get("rightExpression"))
-                wide = _bits(_type(a))[1] or 256
-                if op == ">>" and r_ is not None and wide - r_ <= bits_t:
-                    return {"fits": f"shifted right by {r_}"}
-                if op == "&" and any(v is not None and v <= top for v in (l_, r_)):
-                    return {"fits": "masked to the width"}
-                if op == "%" and r_ is not None and r_ - 1 <= top:
-                    return {"fits": "taken modulo the width"}
-            txt, cast = f.slice(arg["src"]).strip(), f.slice(x["src"]).strip()
+        def bound_of(x, arg):
+            """What a person is told about a narrowing (`uint64(x)`) the code does not settle: {"near": [line, bound]} when the value is
+            compared with something before the cast, {} when nothing is compared. A comparison seen in the text proves
+            nothing here, whatever it compares with: `if (x > 0)` keeps nothing in 64 bits. Which narrowings lose nothing is
+            decided in settled.py, from what each comparison does on the way to the cast."""
+            txt = f.slice(arg["src"]).strip()
             if not txt or len(txt) > 120:
                 return {}
-            t_, c_ = re.escape(txt), re.escape(cast)
             edge = lambda p_: (r"(?<![\w.\]])" if re.match(r"\w", p_) else "") + re.escape(p_) + (r"(?![\w.\[(])" if re.search(r"\w$", p_) else "")
             t_ = edge(txt)
-            # the result compared with the value it came from: `uint64(x) != x`, `(y = uint64(x)) != x`, `y = uint64(x); if (y != x)`
-            if isinstance(parent, dict) and parent.get("nodeType") == "BinaryOperation" and parent.get("operator") in ("==", "!="):
-                other = parent.get("rightExpression") if parent.get("leftExpression") is x else parent.get("leftExpression")
-                if f.slice((other or {}).get("src", "0:0:0")).strip() == txt:
-                    return {"fits": "the result is compared with the value it came from"}
-            s0, n0 = f.span(n["src"])
-            cut = f.span(x["src"])[0]
-            before, after = f.b[s0:cut].decode("utf-8", "replace"), f.b[cut:s0 + n0].decode("utf-8", "replace")
-            if re.search(r"\(\s*\w+\s*=\s*" + c_ + r"\s*\)\s*[!=]=\s*" + t_, before[-80:] + after) \
-                    or re.search(r"(\w+)\s*=\s*" + c_ + r"\s*;\s*(?:if|require|assert)\s*\(\s*\1\s*[!=]=\s*" + t_, before[-80:] + after):
-                return {"fits": "the result is compared with the value it came from"}
+            s0 = f.span(n["src"])[0]
+            before = f.b[s0:f.span(x["src"])[0]].decode("utf-8", "replace")
             near = None
             for m in re.finditer(t_ + r"\s*(>=|<=|>|<)(?![=<>])\s*|(?<![=<>-])(>=|<=|>|<)(?![=<>])\s*" + t_, before):
                 if re.search(t_ + r"\s*(?:[-+*/|&^]|<<|>>)?=(?!=)", before[m.end():]) or re.search(r"(?:\+\+|--)\s*" + t_ + "|" + t_ + r"\s*(?:\+\+|--)", before[m.end():]):
@@ -954,12 +959,6 @@ def _build(project, with_tests, say):
                         depth += {")": 1, "]": 1, "(": -1, "[": -1}.get(before[start - 1], 0)
                         start -= 1
                     bound = before[start:m.start()].strip()
-                mt = re.match(r"type\(\s*(u?int\d*)\s*\)\.max$", bound)
-                lit = re.match(r"(\d[\d_]*)$|0x([0-9a-fA-F_]+)$", bound)
-                value = (2 ** (_bits(mt.group(1))[1] - (1 if mt.group(1).startswith("int") else 0)) - 1) if mt else \
-                    (int(lit.group(1).replace("_", "")) if lit.group(1) else int(lit.group(2).replace("_", ""), 16)) if lit else None
-                if value is not None and value <= top + 1:
-                    return {"fits": f"compared with `{bound}` before the cast"}
                 if bound and len(bound) <= 80:
                     near = [f.pos(s0 + len(before[:m.start()].encode("utf-8")))[0], bound]
             return {"near": near} if near else {}
@@ -993,7 +992,7 @@ def _build(project, with_tests, say):
         param_at = {p_["id"]: i for i, p_ in enumerate((n.get("parameters") or {}).get("parameters", [])) if "id" in p_}
         uses, compared, to_uint, feeds = {}, set(), set(), []
         lowered, divided = {}, []
-        refuses, lets_go, conds = _compares(n.get("body"))
+        refuses, lets_go, conds = _compares(n.get("body"), never)
         in_src = where(f.path) == "src"
 
         def fixed_value(e):
@@ -1043,12 +1042,15 @@ def _build(project, with_tests, say):
                         clock = bb.get("nodeType") == "MemberAccess" and (bb.get("expression") or {}).get("name") == "block"
                         fact("gate", e, what=at["name"], decl=at["decl"], part=at["part"], keyed=keyed(a),
                              how="time" if clock else "flag" if op_e in ("==", "!=") else "limit",
-                             set=bool(_zero(b) and when is not None and op_e in ("==", "!=") and (op_e == "!=") == when))
+                             set=bool(_zero(b) and when is not None and op_e in ("==", "!=") and (op_e == "!=") == when),
+                             # `zero`: the call is refused only while the value IS zero (`require(x != 0)`): a write that can
+                             # never store zero cannot bring that refusal about
+                             zero=bool(_zero(b) and when is not None and op_e in ("==", "!=") and (op_e == "==") == when))
                         break
             elif nt_e in ("Identifier", "MemberAccess", "IndexAccess", "FunctionCall") and _type(e) == "bool":
                 at = gate_place(e)
                 if at and not at["transient"]:
-                    fact("gate", e, what=at["name"], decl=at["decl"], part=at["part"], keyed=keyed(e), how="flag", set=when is True)
+                    fact("gate", e, what=at["name"], decl=at["decl"], part=at["part"], keyed=keyed(e), how="flag", set=when is True, zero=when is False)
 
         def other_side(b, depth=0):
             """What the caller is compared with: {"t": the contract type of the value, "ref": its declaration, "how": is it
@@ -1149,11 +1151,230 @@ def _build(project, with_tests, say):
 
         def names_role(x, b, other):
             """False when a comparison with the caller names nobody who may call: it refuses no one (a branch that only does
-            something else for that caller), it refuses only the address it names, the other side is an argument the caller
-            chose, or the contract asks whether it calls itself and does not refuse the answer no."""
-            if x.get("id") in lets_go or (b.get("nodeType") == "Identifier" and b.get("referencedDeclaration") in door_params):
+            something else for that caller), it refuses only the address it names, or the contract asks whether it calls
+            itself and does not refuse the answer no."""
+            if x.get("id") in lets_go:
                 return False
             return other.replace(" ", "") != "address(this)" or x.get("id") in refuses
+
+        # ── whoever calls names itself, and a stored list read at the caller ──
+        # A comparison of the caller with a value the caller chose itself (`msg.sender == onBehalf`, `msg.sender ==
+        # key.hooks`) names no role: everybody may call, each under its own name. A stored yes or no read at the caller
+        # (`allowed[msg.sender]`) names the people in that list, and who they are is decided from who can write a row of
+        # it, once every contract is read (`list_verdict`).
+        alt_of = {}                 # a part of a condition -> the other parts that let a call through by themselves
+        outs_ = (n.get("returnParameters") or {}).get("parameters") or []
+        handed_back = _returned(n.get("body")) if len(outs_) == 1 and _type(outs_[0]) == "bool" else []
+
+        def ways(e, when, others, sure):
+            """Of a condition that stops the call when its answer is `when`: for each part, the other parts that let a call
+            through without it (`a || b` that must be true: `b` beside `a`)."""
+            e = _unwrap(e) if isinstance(e, dict) else {}
+            nt_e, op_e = e.get("nodeType"), e.get("operator")
+            if nt_e == "UnaryOperation" and op_e == "!":
+                ways(e.get("subExpression"), not when, others, sure)
+            elif nt_e == "BinaryOperation" and op_e in ("&&", "||"):
+                l_, r_ = e.get("leftExpression") or {}, e.get("rightExpression") or {}
+                apart = (op_e == "||") == (not when)
+                ways(l_, when, others + [r_] if apart else others, sure)
+                ways(r_, when, others + [l_] if apart else others, sure)
+            elif e.get("id") is not None:
+                was = alt_of.get(e["id"])
+                alt_of[e["id"]] = (when if sure and not was else None, (was[1] if was else []) + others)
+
+        for cond_, when_ in conds:
+            ways(cond_, when_, [], True)
+        for e_ in handed_back:              # whoever asks may refuse on either answer: both readings are kept
+            ways(e_, False, [], False)
+            ways(e_, True, [], False)
+
+        def chosen(b, depth=0):
+            """Is this a value whoever calls from outside chose: a parameter of an entry point, a member of one that is a
+            struct (`key.hooks`), a local copy of one, or a parameter of an inner function that every call of it gives such
+            a value? Never a place in storage, and never a parameter its function writes again."""
+            bb = flow.bare(b) if isinstance(b, dict) else {}
+            nt_b = bb.get("nodeType")
+            if depth > 6 or not nt_b:
+                return False
+            if nt_b == "MemberAccess":
+                return place(bb) is None and chosen(bb.get("expression") or {}, depth + 1)
+            if nt_b == "Conditional":
+                return chosen(bb.get("trueExpression") or {}, depth + 1) and chosen(bb.get("falseExpression") or {}, depth + 1)
+            if nt_b != "Identifier":
+                return False
+            ref = bb.get("referencedDeclaration")
+            v = variables.get(ref)
+            if not v or v["state"] or v["const"] or v["loc"] == "storage":
+                return False
+            given = who.given.get(ref) or []
+            if ref in who._is_param:
+                passed = who.args.get(ref) or []
+                if given or not (ref in who.door_params or passed):
+                    return False
+                return all(chosen(a, depth + 1) for a in passed)
+            return bool(given) and all(chosen(g, depth + 1) for g in given)
+
+        def spelled(e):
+            return re.sub(r"\s+", "", f.slice((flow.bare(e) if isinstance(e, dict) else {}).get("src", "0:0:0")))
+
+        every_cmp = []
+
+        def all_cmps():
+            if not every_cmp:
+                stack_ = [n.get("body") or {}]
+                while stack_:
+                    y = stack_.pop()
+                    if isinstance(y, list):
+                        stack_.extend(y)
+                    elif isinstance(y, dict):
+                        if y.get("nodeType") == "BinaryOperation" and y.get("operator") in ("==", "!="):
+                            every_cmp.append(y)
+                        stack_.extend(v_ for k_, v_ in y.items() if k_ != "documentation" and isinstance(v_, (dict, list)))
+                every_cmp.append({})
+            return every_cmp
+
+        def list_at(e):
+            """A row of a stored list: `allowed[who]`, `granted[account][who]`, `roles[r].members[who]`, also through a local
+            pointer to one row. {"key": (the state variable, the members on the way), "name", "idx": the index expressions
+            from the variable outward}, or None."""
+            top = _unwrap(e) if isinstance(e, dict) else {}
+            idx, members, x_ = [], [], top
+            for _ in range(16):
+                nt_x = x_.get("nodeType")
+                ref_x = x_.get("referencedDeclaration")
+                if nt_x == "IndexAccess" and x_.get("indexExpression"):
+                    idx.append(x_["indexExpression"])
+                    x_ = _unwrap(x_.get("baseExpression") or {})
+                elif nt_x == "MemberAccess" and decls.get(ref_x, {}).get("kind") == "field":
+                    members.append(x_.get("memberName", ""))
+                    x_ = _unwrap(x_.get("expression") or {})
+                elif nt_x == "Identifier" and (variables.get(ref_x) or {}).get("loc") == "storage" and not variables[ref_x]["state"] \
+                        and ref_x not in who._is_param and len(points.get(ref_x, [])) == 1:
+                    x_ = _unwrap(points[ref_x][0])          # a local pointer to one row: `Seat storage s = seats[who];`
+                else:
+                    break
+            v = variables.get(x_.get("referencedDeclaration")) if x_.get("nodeType") == "Identifier" else None
+            if not idx or not v or not v["state"] or v["const"] or v["loc"] == "transient":
+                return None
+            return {"key": (x_["referencedDeclaration"],) + tuple(members[::-1]), "name": v["name"] + "".join("." + m_ for m_ in members[::-1]),
+                    "idx": idx[::-1]}
+
+        def read_at_caller(e):
+            """The row of a stored list this expression reads at the caller or at an address this function was given, or None."""
+            la = list_at(e)
+            if la and any(is_sender(i) or (as_param(i) is not None and _type(i) in flow.ADDRESS) for i in la["idx"]):
+                return la
+            return None
+
+        def understood(e):
+            """Is every part of this condition one this reader judges by itself: a comparison with the caller, or a stored
+            list read at the caller?"""
+            e = _unwrap(e) if isinstance(e, dict) else {}
+            nt_e, op_e = e.get("nodeType"), e.get("operator")
+            if nt_e == "UnaryOperation" and op_e == "!":
+                return understood(e.get("subExpression"))
+            if nt_e == "BinaryOperation" and op_e in ("&&", "||"):
+                return understood(e.get("leftExpression")) and understood(e.get("rightExpression"))
+            if nt_e == "BinaryOperation" and op_e in ("==", "!="):
+                return is_sender(e.get("leftExpression") or {}) or is_sender(e.get("rightExpression") or {})
+            return _type(e) == "bool" and bool(read_at_caller(e)) and any(is_sender(i) for i in read_at_caller(e)["idx"])
+
+        def names_itself(x, b):
+            """Does this comparison let through whoever names itself? The other side is a value the outside caller chose,
+            every other way through the same condition is one this reader judges by itself, and the function compares that
+            value with nothing but the caller."""
+            if x.get("id") not in alt_of or not chosen(b) or any(not understood(a) for a in alt_of[x["id"]][1]):
+                return False
+            me = spelled(b)
+            return not any((spelled(l_) == me and not is_sender(r_)) or (spelled(r_) == me and not is_sender(l_))
+                           for l_, r_ in ((y.get("leftExpression") or {}, y.get("rightExpression") or {}) for y in all_cmps()))
+
+        def not_followed(x, b, other):
+            """Why a comparison with a value the caller chose is still read as a role: the part this reader did not follow."""
+            if x.get("id") not in alt_of or not chosen(b) or own_side(b) or names_itself(x, b):
+                return None
+            bad = next((a for a in alt_of[x["id"]][1] if not understood(a)), None)
+            if bad is not None:
+                return (f"whoever calls can name itself in `{other}`, and the same condition has another way through that this reader does not "
+                        f"follow: `{f.slice(bad.get('src', '0:0:0'))[:70]}`")
+            return f"whoever calls can name itself in `{other}`, and the function compares `{other}` with something else as well"
+
+        def surely(x, b):
+            """The number of the parameter this comparison proves equal to the caller on every path that goes on, or None."""
+            i = as_param(b)
+            if i is None or x.get("id") not in refuses or x.get("id") in lets_go or alt_of.get(x.get("id"), (None, [0]))[1]:
+                return None
+            return i
+
+        signed = set()              # how the code spells an address it requires equal to what a signature recovers
+
+        def recovers(e):
+            e = flow.bare(e) if isinstance(e, dict) else {}
+            if e.get("nodeType") == "Identifier" and e.get("referencedDeclaration") in first_value:
+                e = flow.bare(first_value[e["referencedDeclaration"]])
+            x_ = e.get("expression") or {}
+            return e.get("nodeType") == "FunctionCall" and (x_.get("name") == "ecrecover" or x_.get("memberName") == "recover")
+
+        for y_ in list(all_cmps()):
+            if y_.get("operator") == "==" and y_.get("id") in refuses and y_.get("id") not in lets_go:
+                l_, r_ = y_.get("leftExpression") or {}, y_.get("rightExpression") or {}
+                for a_, b_ in ((l_, r_), (r_, l_)):
+                    if recovers(a_):
+                        signed.update((spelled(a_), spelled(b_)))
+
+        def idx_kind(e, depth=0):
+            """Whom an index of a stored list stands for, where a row is written: "c" the caller, "s" an address the code
+            requires equal to what a signature recovers, "a" a value the outside caller chose, "o" anything else."""
+            if is_sender(e):
+                return "c"
+            if spelled(e) in signed:
+                return "s"
+            if chosen(e):
+                return "a"
+            bb = flow.bare(e) if isinstance(e, dict) else {}
+            ref = bb.get("referencedDeclaration") if bb.get("nodeType") == "Identifier" else None
+            if depth < 5 and ref in who._is_param and ref not in who.door_params and not who.given.get(ref):
+                kinds_ = {idx_kind(a, depth + 1) for a in who.args.get(ref) or []}
+                return next(iter(kinds_)) if len(kinds_) == 1 else "o"
+            return "o"
+
+        def list_atoms(e, when, handed):
+            """The stored lists a condition reads at the caller, each with the answer that lets a call through. `when` is the
+            answer of the condition that stops the call; a part handed back by the function carries `handed`, as a
+            comparison does, so that whoever asks decides which answer refuses."""
+            e = _unwrap(e) if isinstance(e, dict) else {}
+            nt_e, op_e = e.get("nodeType"), e.get("operator")
+            if nt_e == "UnaryOperation" and op_e == "!":
+                return list_atoms(e.get("subExpression"), not when, handed)
+            if nt_e == "BinaryOperation" and op_e in ("&&", "||"):
+                list_atoms(e.get("leftExpression"), when, handed)
+                return list_atoms(e.get("rightExpression"), when, handed)
+            row, lets = None, not when          # the answer of this part that lets the call through
+            if nt_e == "BinaryOperation" and op_e in ("==", "!=", ">", ">="):
+                l_, r_ = e.get("leftExpression") or {}, e.get("rightExpression") or {}
+                for a_, b_ in ((l_, r_), (r_, l_)):
+                    if read_at_caller(a_) and fixed_value(b_) and (a_ is l_ or op_e in ("==", "!=")):
+                        row = a_
+                        # `rank[who] != 0`, `role[who] == ADMIN`, `stake[who] >= MIN` let the listed through; `== 0` and
+                        # `!= ADMIN` shut them out
+                        inside_ = (op_e in (">", ">=")) or ((op_e == "==") != bool(_zero(b_) or str(flow.bare(b_).get("value")) == "false"))
+                        lets = lets if inside_ else not lets
+                        break
+            elif _type(e) == "bool" and nt_e in ("IndexAccess", "MemberAccess", "Identifier"):
+                row = e if read_at_caller(e) else None
+            if row is None:
+                return
+            la = read_at_caller(row)
+            at_ = []
+            for i in la["idx"]:
+                if is_sender(i):
+                    at_.append({"k": "c"})
+                elif as_param(i) is not None and _type(i) in flow.ADDRESS:
+                    at_.append({"k": "p", "n": as_param(i), "own": bool(own_side(i) or chosen(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
+                else:
+                    at_.append({"k": "o", "own": bool(own_side(i) or chosen(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
+            fact("cmpList", row, to=la["name"], list=list(la["key"]), at=at_, role=bool(lets or handed), text=f.slice(row.get("src", "0:0:0"))[:70],
+                 **({"handed": "==" if lets else "!="} if handed else {}))
 
         def feed_read(x, parent, member, to):
             """How the answer of a price feed is taken: which of its words are kept, and under which names."""
@@ -1260,10 +1481,13 @@ def _build(project, with_tests, say):
                             if "block.timestamp" in arg_src and bits_t <= 32:
                                 fact("tscast", x, to=_type(x))
                             else:
-                                fact("downcast", x, to=_type(x), frm=_type(args[0]), **bound_of(x, args[0], sign_t, bits_t, parent))
+                                fact("downcast", x, to=_type(x), frm=_type(args[0]), **bound_of(x, args[0]))
                 elif kind == "functionCall":
                     tgt = e.get("referencedDeclaration")
                     nt_e = e.get("nodeType")
+                    if _type(e).startswith("function ") and ((tgt is not None and tgt in variables) or nt_e in ("IndexAccess", "FunctionCall", "Conditional", "TupleExpression")):
+                        # a call through a variable that holds a function: which function runs is decided where the variable is set
+                        fact("ptrcall", x, external=" external" in _type(e).split(" returns")[0], text=f.slice(e.get("src", "0:0:0"))[:60])
                     if MUL_DIV.search(e.get("memberName") or e.get("name") or "") and x.get("arguments"):
                         divided.append((f.span(x["src"])[0], x, stored(x["arguments"][-1])))
                         note_earned(x)
@@ -1608,7 +1832,9 @@ def _build(project, with_tests, say):
                             other = f.slice(b.get("src", "0:0:0"))[:60]
                             ov = variables.get(b.get("referencedDeclaration")) if b.get("nodeType") == "Identifier" else None
                             fact("cmpSender", x, to=other, state=bool(ov and (ov["state"] or ov["const"])), role=names_role(x, b, other),
-                                 _of=other_side(b), **({"own": True} if own_side(b) else {}),
+                                 _of=other_side(b), **({"own": True} if own_side(b) or names_itself(x, b) else {}),
+                                 **({"names": surely(x, b)} if surely(x, b) is not None else {}),
+                                 **({"why": not_followed(x, b, other)} if not_followed(x, b, other) else {}),
                                  **({"handed": op} if x.get("id") not in refuses and x.get("id") not in lets_go else {}))
                             break
                     else:
@@ -1760,6 +1986,9 @@ def _build(project, with_tests, say):
         walk(n.get("body") or {}, None)
         for cond, when in conds:
             gate_atoms(cond, when)
+            list_atoms(cond, when, False)
+        for e_ in handed_back:
+            list_atoms(e_, False, True)
         for m_ in n.get("modifiers", []):
             walk(m_, None)
         walk(n.get("parameters") or {}, None)
@@ -1796,12 +2025,16 @@ def _build(project, with_tests, say):
         rlist = (n.get("returnParameters") or {}).get("parameters", [])
         ptypes = [_clean_type(_type(p)) for p in plist]
         code = "\n".join(f.lines[start_line - 1:end_line])
+        mods_of[n["id"]] = [m_.get("modifierName", {}).get("referencedDeclaration") for m_ in n.get("modifiers", [])
+                            if decls.get(m_.get("modifierName", {}).get("referencedDeclaration"), {}).get("kind") == "modifier"]
         return {
             "id": n["id"], "key": f"{cname}.{name}({','.join(ptypes)})", "short": f"{cname}.{name}",
             "contract": cname, "contractKind": ckind, "file": f.path, "where": where(f.path),
             "line": start_line, "endLine": end_line, "docLine": doc_line, "kind": fkind, "name": name,
             "visibility": n.get("visibility", ""), "mutability": n.get("stateMutability", ""),
             "virtual": bool(n.get("virtual")),
+            # the functions (or modifiers) of base contracts this one replaces: a call written against one of them runs this one
+            "overrides": list(n.get("baseFunctions") or n.get("baseModifiers") or []),
             "modifiers": [m_.get("modifierName", {}).get("name", "") for m_ in n.get("modifiers", [])
                           if decls.get(m_.get("modifierName", {}).get("referencedDeclaration"), {}).get("kind") == "modifier"],
             "params": [[_clean_type(_type(p)), p.get("name", "")] for p in plist],
@@ -1826,7 +2059,7 @@ def _build(project, with_tests, say):
                     for n in top.get("nodes", []):
                         if n.get("nodeType") in ("FunctionDefinition", "ModifierDefinition") and "id" in n:
                             r = fn_record(n, f, top["name"] if top["name"] in contracts and contracts[top["name"]]["file"] == f.path else f"{top['name']}@{f.path}", top.get("contractKind"))
-                            r["facts"] = _lib_facts(n, f)
+                            r["facts"] = _lib_facts(n, f, never)
                             functions[n["id"]] = r
             continue
         ast = sources_ast[f.path]["ast"]
@@ -1848,6 +2081,8 @@ def _build(project, with_tests, say):
         for n, cname, ckind in units:
             r = fn_record(n, f, cname, ckind)
             functions[n["id"]] = r
+            if r["where"] != "test" and isinstance(n.get("body"), dict):
+                bodies[n["id"]] = (n, f)
             contracts[cname]["functions"].append(n["id"])
             analyse(n, f, r)
             r["_out"] = r.get("_wac") or any(q["k"] in OUT_FACTS and not q.get("view") and "staticcall" not in q.get("op", "") for q in r["facts"])
@@ -1986,6 +2221,46 @@ def _build(project, with_tests, say):
                 elif how_ == "route" and functions[a]["kind"] in ("fallback", "receive"):
                     routed.setdefault(b, []).append(a)
 
+    # A fallback that hands the call on, by a `delegatecall`, to a library or a contract of the project whose address is fixed
+    # in the code: one call reaches the one function of it that the call's data names. The code shows this edge itself;
+    # a hand-written edge that says the same is kept as it is.
+    for a, r in list(functions.items()):
+        if r["kind"] != "fallback" or r["where"] != "src":
+            continue
+        for q in r["facts"]:
+            if q["k"] == "lowcall" and "delegatecall" in q.get("op", "") and q.get("target") == "fixed" and q.get("lib") in contracts:
+                for t in fan("@external-of:" + q["lib"]):
+                    b_ = resolve(t)
+                    if b_ is not None and not any(c["to"] == b_ and c["kind"] == "runtime" for c in r["calls"]):
+                        r["calls"].append({"to": b_, "kind": "runtime", "line": q["line"], "route": True, "origin": "code",
+                                           "why": f"Line {q['line']} hands every call this contract does not declare itself to the code of `{q['lib']}`, by a `delegatecall` to an address fixed in the code."})
+                        routed.setdefault(b_, []).append(a)
+    # ── the calls the tests were seen making, which no source line shows: .forkproof/seen-edges.json (seen.py) ──
+    # They stand beside the hand-written ones, each with the test that showed it. A call between two functions of the
+    # project is the call it was (to another contract, or of the contract to itself); a call back from outside, and one a
+    # fallback passes on, are what the hand-written file calls them. None of them says who may call a function
+    for e in seen.edges(project):
+        a, b = resolve(e["from"]), resolve(e["to"])
+        fresh = a is not None and b is not None and functions[a]["hash"] == e["fromHash"] and functions[b]["hash"] == e["toHash"]
+        row = {"from": a, "to": b, "fromRef": e["from"], "toRef": e["to"], "why": e["why"], "ok": fresh, "origin": "run", "test": e["test"]}
+        if e["how"] == "back":
+            row["returnsTo"] = "caller"
+        runtime.append(row)
+        if not fresh or any(c["to"] == b and (c["kind"] == "runtime" or e["how"] == "call") for c in functions[a]["calls"]):
+            row["old"] = not fresh                      # one of its two functions changed since, or the file written by hand has it
+            continue
+        inside = functions[a]["contract"] == functions[b]["contract"] or functions[b]["contract"] in contracts.get(functions[a]["contract"], {}).get("linearNames", ())
+        call = {"to": b, "kind": ("self-external" if inside else "external") if e["how"] == "call" else "runtime", "line": None, "why": e["why"], "seen": e["test"]}
+        if e["how"] == "call" and not inside:
+            call["on"] = functions[b]["contract"]
+        elif e["how"] in ("back", "route"):
+            call[e["how"]] = True
+            if e["how"] == "back":
+                functions[a]["replays"] = True
+            elif functions[a]["kind"] in ("fallback", "receive"):
+                routed.setdefault(b, []).append(a)
+        functions[a]["calls"].append(call)
+
     # ── reverse edges ──
     for r in functions.values():
         r["calledBy"] = []
@@ -1994,7 +2269,7 @@ def _build(project, with_tests, say):
             for tt in [c["to"]] + impls.get(c["to"], []):
                 # a contract that calls an interface it happens to answer itself is not calling itself
                 if tt in functions and not (tt != c["to"] and functions[tt]["contract"] == r["contract"]):
-                    functions[tt]["calledBy"].append({"from": fid_, "kind": c["kind"] if tt == c["to"] else "via interface", "line": c["line"]})
+                    functions[tt]["calledBy"].append(dict({"from": fid_, "kind": c["kind"] if tt == c["to"] else "via interface", "line": c["line"]}, **({"seen": c["seen"]} if "seen" in c else {})))
         for e in r["encodes"]:
             for tt in [e["to"]] + impls.get(e["to"], []):
                 if tt in functions and not (tt != e["to"] and functions[tt]["contract"] == r["contract"]):
@@ -2202,9 +2477,26 @@ def _build(project, with_tests, say):
             return "app" if "app" in homes else "outside" if "outside" in homes else "key" if ref in from_caller else "unknown"
         return "app" if "app" in homes else "outside" if "outside" in homes else "key" if how in ("call", "stored") and not of.get("picked") else "unknown"
 
+    # the parameters a function proves equal to the caller, by a comparison that stops everybody else: in its own body, or
+    # in a body it hands the parameter to. A later comparison of such a parameter is a comparison of the caller.
+    names_of = {fid_: {q["names"] for q in r["facts"] if q["k"] == "cmpSender" and "names" in q} for fid_, r in functions.items()}
+    names_of = {k: v for k, v in names_of.items() if v}
+    for _ in range(6):
+        grew = False
+        for fid_, r in functions.items():
+            for c in r["calls"]:
+                if c["kind"] in inner and c["to"] in names_of:
+                    for j_, src in c.get("pass", ()):
+                        if src != "c" and j_ in names_of[c["to"]] and src not in names_of.setdefault(fid_, set()):
+                            names_of[fid_].add(src)
+                            grew = True
+        if not grew:
+            break
+
     def guards_of(fid_):
-        """The comparisons with the caller a call of this entry point passes through. The caller is followed as a value: a
-        function that compares an address it was given is a guard only on the paths that give it the caller."""
+        """The comparisons with the caller, and the stored lists read at the caller, a call of this entry point passes
+        through: [the fact, the function it is in, the place of the caller among a list's indexes]. The caller is followed
+        as a value: a function that compares an address it was given is a guard only on the paths that give it the caller."""
         found, seen, stack = [], set(), [(fid_, frozenset(), None)]
         while stack and len(seen) < 8000:
             st = stack.pop()
@@ -2213,27 +2505,159 @@ def _build(project, with_tests, say):
                 continue
             seen.add(st)
             fx = functions[x]
+            held = held | frozenset(names_of.get(x, ()))
             for q in fx["facts"]:
-                if (q["k"] == "cmpSender" or (q["k"] == "cmpArg" and q["param"] in held)) and q.get("role", True):
+                if q["k"] == "cmpList" and q.get("role", True):
+                    at = next((i for i, a in enumerate(q["at"]) if a["k"] == "c" or (a["k"] == "p" and a["n"] in held)), None)
+                    # a yes or no the function hands back names the listed people only when whoever asked goes on with a yes
+                    lets = q.get("handed", "==") == "=="
+                    if at is not None and ("handed" not in q or (lets if refuses_on is None else refuses_on != lets)):
+                        found.append((q, fx, at))
+                elif (q["k"] == "cmpSender" or (q["k"] == "cmpArg" and q["param"] in held)) and q.get("role", True):
                     # a comparison the function hands back (`return who == blocked`): when the function that asked refuses
                     # on the answer "equal", it shuts that one address out and names nobody who may call
                     if "handed" in q and refuses_on is not None and refuses_on == (q["handed"] == "=="):
                         continue
-                    found.append((q, fx))
+                    found.append((q, fx, None))
             for c in fx["calls"]:
-                if c["kind"] in inner and not c.get("back") and not (c.get("route") and x != fid_):
+                if c["kind"] in inner and not c.get("back") and not (c.get("route") and x != fid_) and "seen" not in c:
                     # a contract that calls itself is the caller there, and so is whoever a runtime edge stands for
                     plain = c["kind"] not in ("self-external", "runtime")
                     stack.append((c["to"], frozenset(i for i, src in c.get("pass", ()) if plain and (src == "c" or src in held)), c.get("refuses")))
         return found
 
+    def audience(g):
+        """Who may call, in one word (the same reading as `depend.audience_of`)."""
+        kinds = [b.get("kind", "key") for b in g.get("by", [])]
+        if g.get("modifiers") or "key" in kinds:
+            return "key"
+        return next((k for k in ("unknown", "outside", "app", "self") if k in kinds), "own" if g.get("own") else "anyone")
+
+    # ── a stored list read at the caller: who can put somebody on it ──
+    # every function that can run a body, by the entry points and the constructors that reach it
+    reached_by = {}
     for fid_, r in functions.items():
-        if not r["entry"]:
-            continue
-        r["mutating"] = r["mutability"] not in ("view", "pure")
-        guards, mods, named = [], [], set()
-        for q, fx in guards_of(fid_):
+        if r["where"] == "src" and (r["entry"] or r["kind"] == "constructor"):
+            for x in [fid_] + r["reach"].get("ids", []):
+                reached_by.setdefault(x, []).append(fid_)
+    # storage a contract's own code writes in assembly, at a slot this reader does not name: by the contracts it runs in
+    raw_writers = {}
+    for fid_, r in functions.items():
+        if r["where"] == "src" and any(w["field"] == "assembly sstore" for w in r["writes"]):
+            for e in reached_by.get(fid_, []):
+                raw_writers.setdefault(functions[e]["contract"], (r["short"], r["file"], next(w["line"] for w in r["writes"] if w["field"] == "assembly sstore")))
+    aud_now = {}                # an entry point -> who may call it, as the round before read it
+
+    def list_verdict(q, at):
+        """Who the people on a list are, from every place the project's code writes a row of it. One of:
+          open     anybody can put itself on it: it names nobody
+          own      a row is written under the writer's own name (`granted[msg.sender][who]`), by anybody: the list holds the
+                   people an account let in itself, and the read names that account
+          key      a key can write a row for somebody else: the list is a role that key hands out
+          unknown  not decided, with the line that could not be followed
+        A list whose writer is itself let in through a list starts as a key's and is read again once that list is judged."""
+        key = tuple(q["list"])
+        root, members = key[0], key[1:]
+        v = variables.get(root) or {}
+        home_ = (decls.get(root) or {}).get("contract", "")
+        sites = [w for w in list_writes.get(root, []) if w["key"] is None or w["key"][1:len(members) + 1] == members[:len(w["key"]) - 1]]
+        for w in list_writes.get(None, []):
+            # a write through a pointer this reader could not trace to one variable: it may be a row of this list
+            if (w.get("member") in members and ("struct " + str(w.get("struct"))) in v.get("type", "")) or (w.get("type") and w["type"] in v.get("type", "")):
+                sites.append(w)
+        line = lambda w: f"line {w['line']} of `{functions[w['fn']]['file']}`"
+        stuck = lambda why, w=None: {"is": "unknown", "why": why, **({"file": functions[w["fn"]]["file"], "line": w["line"]} if w else {})}
+        for c_, (short_, file_, ln_) in raw_writers.items():
+            if c_ == home_ or home_ in contracts.get(c_, {}).get("linearNames", ()) or c_ in contracts.get(home_, {}).get("linearNames", ()):
+                return {"is": "unknown", "why": f"`{short_}` stores in assembly ({'line ' + str(ln_)} of `{file_}`), in the contract that keeps `{q['to']}`: "
+                        "whether it writes a row of the list is not followed", "file": file_, "line": ln_}
+        if not sites:
+            return stuck(f"no code this reader holds writes a row of `{q['to']}`: who is on it is not in the code it follows")
+        worst, grant, fillers, fixed = "open", None, [], None
+        for w in sites:
+            if w["key"] is None or w["idx"] is None or len(w["idx"]) != len(q["at"]):
+                return stuck(f"`{functions[w['fn']]['short']}` writes `{q['to']}` in a way this reader does not place in one row ({line(w)})", w)
+            mine = w["idx"][at] == "c"
+            under = [g for g, k in enumerate(w["idx"]) if g != at and k in ("c", "s")]
+            for e in reached_by.get(w["fn"], []):
+                fe = functions[e]
+                if fe["kind"] == "constructor":
+                    fixed = fixed or w
+                    continue
+                a = aud_now.get(e, "key")
+                if a in ("key", "unknown"):
+                    worst = "key"
+                    fillers.append(fe["short"])
+                elif a not in ("anyone", "own"):
+                    return stuck(f"`{fe['short']}`, which only another contract calls, writes a row of `{q['to']}` ({line(w)}): who that row lets in is not followed", w)
+                elif mine:
+                    continue                        # anybody puts itself on the list
+                elif under:
+                    if grant is not None and grant != under[0]:
+                        return stuck(f"`{q['to']}` is written under two different names ({line(w)})", w)
+                    grant = under[0]
+                else:
+                    return stuck(f"`{fe['short']}`, which anybody may call, writes a row of `{q['to']}` for an address that is not the caller's "
+                                 f"({line(w)}): what it asks before it does is not followed", w)
+        if worst == "key":
+            return {"is": "key", "by": sorted(set(fillers))[:4]}
+        if fixed is not None and grant is None:
+            return stuck(f"`{q['to']}` is filled when the contract is deployed ({line(fixed)}), and the code does not say who is on it", fixed)
+        if grant is None:
+            return {"is": "open"}
+        g = q["at"][grant]
+        if g["k"] == "c" or g.get("own"):
+            return {"is": "own", "to": f"{q['to']}[{g.get('text', 'msg.sender')}]"}
+        # the people one fixed address let in: that address is who is named
+        return {"is": "of", "of": g.get("_of"), "to": f"{q['to']}[{g.get('text', '')}]"}
+
+    def unnamed(mid):
+        """The proof that a modifier named like a role names nobody: its body and every body it runs are the project's own,
+        read whole, and none of them reads who calls, compares an address it was given, reads a list at one, or calls
+        another contract. {"name", "file", "line"} of the modifier, or None."""
+        m = functions.get(mid)
+        if not m or m["kind"] != "modifier" or m["where"] != "src" or not m["implemented"]:
+            return None
+        for x in closure(mid, inner):
+            fx = functions[x]
+            if fx["where"] != "src" or not fx["implemented"]:
+                return None                         # a body this reader does not hold
+            if any(c["kind"] not in inner for c in fx["calls"]):
+                return None                         # a call that leaves the contract: what it answers is not read
+            for q in fx["facts"]:
+                if q["k"] in ("sender", "origin", "cmpSender", "cmpArg", "cmpList", "originAuth", "originIsSender") or q["k"] in OUT_FACTS \
+                        or (q["k"] == "asm" and {"caller", "origin", "call", "staticcall", "delegatecall", "callcode"} & set(q.get("ops", ()))):
+                    return None
+        return {"name": m["name"], "file": m["file"], "line": m["line"]}
+
+    found_of = {fid_: guards_of(fid_) for fid_, r in functions.items() if r["entry"]}
+
+    def read_guard(fid_, r):
+        guards, mods, named, quiet = [], [], set(), []
+        for q, fx, at in found_of[fid_]:
             of_ = q.get("_of") or {}
+            if q["k"] == "cmpList":
+                v = list_verdict(q, at)
+                if v["is"] == "open":
+                    if fx["kind"] == "modifier":
+                        named.add(fx["name"])
+                    continue
+                if v["is"] == "of":
+                    of_ = v["of"] or {}
+                    g = {"to": v["to"], "in": fx["short"], "line": q["line"], "state": True, "own": False, "kind": guard_kind(v["of"]), "list": q["to"]}
+                    if of_.get("ref") is not None and movers(of_["ref"]):
+                        g["moved"] = True
+                else:
+                    g = {"to": v.get("to") or q["to"], "in": fx["short"], "line": q["line"], "state": True, "own": v["is"] == "own",
+                         "kind": "key" if v["is"] in ("key", "own") else "unknown", "list": q["to"]}
+                    if v.get("by"):
+                        g["filled"] = v["by"]
+                    if v.get("why"):
+                        g["why"] = v["why"]
+                guards.append(g)
+                if fx["kind"] == "modifier":
+                    named.add(fx["name"])
+                continue
             # a key is named by the place it is stored at (`Seats.chair`), never by the local variable one function read it
             # into: two functions that call two different keys `who` have two keys, and one key read as `s.chair` and as
             # `$.chair` is one
@@ -2245,13 +2669,20 @@ def _build(project, with_tests, say):
                     g["text"] = q["to"]
             if of_.get("ref") is not None and movers(of_["ref"]):
                 g["moved"] = True     # an entry point that can be used again writes it: it can be handed over
+            if q.get("why") and g["kind"] == "unknown":
+                g["why"] = q["why"]
             guards.append(g)
             if fx["kind"] == "modifier":
                 named.add(fx["name"])
-        for m_ in r["modifiers"]:
+        for m_, mid in zip(r["modifiers"], mods_of.get(fid_, []) + [None] * len(r["modifiers"])):
             # a modifier whose own comparison was read is already named by who it compares with: one role, one name
             if ACCESS_MOD.match(m_) and m_ not in named:
-                mods.append(m_)
+                # and one that never looks at who calls names nobody, whatever it is called (`onlyWhenUnlocked`)
+                proof = unnamed(mid)
+                if proof:
+                    quiet.append(proof)
+                else:
+                    mods.append(m_)
         seen_g, uniq = set(), []
         for g in guards:
             if g["to"] not in seen_g:
@@ -2260,17 +2691,62 @@ def _build(project, with_tests, say):
         # the person an entry belongs to is no role: everybody may call, each for what is theirs
         own = [g["to"] for g in uniq if g["own"]]
         by = [{k: v for k, v in g.items() if k != "own"} for g in uniq if not g["own"]]
-        r["guard"] = {"open": not by and not mods, "by": by, "modifiers": mods}
+        guard = {"open": not by and not mods, "by": by, "modifiers": mods}
         if own:
-            r["guard"]["own"] = own
+            guard["own"] = own
+        if quiet:
+            guard["unnamed"] = quiet
         if once_of.get(fid_):
-            r["guard"]["once"] = sorted(once_of[fid_].values())
-        if r["mutating"]:
-            entry.append(fid_)
+            guard["once"] = sorted(once_of[fid_].values())
+        return guard
+
+    # a list is judged from who may call its writers, and a writer may itself be let in through a list: read until
+    # nothing changes. Every list starts as a key's, so a round can only find fewer keys, never one that is not there.
+    for _ in range(5):
+        for fid_, r in functions.items():
+            if r["entry"]:
+                r["guard"] = read_guard(fid_, r)
+        was, aud_now = aud_now, {fid_: audience(r["guard"]) for fid_, r in functions.items() if r["entry"]}
+        if was == aud_now:
+            break
+    for fid_, r in functions.items():
+        if r["entry"]:
+            r["mutating"] = r["mutability"] not in ("view", "pure")
+            if r["mutating"]:
+                entry.append(fid_)
+    for r in functions.values():
+        for q in r["facts"]:
+            for a in q.get("at", ()) if q["k"] == "cmpList" else ():
+                if "_of" in a:
+                    a["kind"] = guard_kind(a.pop("_of"))
     for r in functions.values():
         for q in r["facts"]:
             if "_of" in q:
                 q["kind"] = guard_kind(q.pop("_of"))
+
+    # ── an entry point that is not declared `view` and only reads: the proof, or the one step that could not be followed ──
+    effects.only_reads(functions, contracts, impls, entry)
+
+    # ── where each stored value goes: who writes it, within which limits, and every place that reads it ──
+    # the bodies followed: the project's own, and those its contracts inherit from a folder of libraries (a base contract's
+    # code runs as the contract's own); a library's functions and another protocol's contracts stay closed
+    taken = {decls[i]["name"] for c in contracts.values() if c.get("where") == "src" for i in c.get("linear") or [] if i in decls}
+    bodies = {i: b for i, b in bodies.items() if functions[i]["where"] == "src"
+              or (functions[i]["contract"] in taken and functions[i]["contractKind"] != "library")}
+    try:
+        fw = follow.Follow(functions, variables, decls, bodies, place, who.is_caller, own_entry, impls, MUL_DIV, entry_structs,
+                           [sources_ast[p]["ast"] for p in sources_ast if where(p) != "test"], points, who.args, hands_back)
+        fw.never = never
+        doors = [i for i, r in functions.items() if r.get("entry") and r["where"] == "src" and i in bodies]
+        births = [i for i, r in functions.items() if r["kind"] == "constructor" and r["where"] == "src" and i in bodies]
+        followed = fw.finish(doors, births, lambda i: depend.audience_of(functions[i].get("guard") or {}))
+    except RecursionError:
+        followed = {"ok": False, "values": {}, "sinks": {}, "bases": {}, "names": {}, "lost": [], "who": {}, "writtenBy": {}, "count": {},
+                    "why": "the calls of this project nest too deep for this reader"}
+    # ── the places the audit checks mark, and which of them the code settles by itself ──
+    say.say("which marked places the code settles by itself")
+    settled.run(noted, [(sources_ast[f.path]["ast"], f, where(f.path)) for f in files.values() if where(f.path) != "test"],
+                functions, contracts, lambda path: _checks_arithmetic(project.solc_version, (file_meta.get(path) or {}).get("pragma", "")))
 
     # ── what an entry point pays, to whom, and what it takes from its caller: read path by path ──
     def money(fid_):
@@ -2503,8 +2979,17 @@ def _build(project, with_tests, say):
         "files": {p: m for p, m in file_meta.items() if m["where"] in keep},
         "refs": {p: v for p, v in refs_by_file.items()},
         "entryPoints": entry, "tests": tests, "testsOk": tests_ok, "testErrors": test_errors[:5],
-        "runtime": runtime, "runtimeMissing": [f"{e['fromRef']} -> {e['toRef']}" for e in runtime if not e["ok"]],
+        "runtime": runtime, "runtimeMissing": [f"{e['fromRef']} -> {e['toRef']}" for e in runtime if not e["ok"] and e.get("origin") != "run"],
         "ownTypes": sorted(own_types),
+        # the folders of the source folder read as test code, each with what was read to say so, and the ones that only
+        # look like test code, each with the line that keeps it in the app (compiler.Project.helpers)
+        "aside": {k: v for k, v in project.helpers().items() if k != "prefixes"},
+        "follow": followed,
+        # what each file imports, as the compiler resolved it: a kept run of a test is of today only while none of them changed
+        "imports": {p: sorted({n["absolutePath"] for n in s["ast"].get("nodes", []) if n.get("nodeType") == "ImportDirective" and n.get("absolutePath")})
+                    for p, s in sources_ast.items()},
+        # sides: what direct.py, loss.py and publishes.py read of the values of the whole code (one call, nothing else here)
+        "sides": sides.read(sources_ast, files, decls, functions, contracts, impls, who, where, lambda body: _compares(body, never), runtime, entry),
     }, list(sources_ast)
 
 
@@ -2565,6 +3050,16 @@ def _result_checked(call, parent, fn_node, f):
     return False
 
 
+def _checks_arithmetic(solc, pragma):
+    """Is it certain that the compiler checks arithmetic (0.8 or later)? Read from the pinned version, else from the pragma,
+    whose every alternative must begin at 0.8 or later."""
+    m = re.match(r"^\D*(\d+)\.(\d+)", solc or "")
+    if m:
+        return (int(m.group(1)), int(m.group(2))) >= (0, 8)
+    low = [re.search(r"(\^|>=|=|~|(?<![<>=\d.]))\s*0\.(\d+)", part) for part in (pragma or "").split("||")]
+    return bool(low) and all(x and int(x.group(2)) >= 8 for x in low)
+
+
 def _addr_literal(e):
     """The number inside `address(0x04)` or `address(4)`, or None."""
     e = _unwrap(e)
@@ -2597,7 +3092,7 @@ def _returned(body):
     return out
 
 
-def _compares(body):
+def _compares(body, never=None):
     """The comparisons of a body by what follows them: (those whose answer can make the call revert, those that name nobody
     who may call). The second set holds a comparison that refuses no one, and one that refuses exactly the address it
     names (`if (msg.sender == X) revert`: everybody but X may call). A comparison in neither set is the condition of a
@@ -2644,7 +3139,11 @@ def _compares(body):
         if nt == "ExpressionStatement" and (st.get("expression") or {}).get("nodeType") == "FunctionCall":
             e = st["expression"].get("expression") or {}
             name = e.get("name") or e.get("memberName") or ""
-            return "revert" if name in ("require", "assert") or re.search(r"revert|throw|unauthori|refuse|deny|check|only", name, re.I) else ""
+            if name in ("require", "assert") or re.search(r"revert|throw|unauthori|refuse|deny|check|only", name, re.I):
+                return "revert"
+            # a helper of any name that is proved never to return: `if (bad) Fail.with(X.selector);`
+            return "revert" if never and st["expression"].get("kind") == "functionCall" and e.get("referencedDeclaration") is not None \
+                and never(e["referencedDeclaration"]) else ""
         return ""
 
     stack = [body or {}]
@@ -2672,10 +3171,10 @@ def _compares(body):
     return refuses, lets_go, conds
 
 
-def _lib_facts(n, f):
+def _lib_facts(n, f, never=None):
     """A library function's facts in short: only whether it compares the caller (so a guard through it is seen)."""
     facts = []
-    refuses, lets_go, _ = _compares(n.get("body"))
+    refuses, lets_go, _ = _compares(n.get("body"), never)
     stack = [n.get("body") or {}]
     while stack:
         x = stack.pop()

@@ -62,6 +62,7 @@ function pageTests(parts, m) {
       <div class="card tile" data-tone="docs"><div class="label">${icon("map")}<span>Next step of the framework</span></div><div class="value">${s.next == null ? "All done" : s.next}</div><div class="sub">${esc((P.ladder.find(x => x.n === s.next) || { title: "every step is done or optional" }).title)}</div></div>
     </div>
     ${profileNote(P.profiles)}
+    ${runCard()}
     <h2>What the tests are, and what they reach</h2>
     <div class="grid g2 charts">${chartCard("The tests of each folder, by kind", "Click a folder to read its suites", testFolders())}
       ${chartCard("How much of each contract the tests reach", "Functions that at least one test runs, itself or through another. Modifiers and constructors are not counted", testReach())}</div>
@@ -74,7 +75,7 @@ function pageTests(parts, m) {
     <h2>The plan in one look</h2>
     ${chartCard("One square for each promise a test owes", "By entry point. Point at a square to read its line.", planWall())}
     <h2>The plan, entry point by entry point</h2>
-    <div class="legend" style="margin-bottom:8px"><span>${st(...PLAN.held)}: a test calls the entry point itself and expects this error or this event from that call, or a test of the kind asked for calls it</span>
+    <div class="legend" style="margin-bottom:8px"><span>${st(...PLAN.held)}: a test calls the entry point itself and expects this error or this event from that call, or a test of the kind asked for calls it. ${originChip("run")} says that a run showed it</span>
       <span>${st(...PLAN.read)}: tests reach it, or one names the error away from its call; read whether one covers the line</span><span>${st(...PLAN.owed)}: nothing covers it</span></div>
     <div class="card">${P.entries.map(e => `<details class="fold plan" data-plan="${e.fn}" ${focus === e.fn ? "open" : ""} id="plan-${e.fn}"><summary><span style="flex:1">${fnLink(e.fn)} <span class="muted small">${e.family ? `ids ${esc(e.family)}n, ` : ""}${plural(e.tests, "test")}</span></span>
       <span style="width:160px">${seg([["good", e.held, "held"], ["warning", e.read, "to read"], ["none", e.owed, "owed"]], e.short)}</span><span class="small muted" style="width:120px;text-align:right">${e.held} / ${e.items.length} held</span></summary>
@@ -84,9 +85,10 @@ function pageTests(parts, m) {
     <h2>Every test, folder by folder</h2>
     ${folderCards() || '<div class="card"><span class="muted">No test yet.</span></div>'}
   </div>`;
+  if ($("#run-do")) askRun();
   if (focus && $(`#plan-${focus}`)) requestAnimationFrame(() => $(`#plan-${focus}`)?.scrollIntoView());
 }
-const planLines = e => `<table><tbody>${e.items.map(i => `<tr><td style="width:110px">${st(...PLAN[i.state])}</td><td>${lineOf(i.text)}</td><td class="small muted" style="width:240px">${esc(i.why)}</td></tr>`).join("")}</tbody></table>`;
+const planLines = e => `<table><tbody>${e.items.map(i => `<tr><td style="width:110px">${st(...PLAN[i.state])}</td><td>${lineOf(i.text)}${lineFrom(i)}</td><td class="small muted" style="width:240px">${esc(i.why)}</td></tr>`).join("")}</tbody></table>`;
 document.addEventListener("toggle", e => {                      // the lines of an entry point are drawn when it is opened
   const d = e.target, x = d.dataset && d.dataset.plan && d.open && D.plan.entries.find(y => y.fn === +d.dataset.plan), body = x && $(".body", d);
   if (body && !body.innerHTML) body.innerHTML = planLines(x);

@@ -58,6 +58,8 @@ are timestamps in `uint40`, amounts in `uint128` and shares in `uint64`.
 **How to test it.** For each cast, send the largest value of the type and one more. Assert the documented behaviour:
 the typed refusal, or the largest value (saturation).
 
+**Only with.** `cast`
+
 **Raised by.** The section's lists.
 
 ### An `unchecked` block cannot wrap
@@ -69,6 +71,10 @@ a value that nobody bounded.
 
 **How to test it.** For each block write the bound as a comment, and fuzz the function against a checked copy of
 itself over the whole input range each caller can produce. The two agree, or the unchecked one is never called there.
+
+**Only with.** `unchecked`
+
+**Proved by.** `MATH-4`
 
 **Raised by.** The section's lists.
 
@@ -82,6 +88,8 @@ trusts.
 
 **How to test it.** Write the same function in plain Solidity in the test, and compare the two over fuzzed inputs.
 Include short, long and empty data, and values with every upper bit set.
+
+**Only with.** `assembly`
 
 **Raised by.** The section's lists.
 
@@ -330,5 +338,7 @@ action pays its gas.
 
 **How to test it.** Give the action a budget worth less than one raw unit of the bought token: no purchase is made and
 nothing is spent. The control has a budget worth more than one unit, and buys.
+
+**Only with.** `trade`
 
 **Raised by.** No single firm cited.

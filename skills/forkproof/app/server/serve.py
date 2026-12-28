@@ -14,10 +14,12 @@ computer. It asks one address outside, GitHub's, and only when the reader names 
   POST /api/import       read another project's published review from GitHub (server/others.py). `of=<its id>` on the
                          addresses above then answers for that project, for reading only
   GET  /api/marks        the reader's own marks and the code they started from (.forkproof/marks.json, server/marks.py)
+  GET  /api/run          how far the run of the tests is that a click started (server/runner.py)
   GET  /api/find?q=      the lines of the contracts, the tests and the documents that hold these words (server/find.py)
   POST /api/answer       the reader's answer to a check: written to .forkproof/review.json in the project
   POST /api/mark         one mark of the reader (checked, a question, wrong) with its note: written to .forkproof/marks.json
   POST /api/baseline     the code as it is now becomes the one the Changes page compares with: written to the same file
+  POST /api/run          start a run of the project's own tests, or stop the one that runs
   POST /api/leave        the example closes, because a real project takes its address; any other project refuses
 
 The project is read in the background, never inside a request. A page that opens before the first reading ends waits for
@@ -49,15 +51,19 @@ import depend
 import docs
 import find
 import firmlists
+import folder
 import gas
 import indexer
 import kept
 import marks
+import origin
 import others
 import passages
 import plan
 import progress
 import roadmap
+import runner
+import saying
 import tour
 import versions
 
@@ -93,9 +99,14 @@ def build_all(project, index=None, say=None):
     say.say("gas")
     g = gas.run(index, project, r, c)
     say.say("the auditors' lists, the reasons and the tour")
-    return {"ok": True, "version": VERSION, "example": is_example(project), "sample": is_sample(index), "index": index,
-            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": firmlists.run(index, project),
-            "passages": passages.run(index, project, dc), "tour": tour.run(index, project), "versions": versions.run(project)}
+    au = firmlists.run(index, project, c, d)
+    firmlists.settle(dc, au, project)
+    # the pages read the answers, with their lines: the working tables behind them (every value followed) stay here
+    shown = {k: v for k, v in index.items() if k not in ("follow", "powers")}
+    return {"ok": True, "version": VERSION, "example": is_example(project), "sample": is_sample(index), "index": shown,
+            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": au,
+            "passages": passages.run(index, project, dc), "tour": tour.run(index, project), "versions": versions.run(project),
+            "origins": origin.KINDS, "say": saying.lines(project, [q for x in cr["properties"] for q in x["questions"]])}
 
 
 def is_example(project):
@@ -131,6 +142,7 @@ class State:
         self._begin = threading.Lock()
         self._begun = False
         self.others = others.Others(lambda: self._all or {})
+        self.run = runner.Run(project)              # the project's own tests, when a click asks for them: never by itself
 
     def source_stamp(self):
         """Changes when a contract, a test or the build's configuration changes: the compiler runs again."""
@@ -153,11 +165,11 @@ class State:
                 t = max(t, os.path.getmtime(os.path.join(p.root, extra)))
             except OSError:
                 pass
-        return f"{t:.3f}:{n}"
+        return f"{max(t, self.run.mtime()):.3f}:{n}"            # and what the tests were seen doing: read again when a run ends
 
     def stamp(self):
         p = self.project
-        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p))
+        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p), folder.stamp(p))    # and the files the folder's answers rest on
         for extra in (os.path.join(p.root, ".forkproof", "review.json"), os.path.join(p.root, ".forkproof", "dependencies.json"),
                       os.path.join(p.root, versions.STAMP),
                       os.path.join(p.root, ".gitignore"), os.path.join(APP, "knowledge", "checks.json"), os.path.join(APP, "knowledge", "dependencies.json"),
@@ -248,11 +260,31 @@ class State:
         with self.lock:
             return marks.write(self.project, body)
 
+    def say(self, body):
+        with self.lock:
+            return saying.write(self.project, body)
+
     def baseline(self, body):
         with self.lock:
             if not self._index or not self._index.get("ok") or self._index_stamp is None:
                 return {"ok": False, "error": "the code is still being read: try again when the reading has ended"}
             return marks.baseline(self.project, self._index, clear=body.get("clear") is True)
+
+
+def run_tests(state, body):
+    """Start the run of the tests, or stop it. What cannot start says why, in a sentence for the page."""
+    if body.get("do") == "stop":
+        state.run.stop()
+        return {"ok": True}
+    with state.lock:
+        index = state._index if state._index_stamp is not None and state._index_stamp == state.source_stamp() else None
+    if not index or not index.get("ok"):
+        return {"ok": False, "error": "The code is still being read. Try again when the reading has ended."}
+    try:
+        state.run.start(index)
+    except runner.Refused as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True}
 
 
 def write_answer(project, body):
@@ -343,6 +375,8 @@ def handler_for(state, port):
                     return self._send(200, state.payload())
                 if url.path == "/api/find":
                     return self._send(200, find.run(state.project, state._index, q.get("q", [""])[0]))
+                if url.path == "/api/run":
+                    return self._send(200, {"ok": True, "run": state.run.snapshot()})
                 if url.path == "/api/marks":
                     return self._send(200, marks.read(state.project))
                 if url.path == "/api/file":
@@ -376,7 +410,8 @@ def handler_for(state, port):
                 self._send(200, {"ok": True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return None
-            writers = {"/api/answer": state.answer, "/api/mark": state.mark, "/api/baseline": state.baseline}
+            writers = {"/api/answer": state.answer, "/api/mark": state.mark, "/api/baseline": state.baseline, "/api/say": state.say,
+                       "/api/run": lambda body: run_tests(state, body)}
             if path not in writers and path != "/api/import":
                 return self._send(404, {"ok": False, "error": "not found"})
             try:

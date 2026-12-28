@@ -1,0 +1,44 @@
+/* The box "What one call does" (map.js): the tiles, the chart, the steps. Colour carries one thing at a time: in the tiles
+   the contract, in the chart what a block does itself. The name, the number and the sign stand beside it. */
+.map-box, .map-line { margin-bottom: 12px; } .map-line h3 { margin: 0 0 12px; }
+.map-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .map-head h3 { margin: 0; font-size: 17px; letter-spacing: -.03em; overflow-wrap: anywhere; } .map-head > .small { margin-left: auto; }
+.map-proof { order: 9; flex: 1 1 100%; } .map-proof > summary { width: max-content; max-width: 100%; } .map-proof > summary::marker { color: var(--subtle); }
+.map-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 10px; font-size: 12.5px; color: var(--ink2); }
+button.link { all: unset; cursor: pointer; color: var(--link); font-size: 12.5px; } button.link:hover { text-decoration: underline; text-underline-offset: 3px; } button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+button.link.mono { font-family: var(--mono); }
+.map-only { margin: 0 0 14px; } .map-only button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; font-size: 12.5px; } .map-only button:disabled { opacity: .5; cursor: default; } .map-only .n { font: 11.5px var(--mono); opacity: .8; }
+.map-picture { margin-bottom: 14px; animation: arrive .26s ease-out; } .map-say { margin: 0 0 12px; font-size: 13.5px; } .map-how { margin: 8px 0 0; max-width: 110ch; } .map-key { margin-top: 12px; } .map-next { margin: 0 2px 12px; }
+
+/* one tile for each function a call can be handed to; one square for each function that one can run */
+.map-tiles { --s: 8px; --g: 2px; display: flex; flex-wrap: wrap; gap: 6px; } .map-tiles.dense { --s: 6px; --g: 1.5px; }
+.tile-of { font: inherit; text-align: left; cursor: pointer; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-content: start; padding: 9px 11px 11px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(var(--wash) 0 0), var(--surface);
+  /* as wide as six rows of its squares need, and never narrower than its name */
+  flex: var(--n) 1 max(142px, calc(var(--n) / 6 * (var(--s) + var(--g)) + 26px)); max-width: 100%; min-width: 0; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.dense .tile-of { flex-basis: max(142px, calc(var(--n) / 7 * (var(--s) + var(--g)) + 26px)); }
+.tile-rest { flex: 100000 1 0; }
+.tile-of:hover { border-color: var(--ink2); transform: translateY(-1px); box-shadow: 0 5px 14px #0002; } .tile-of:focus-visible { outline-offset: 1px; }
+.tile-name { min-width: 0; line-height: 1.3; } .tile-name b { display: block; font-weight: 600; font-size: 12px; overflow-wrap: anywhere; } .tile-name small { display: block; font-size: 11px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-n { font: 640 15px/1.15 var(--sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .tile-n small { font-size: 11px; font-weight: 450; color: var(--ink2); letter-spacing: 0; }
+.squares { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--g); align-content: start; margin-top: 4px; } .squares i { width: var(--s); height: var(--s); border-radius: 2px; background: var(--h); }
+.sq { width: 10px; height: 10px; border-radius: 3px; display: inline-block; background: var(--h); }
+.h0:is(.sq, .squares i) { --h: var(--blue); } .h1:is(.sq, .squares i) { --h: var(--pink); } .h2:is(.sq, .squares i) { --h: var(--green); } .h9:is(.sq, .squares i) { --h: var(--axis); }
+.squares i.off { opacity: .17; } .tile-of.off { opacity: .55; }
+
+/* a chart of one call: a function under the one that runs it first, as wide as what stands under it */
+.blocks { position: relative; }
+.block { all: unset; box-sizing: border-box; position: absolute; height: 26px; cursor: pointer; overflow: hidden; display: flex; align-items: center; gap: 4px; justify-content: center; border-radius: 3px; color: var(--ink); font-size: 11.5px; white-space: nowrap;
+  --k: var(--axis); --m: 26%; background: color-mix(in srgb, var(--k) var(--m), var(--surface)); box-shadow: inset 0 2px 0 var(--k), inset 0 0 0 .5px color-mix(in srgb, var(--k) 40%, var(--surface)); border-right: 1px solid var(--surface); transition: opacity .15s; }
+.block.named { justify-content: flex-start; padding: 0 5px; } .block .mono { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; } .block svg { flex: none; color: var(--ink); opacity: .75; }
+.k-write { --k: var(--green); --m: 36%; } .k-out { --k: var(--pink); --m: 30%; } .k-value { --k: var(--pink); --m: 74%; } .k-refuse { --k: var(--blue); --m: 26%; } .k-plain { --k: var(--axis); --m: 30%; }
+.block.top { font-weight: 600; } .block:hover { background: color-mix(in srgb, var(--k) calc(var(--m) + 22%), var(--surface)); text-decoration: none; color: var(--ink); } .block:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 2; }
+.block.off { opacity: .2; } .block.rest { padding: 0; background: repeating-linear-gradient(90deg, var(--axis) 0 1px, transparent 1px 3px); box-shadow: none; opacity: .7; }
+.blk { display: inline-grid; place-items: center; width: 17px; height: 15px; border-radius: 4px; color: var(--ink); background: color-mix(in srgb, var(--k) var(--m), var(--surface)); box-shadow: inset 0 2px 0 var(--k); }
+
+/* the steps */
+.map-steps .row { align-items: center; } .map-steps .found, .map-steps .row:focus-within { background: var(--wash2); } .map-steps .again { color: var(--ink2); padding-block: 5px; }
+.step-open { all: unset; cursor: pointer; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; } .step-open:hover { background: var(--wash2); } .step-open:focus-visible { outline: 2px solid var(--accent); }
+.steps-n { flex: none; } .map-box .long-bar { margin: 12px 0 4px; } .map-box [data-stepbar] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .map-cut { margin: 0 0 10px; }
+.map-lanes { margin-top: 12px; } .map-lanes[open] > summary { margin-bottom: 14px; }
+@media (max-width: 720px) { .tile-of, .dense .tile-of { flex-basis: max(132px, min(100%, calc(var(--n) / 6 * (var(--s) + var(--g)) + 26px))); } .map-head > .small { margin-left: 0; } .map-steps .row { min-width: 0; flex-wrap: wrap; } .map-steps .row > a { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; } }
+@media (prefers-reduced-motion: reduce) { .tile-of:hover { transform: none; } }
+@media (forced-colors: active) { .squares i, .sq, .block, .blk { forced-color-adjust: none; } }

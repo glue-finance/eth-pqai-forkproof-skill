@@ -43,6 +43,8 @@ than the whole debt: it stays open. Repay the exact debt: it closes. Repeat with
 one loan of the sum, and assert that the N small ones pay at least the fee of the one. Invariant, with its coverage
 walk: the sum of the open debts equals what was lent plus what accrued less what arrived.
 
+**Only with.** `flashloan`, `lending`
+
 **Raised by.** The section's lists.
 
 ### A repayment is an explicit payment, never a rise of the balance
@@ -111,6 +113,8 @@ stopped. Assert that `liquidate` is refused for as long as `repay` is, and that 
 the documented time to act before a seizure lands. Assert that a third party can repay for the account. The control is
 the same price path without the stop: the liquidation lands at once.
 
+**Only with.** `lending`
+
 **Raised by.** The section's lists.
 
 ### Accrual is settled before a setting that prices it changes
@@ -167,6 +171,8 @@ above it. Repay a loan down to one unit: the call is refused, or closes the loan
 part still meets the minimum. Close a large loan in parts and assert that every part leaves the account healthier and
 that the parts add up to the whole.
 
+**Only with.** `lending`
+
 **Raised by.** The section's lists; Auditmos `skills/audit-liquidation`, Pashov Audit Group.
 
 ### A loss the collateral cannot cover is booked at once, to a party the documents name
@@ -185,6 +191,8 @@ is written off in the same call, and the books say who carries it.
 model: no debt is left without collateral, the written-off amount reached the account the documents name, and what all
 lenders can withdraw together is at most what the contract holds. Repeat with an empty reserve. Then let two lenders
 leave in both orders: each is paid the same.
+
+**Only with.** `lending`
 
 **Raised by.** The section's lists; Auditmos `skills/audit-liquidation`, Pashov Audit Group.
 
@@ -205,6 +213,8 @@ gap: refused, in either order of the two setters. Fuzz partial liquidations of u
 reference model, that the health figure rises on every call that lands above the shortfall line, and that a second
 call is refused once the account is healthy.
 
+**Only with.** `lending`
+
 **Raised by.** The section's lists; Auditmos `skills/audit-unfair-liquidation`, SlowMist.
 
 ### Nobody gains by making a position unhealthy and closing it from another account
@@ -219,5 +229,7 @@ new one land, and takes the bonus with a second account, while the shortfall goe
 action, and liquidates itself through a second address, with borrowed funds too. Assert that the two addresses
 together hold no more than before, valued at a price they did not move. The control is a stranger's liquidation after
 a real move of the price: it pays its documented bonus.
+
+**Only with.** `lending`
 
 **Raised by.** The section's lists; SlowMist, Decurity, Auditmos `skills/audit-liquidation-calculation`.

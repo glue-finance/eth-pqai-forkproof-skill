@@ -56,6 +56,8 @@ destruction of its code included.
 **How to test it.** In the test that deploys, call every initialiser on the implementation address: refused. Call
 every other mutating entry point on it as a stranger: refused, or without any effect on a proxy.
 
+**Only with.** `proxy`, `clone`, `upgrade`, `initializer`
+
 **Raised by.** The section's lists.
 
 ### An initialiser runs once, and only for the deployer
@@ -103,6 +105,8 @@ contracts, or uses up a reserved gap by the wrong amount. Every later variable t
 and compare every view and every balance with the values from before. Then run every exit. Compare the two layouts
 mechanically in the release gate.
 
+**Only with.** `upgrade`
+
 **Raised by.** The section's lists.
 
 ### `delegatecall` reaches only code the deployment fixed
@@ -115,6 +119,8 @@ an address from its arguments. That code writes any storage word and sends any a
 **How to test it.** List every `delegatecall` of the source with the origin of its target. Each target is an
 immutable, a constant or a linked library. For any other, pass a hostile target that writes slot 0 and transfers a
 token, and assert the typed refusal.
+
+**Proved by.** `DELEG-1`
 
 **Raised by.** The section's lists.
 
@@ -130,6 +136,8 @@ forwards to a library: a function of the library whose selector equals one of th
 **How to test it.** List the selectors of both sides from the build output and assert that the two sets do not
 intersect. Call every function of the published interface through the proxy and assert that each one is answered.
 
+**Only with.** `upgrade`, `proxy`
+
 **Raised by.** The section's lists.
 
 ### An upgrade does not change what an immutable said
@@ -143,6 +151,8 @@ oracle or owner.
 
 **How to test it.** In the upgrade test, read every immutable through the proxy before and after, and assert that they
 are equal.
+
+**Only with.** `upgrade`
 
 **Raised by.** The section's lists.
 

@@ -249,8 +249,8 @@ function stepsOf(f, lines) {
     const t = F(c.to);
     if (!t) continue;
     if (c.kind === "modifier") add(c.line, "check", `passes through ${fnLink(c.to, t.name)}`);
-    else if (leaves(t)) add(c.line, "out", `${/view|pure/.test(t.mutability) ? "asks" : "calls"} another contract: ${fnLink(c.to)}`);
-    else add(c.line, "call", `runs ${fnLink(c.to, t.contract === f.contract ? t.name : t.short)}`);
+    else if (leaves(t)) add(c.line || f.endLine, "out", `${/view|pure/.test(t.mutability) ? "asks" : "calls"} another contract: ${fnLink(c.to)}${c.line ? "" : ` ${noLine(c)}`}`);
+    else add(c.line || f.endLine, "call", `runs ${fnLink(c.to, t.contract === f.contract ? t.name : t.short)}${c.line ? "" : ` ${noLine(c)}`}`);
   }
   for (const x of f.facts) if (["lowcall", "valuecall", "delegatecall"].includes(x.k)) add(x.line, "out", `${x.k === "valuecall" ? "sends the native coin" : `makes a low-level ${esc(x.op || "call")}`} to <code>${esc(x.to || "an address")}</code>`);
   for (const r of f.reverts) add(r.line, "check", `refuses with ${declLink(r.to)}${condition(r.line)}`);

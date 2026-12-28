@@ -16,7 +16,7 @@ function seqOf(root) {
       const inside = c.kind === "internal" || c.kind === "modifier" || (t.contract === f.contract && c.kind !== "external");
       const away = t.contractKind === "interface" && real === t;
       const to = inside ? here : away ? lane("out:" + t.contract, (D.index.contracts[t.contract] || {}).short || t.contract, "out") : homeOf(real);
-      if (!add({ from: here, to, depth, kind: c.kind === "modifier" ? "check" : away ? "out" : "call", text: `${inside && t.contract !== f.contract ? t.short : t.name || t.kind}${inside ? "" : "()"}`, href: `#/fn/${real.id}`, tip: `Line ${c.line}: ${f.short} ${c.kind === "modifier" ? "passes through" : "calls"} ${real.short}` })) return;
+      if (!add({ from: here, to, depth, kind: c.kind === "modifier" ? "check" : away ? "out" : "call", text: `${inside && t.contract !== f.contract ? t.short : t.name || t.kind}${inside ? "" : "()"}`, href: `#/fn/${real.id}`, tip: `${c.line ? `Line ${c.line}` : c.seen ? "Seen in a run" : "Written by hand"}: ${f.short} ${c.kind === "modifier" ? "passes through" : "calls"} ${real.short}` })) return;
       if (away || real.where === "lib") return;
       if (depth + 1 > SEQ.deep) { if (real.calls.length || real.writes.length) cut.depth = true; return; }
       walk(real, to, depth + 1, new Set([...path, c.to]));

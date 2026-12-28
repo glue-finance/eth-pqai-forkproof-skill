@@ -20,38 +20,64 @@ function docLink(from, href) {
   return D.index.files[p] ? codeHref(p, line ? +line[1] : 1) : null;
 }
 
-/* ── the page ── */
+/* ── the page: its numbers and charts first, and each long table as a list that opens on request (long.js) ── */
+const docTable = (head = [], cls = "") => [`<div class="card tablecard"><table${cls ? ` class="${cls}"` : ""}>${head.length ? `<thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead>` : ""}<tbody>`, "</tbody></table></div>"];
+const guaranteeRow = g => `<tr id="doc-${esc(g.id)}"><td class="mono" style="white-space:nowrap">${markDot(onGuarantee(g))}${esc(g.id)}<br>${placeOf(g.id)}</td><td>${lineOf(g.promise)}${canMark() ? `<details class="small mark-here" data-guarantee="${esc(g.id)}"><summary class="muted">Mark it</summary></details>` : ""}</td>
+      <td>${lineOf(g.held)} ${g.red ? st("serious", "!", "red") : ""}</td></tr>`;
+const invariantRow = i => `<tr id="doc-${esc(i.id)}"><td class="mono" style="white-space:nowrap">${nameLink(i.id) || esc(i.id)}<br>${placeOf(i.id)}</td><td>${lineOf(i.text)}</td><td class="small">${lineOf(i.campaign)}</td></tr>`;
+const openFinding = (f, at) => `<details class="fold" id="doc-${esc(f.id)}" ${at === f.id ? "open" : ""}><summary><span style="flex:1"><b style="font-weight:600">${esc(f.id)}. ${esc(f.title)}</b></span>${st(f.sev === "critical" || f.sev === "high" ? "critical" : f.sev === "medium" ? "serious" : "warning", "!", (f.sev || "no severity") + ", open")}</summary>
+      <div class="body doc">${renderMarkdown(f.body, LINKED)}<p>${placeOf(f.id)}</p></div></details>`;
+const closedFinding = f => `<tr id="doc-${esc(f.id)}"><td class="mono" style="white-space:nowrap">${esc(f.id)}<br>${placeOf(f.id)}</td><td>${esc(f.state)}</td><td>${lineOf(f.holds)}</td></tr>`;
+const limitRow = l => `<div class="item"><div class="head"><span class="title">${ticked(l.title)}</span>${placeOf(`limit:${D.docs.limits.indexOf(l)}`)}</div><p class="small" style="margin:4px 0 0">${lineOf(l.text)}</p></div>`;
+const docRow = x => `<tr><td style="width:300px"><a class="mono" href="#/doc/${enc(x.path)}">${esc(x.group === "audit" || x.group === "." ? x.path : x.path.split("/").pop())}</a></td><td>${esc(x.purpose || x.title)}</td><td class="num small muted">${x.lines.toLocaleString("en-US")} lines</td></tr>`;
+const refRow = x => `<tr><td style="width:340px"><a href="#/ref/${enc(x.path)}">${esc(x.title)}</a></td><td class="small">${esc(x.purpose)}</td></tr>`;
+
+/* how many tests hold each guarantee: a column each, or, where the columns would leave the page, a square each by that number */
+function guaranteePicture(gs) {
+  if (gs.length <= 24) return guaranteeBars();
+  const held = g => (g.tests || []).length, steps = [[0, 0, "No test named"], [1, 1, "One test"], [2, 3, "2 or 3 tests"], [4, 9, "4 to 9 tests"], [10, Infinity, "10 tests or more"]];
+  return wall(steps.map(([a, b, label]) => { const xs = gs.filter(g => held(g) >= a && held(g) <= b); return { label, n: xs.length, cells: xs.map(g => cell(g.red ? "serious" : a ? "held" : "none", `${g.id}. ${g.promise.length > 160 ? `${g.promise.slice(0, 160)}...` : g.promise} ${held(g) ? `Held by ${plural(held(g), "test")}` : "No test named"}${g.red ? ", red today" : ""}.`, `#/docs/${enc(g.id)}`)), show: xs.length }; }).filter(r => r.n))
+    + '<p class="small muted map-how">One square is one guarantee. Click it to read the promise.</p>';
+}
+
 function pageDocs(parts, m) {
-  const d = D.docs, open = d.findings.open, at = parts[1] || "";
+  const d = D.docs, open = d.findings.open, at = parts[1] || "", inv = d.invariants || [];
   const ledger = d.expected.find(e => e.path === docName("findings")), audited = ledger && ledger.exists && !ledger.placeholders;
-  const groups = grouped(d.docs, x => (x.group === "audit" ? "The audit documents" : x.group === "." ? "In the project's folder" : `${x.group}/`)).sort((a, b) => (b[0] === "The audit documents") - (a[0] === "The audit documents") || a[0].localeCompare(b[0]));
+  const folder = x => (x.group === "audit" ? "The audit documents" : x.group === "." ? "In the project's folder" : `${x.group}/`);
+  const files = grouped(d.docs, folder).sort((a, b) => (b[0] === "The audit documents") - (a[0] === "The audit documents") || a[0].localeCompare(b[0])).flatMap(g => g[1]);
+  const refs = d.refs.flatMap(g => g.files.map(x => ({ ...x, of: g.title }))), what = new Map(d.refs.map(g => [g.title, g.what]));
+  // a link to one row, or to one of the lists, opens the list where it stands
+  if (at === "guarantees" || at === "invariants" || at === "limits") longAt(at);
+  else if (at) for (const id of ["guarantees", "invariants", "findings-open", "findings-closed"]) longAt(id, at);
   m.innerHTML = `<div class="page">
     ${sectionTitle("docs", "Documents")}
     <p class="lead">The project's own audit documents, read live, and the skill's reference library. A name a document gives (a function, a test id) is looked up in the code: one that no longer exists is reported here.</p>
+    ${numbers([{ n: d.guarantees.length, label: d.guarantees.length === 1 ? "guarantee" : "guarantees", href: "#/docs/guarantees", tone: "checks" }, inv.length && { n: inv.length, label: inv.length === 1 ? "invariant" : "invariants", href: "#/docs/invariants", tone: "checks" },
+      { n: audited || open.length ? open.length : "\u2013", label: audited || open.length ? (open.length === 1 ? "open finding" : "open findings") : "findings: no audit recorded yet", href: "#/docs/findings", tone: open.length ? "fail" : "", tip: audited ? "" : "Nobody has recorded an audit yet: an empty list says nothing about the code." },
+      { n: d.limits.length, label: "trust assumptions and known limits", href: d.limits.length ? "#/docs/limits" : null }, { n: d.why.length, label: d.why.length === 1 ? "reason for the design" : "reasons for the design", href: "#/why", tone: "why" },
+      { n: d.docs.length, label: d.docs.length === 1 ? "document in the project" : "documents in the project", href: "#/docs/project" }, { n: refs.length, label: "documents in the reference library", href: "#/docs/library" }])}
     ${d.outOfStep.length ? `<div class="notice bad"><b>Out of step with the code:</b><ul style="margin:4px 0 0;padding-left:18px">${d.outOfStep.slice(0, 30).map(o => `<li>${lineOf(o)}</li>`).join("")}</ul>${d.outOfStep.length > 30 ? `<p class="small" style="margin:6px 0 0">and ${d.outOfStep.length - 30} more: <span class="mono">python3 scripts/check_docs.py .</span> prints them all.</p>` : ""}</div>` : ""}
     ${d.unlisted.length ? `<div class="notice">${esc(plural(d.unlisted.length, "entry point"))} that ${d.unlisted.length === 1 ? "changes" : "change"} state ${d.unlisted.length === 1 ? "has" : "have"} no row in section 3 of ${esc(docName("security"))}: ${d.unlisted.map(x => nameLink(x) || `<code>${esc(x)}</code>`).join(", ")}</div>` : ""}
     <h2>The audit documents</h2>
     <div style="margin-bottom:12px">${docCards()}</div>
-    <div class="grid g2 charts">${chartCard("How many tests hold each guarantee", "A guarantee is a promise in one sentence that a test can prove false", guaranteeBars())}
+    <div class="grid g2 charts">${chartCard("How many tests hold each guarantee", "A guarantee is a promise in one sentence that a test can prove false", guaranteePicture(d.guarantees))}
       ${chartCard("Findings, by severity", audited ? `Read from ${esc(docName("findings"))}` : "Nobody has recorded an audit yet: an empty list says nothing about the code", findingBars())}</div>
     <h2 id="doc-guarantees">Guarantees</h2>
-    <div class="card tablecard">${d.guarantees.length ? `<table class="promises"><thead><tr><th>Id</th><th>The promise</th><th>Held by</th></tr></thead><tbody>${d.guarantees.map(g => `<tr id="doc-${esc(g.id)}"><td class="mono" style="white-space:nowrap">${markDot(onGuarantee(g))}${esc(g.id)}<br>${placeOf(g.id)}</td><td>${lineOf(g.promise)}${canMark() ? `<details class="small mark-here" data-guarantee="${esc(g.id)}"><summary class="muted">Mark it</summary></details>` : ""}</td>
-      <td>${lineOf(g.held)} ${g.red ? st("serious", "!", "red") : ""}</td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:8px">None written yet. A guarantee is a promise in one sentence that a test can prove false.</p>'}</div>
-    ${(d.invariants || []).length ? `<h2>Invariants</h2><p class="lead">What is true after every call, whoever made it. A campaign calls the contracts at random and checks each one after every call.</p><div class="card tablecard"><table class="promises"><thead><tr><th>Id</th><th>What stays true</th><th>The campaign</th></tr></thead><tbody>${d.invariants.map(i => `<tr id="doc-${esc(i.id)}"><td class="mono" style="white-space:nowrap">${nameLink(i.id) || esc(i.id)}<br>${placeOf(i.id)}</td><td>${lineOf(i.text)}</td><td class="small">${lineOf(i.campaign)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${d.guarantees.length ? longList({ id: "guarantees", rows: d.guarantees, row: guaranteeRow, noun: ["guarantee", "guarantees"], text: g => `${g.id} ${g.promise} ${g.held}`, key: g => g.id, wrap: docTable(["Id", "The promise", "Held by"], "promises"), step: 25 }) : '<div class="card"><p class="muted" style="margin:0">None written yet. A guarantee is a promise in one sentence that a test can prove false.</p></div>'}
+    ${inv.length ? `<h2 id="doc-invariants">Invariants</h2><p class="lead">What is true after every call, whoever made it. A campaign calls the contracts at random and checks each one after every call.</p>${longList({ id: "invariants", rows: inv, row: invariantRow, noun: ["invariant", "invariants"], text: i => `${i.id} ${i.text} ${i.campaign}`, key: i => i.id, wrap: docTable(["Id", "What stays true", "The campaign"], "promises"), step: 25 })}` : ""}
     <h2 id="doc-findings">Findings</h2>
-    <div class="card">${open.length ? open.map(f => `<details class="fold" id="doc-${esc(f.id)}" ${at === f.id ? "open" : ""}><summary><span style="flex:1"><b style="font-weight:600">${esc(f.id)}. ${esc(f.title)}</b></span>${st(f.sev === "critical" || f.sev === "high" ? "critical" : f.sev === "medium" ? "serious" : "warning", "!", (f.sev || "no severity") + ", open")}</summary>
-      <div class="body doc">${renderMarkdown(f.body, LINKED)}<p>${placeOf(f.id)}</p></div></details>`).join("") : audited ? st("good", OKG, "No finding is open.") : st("quiet", "-", "None written, and nobody has recorded an audit yet: an empty list says nothing about the code.")}
-      ${d.findings.closed.length ? `<div class="scroll"><table style="margin-top:10px"><thead><tr><th>Closed</th><th>State</th><th>What holds today</th></tr></thead><tbody>${d.findings.closed.map(f => `<tr id="doc-${esc(f.id)}"><td class="mono" style="white-space:nowrap">${esc(f.id)}<br>${placeOf(f.id)}</td><td>${esc(f.state)}</td><td>${lineOf(f.holds)}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>
-    ${d.limits.length ? `<h2 id="doc-limits">Trust assumptions and known limits</h2><p class="lead">What the design accepts, and who is trusted with what. A behaviour written here is not a finding.</p><div class="card">${d.limits.map((l, i) => `<div class="item"><div class="head"><span class="title">${ticked(l.title)}</span>${placeOf(`limit:${i}`)}</div><p class="small" style="margin:4px 0 0">${lineOf(l.text)}</p></div>`).join("")}</div>` : ""}
+    ${open.length ? longList({ id: "findings-open", rows: open, row: f => openFinding(f, at), noun: ["open finding", "open findings"], text: f => `${f.id} ${f.title} ${f.sev || ""} ${f.body}`, key: f => f.id, wrap: ['<div class="card">', "</div>"], first: 12 }) : `<div class="card">${audited ? st("good", OKG, "No finding is open.") : st("quiet", "-", "None written, and nobody has recorded an audit yet: an empty list says nothing about the code.")}</div>`}
+    ${longList({ id: "findings-closed", rows: d.findings.closed, row: closedFinding, noun: ["closed finding", "closed findings"], text: f => `${f.id} ${f.state} ${f.holds}`, key: f => f.id, wrap: docTable(["Closed", "State", "What holds today"]), step: 50 })}
+    ${d.limits.length ? `<h2 id="doc-limits">Trust assumptions and known limits</h2><p class="lead">What the design accepts, and who is trusted with what. A behaviour written here is not a finding.</p>${longList({ id: "limits", rows: d.limits, row: limitRow, noun: ["limit", "limits"], find: "Find an assumption or a limit", text: l => `${l.title} ${l.text}`, wrap: ['<div class="card">', "</div>"], step: 50 })}` : ""}
     <h2>Why it is built this way</h2>
     <div class="card">${d.why.length ? `<a href="#/why">${plural(d.why.length, "reason")}, each with what goes wrong without it</a>` : `<span class="muted">No reason is written yet in ${esc(docName("why"))}.</span>`}</div>
-    <h2>Every document of the project</h2>
-    ${groups.map(([name, xs]) => `${groups.length > 1 ? `<h3>${esc(name)} <span class="muted small">${xs.length}</span></h3>` : ""}<div class="card tablecard"><table><tbody>${xs.map(x => `<tr><td style="width:300px"><a class="mono" href="#/doc/${enc(x.path)}">${esc(x.group === "audit" || x.group === "." ? x.path : x.path.split("/").pop())}</a></td><td>${esc(x.purpose || x.title)}</td><td class="num small muted">${x.lines.toLocaleString("en-US")} lines</td></tr>`).join("")}</tbody></table></div>`).join("") || '<div class="card"><span class="muted">No Markdown file in the project.</span></div>'}
-    <h2>The reference library</h2>
+    <h2 id="doc-project">Every document of the project</h2>
+    ${longList({ id: "project-docs", rows: files, row: docRow, noun: ["document", "documents"], text: x => `${x.path} ${x.title} ${x.purpose}`, wrap: docTable(), by: folder, head: (name, xs) => `${plural(xs.reduce((n, x) => n + x.lines, 0), "line")}` }) || '<div class="card"><span class="muted">No Markdown file in the project.</span></div>'}
+    <h2 id="doc-library">The reference library</h2>
     <p class="lead">What the skill knows, by subject. These files ship with the skill; they are the same ones an agent reads.</p>
-    ${d.refs.map(g => `<h3>${esc(g.title)} <span class="muted" style="font-weight:400">${esc(g.what)}</span></h3><div class="card tablecard"><table><tbody>${g.files.map(x => `<tr><td style="width:340px"><a href="#/ref/${enc(x.path)}">${esc(x.title)}</a></td><td class="small">${esc(x.purpose)}</td></tr>`).join("")}</tbody></table></div>`).join("")}
+    ${longList({ id: "library", rows: refs, row: refRow, noun: ["document", "documents"], text: x => `${x.title} ${x.purpose} ${x.of}`, wrap: docTable(), by: x => x.of, head: name => esc(what.get(name)) })}
   </div>`;
-  if (at) requestAnimationFrame(() => { const row = document.getElementById(`doc-${at}`); if (row) { row.scrollIntoView({ block: row.tagName === "TR" ? "center" : "start" }); row.classList.add("found"); } });
+  if (at) requestAnimationFrame(() => { const row = document.getElementById(`doc-${at}`); if (row) { row.scrollIntoView({ block: row.tagName === "TR" ? "center" : "start" }); if (row.tagName !== "H2") row.classList.add("found"); } });
 }
 document.addEventListener("toggle", e => {                      // the marks of a guarantee open where it stands
   const d = e.target, g = d.dataset && d.dataset.guarantee && d.open && D.docs.guarantees.find(x => x.id === d.dataset.guarantee);

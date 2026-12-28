@@ -17,11 +17,18 @@ Each row gets one verdict:
   OPEN FINDING    it is false today: the row names the finding of audit/FINDINGS.md
 
 One row `all` answers a whole topic, when the app has nothing the topic is about. This file reads and compares; it writes nothing.
+
+A row with no answer in the document can still be answered: by the code itself, when it has no trace of what the row is about
+or when an audit check looks for exactly that (rowanswers.py). Such a row needs no line in the document. A written answer
+always comes first and is never dropped: when the code says the same, the page shows both.
 """
 import glob
 import json
 import os
 import re
+
+import rowanswers
+import rowtests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(os.path.dirname(HERE))
@@ -58,6 +65,8 @@ TOPICS = {
     "tests": ("The tests", "", ""),
     "docs": ("Documents, comments and events", "", ""),
 }
+# two lines of a class of the sweep: the features it needs (features.py), and the audit checks that find exactly it
+ONLY, PROVED = re.compile(r"(?m)^\*\*Only with\.\*\* (.+)$"), re.compile(r"(?m)^\*\*Proved by\.\*\* (.+)$")
 ALL = re.compile(r"(?i)^(all|the whole (topic|file)|whole (topic|file))$")
 
 
@@ -96,8 +105,9 @@ def sweep():
                 how = re.search(r"(?s)\*\*How to test it\.\*\*\s*(.*?)(?=\n\s*\n|\Z)", body)
                 first = what.group(1)
                 clean = lambda s: re.sub(r"\s+", " ", re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s or "")).strip()
+                tags = {field: re.findall(r"`([^`]+)`", m.group(1)) for field, m in (("needs", ONLY.search(body)), ("proved_by", PROVED.search(body))) if m}
                 rows.append({"id": f"C{key}-{sum(r['topic'] == key for r in rows) + 1}", "topic": key, "check": parts[i].lstrip("# ").strip(), "says": clean(first),
-                             "try": clean(how.group(1)) if how else "", "from": "references/audit/bug-classes/" + name, "class": key})
+                             "try": clean(how.group(1)) if how else "", "from": "references/audit/bug-classes/" + name, "class": key, **tags})
     return {"key": "sweep", "firm": "Forkproof's own sweep", "sources": [], "rows": rows, "topics": topics}
 
 
@@ -215,8 +225,14 @@ def judge(value, tests, findings, why, prefix="F", names=None):
     return ""
 
 
-def run(index, project):
-    """Every list with this project's answers. `problems` are answers that do not stand; `open` counts rows with no answer."""
+def run(index, project, checks=None, dep=None):
+    """Every list with this project's answers. `problems` are answers that do not stand; `open` counts rows with no answer.
+
+    With the whole index, and what checks.py and depend.py read from it, the code answers the rows it can (`auto`: the
+    answers, one for each kind of row; a row names its own in `key`). `byCode` counts the rows that only the code answers.
+    Without them (a caller that has only the tests) every such row stays open, and `read` is false."""
+    code = rowanswers.Rows(index, project, checks, dep) if checks is not None and dep is not None and index.get("functions") else None
+    near = None                                     # the tests, made ready when the first open row asks for some
     tests = known_tests(index.get("tests", [])) if index.get("testsOk", True) else None
     prefix = project.finding
     names = {"findings": project.doc("findings"), "why": project.doc("why"), "security": project.doc("security")}
@@ -224,13 +240,13 @@ def run(index, project):
     findings = set(re.findall(r"\b" + re.escape(prefix) + r"-\d+", (_read(os.path.join(project.root, names["findings"])) or "")
                               + (_read(os.path.join(project.root, names["security"])) or "")))
     why = set(re.findall(r"\bWHY-\d+", _read(os.path.join(project.root, names["why"])) or ""))
-    code = "\n".join(re.sub(r"(?s)/\*.*?\*/|//[^\n]*", "", _read(p if os.path.isabs(p) else os.path.join(project.root, p)) or "") for p in project.sources(project.src))
-    out = {"lists": [], "problems": []}
+    source = "\n".join(re.sub(r"(?s)/\*.*?\*/|//[^\n]*", "", _read(p if os.path.isabs(p) else os.path.join(project.root, p)) or "") for p in project.sources(project.src))
+    out = {"lists": [], "problems": [], "read": code is not None}
     for lst in every():
         rel = path_of(lst, project)
         text = _read(os.path.join(project.root, rel))
         got, unknown = answers(lst, text) if text is not None else ({}, [])
-        bad, rows, count = [], [], {v: 0 for v in list(VERDICTS.values()) + ["open"]}
+        bad, rows, count, alone_ids = [], [], {v: 0 for v in list(VERDICTS.values()) + ["open"]}, []
         faults = {k: judge(v, tests, findings, why, prefix, names) for k, v in got.items() if v[0]}
         for k in got:
             if k.startswith("all:") and not faults.get(k):
@@ -247,20 +263,45 @@ def run(index, project):
             k = r["id"] if v and v[0] else "all:" + r["topic"]
             v = got.get(k)
             state = VERDICTS.get(v[0]) if v and v[0] and not faults.get(k) else "open"
+            key = code.key(r) if code else ""
+            alone = state == "open" and not (v and v[0]) and bool(key and code.keys[key]["state"])
+            if alone:                               # nobody wrote an answer, and the code gives one
+                state = code.keys[key]["state"]
+                alone_ids.append(r["id"])
             count[state] += 1
             if text is not None:
+                more = {"key": key} if key else {}
+                if alone:
+                    more["byCode"] = True
+                elif state == "open":
+                    more["listed"] = r["id"] in got
+                    near = near or (rowtests.Tests(index, code) if code else None)
+                    tests_ = near.propose(r) if near else []
+                    more.update({"propose": tests_} if tests_ else {})
                 rows.append({**{x: r[x] for x in ("id", "topic", "check", "from", "class")}, "try": r["try"] or r.get("says", ""), "state": state,
-                             "tests": _names(v[1]) if v and state in ("safe", "new") else [], "why": v[2] if v and state != "open" else ""})
-        hints = {} if lst["key"] == "sweep" else {t: TOPICS[t][2] for t in ordered(lst) if TOPICS[t][1] and not re.search(TOPICS[t][1], code, re.I)}
+                             "tests": _names(v[1]) if v and state in ("safe", "new") else [], "why": v[2] if v and state != "open" and not alone else "", **more})
+        hints = {} if lst["key"] == "sweep" else {t: TOPICS[t][2] for t in ordered(lst) if TOPICS[t][1] and not re.search(TOPICS[t][1], source, re.I)}
         out["problems"] += bad
-        out["lists"].append({"key": lst["key"], "firm": lst["firm"], "file": rel, "started": text is not None, "count": count, "total": len(lst["rows"]),
+        out["lists"].append({"key": lst["key"], "firm": lst["firm"], "file": rel, "started": text is not None, "count": count, "byCode": len(alone_ids),
+                             # a list that was not started has no rows here: these are the ones it will not have to ask
+                             "alone": alone_ids if text is None else [], "total": len(lst["rows"]),
                              "sources": lst["sources"], "topics": [{"key": t, "title": title_of(lst, t), "none": hints.get(t, "")} for t in ordered(lst)], "rows": rows,
                              "problems": bad})
     began = [x for x in out["lists"] if x["started"] and x["key"] != "sweep"]
     out["summary"] = {"lists": len(out["lists"]) - 1, "started": len(began), "answered": sum(x["total"] - x["count"]["open"] for x in out["lists"] if x["started"]),
                       "total": sum(x["total"] for x in out["lists"] if x["started"]), "open": sum(x["count"]["open"] for x in out["lists"] if x["started"]),
-                      "sweep": out["lists"][0]["started"], "all": sum(x["total"] for x in out["lists"])}
+                      "sweep": out["lists"][0]["started"], "all": sum(x["total"] for x in out["lists"]),
+                      "byCode": sum(x["byCode"] for x in out["lists"] if x["started"]), "byCodeAll": sum(x["byCode"] for x in out["lists"])}
+    out["auto"] = code.keys if code else {}
     return out
+
+
+def settle(docs, state, project):
+    """The sweep's document has as many parts without an answer as the lists count: what the code answers is none."""
+    sweep_ = state["lists"][0]
+    for d in docs["docs"] + docs["expected"]:
+        if d["path"] == project.doc("sweep") and sweep_["started"]:
+            d["placeholders"] = sweep_["count"]["open"]
 
 
 def link(src, path=""):
@@ -283,10 +324,16 @@ def index_text(state, project=None):
             src = "<br>".join(f"[{s['repo']}]({link(s)}) `{s['commit'][:7]}`, {s['licence']}" for s in x["sources"]) or "the skill's bug classes"
             out.append(f"| [{x['firm']}]({file}) | " + " | ".join(map(str, row_)) + f" | {src} |")
     out.append("| **All** | " + " | ".join(f"**{n}**" for n in total) + " |  |")
+    alone = sum(x["byCode"] for x in state["lists"] if x["started"])
+    if alone:
+        out += ["", f"{alone:,} of these rows have no answer in the files, because the code answers them: it has no trace of what the row is about, or an",
+                "audit check looks for exactly that and finds nothing. The review app shows each one with its proof, on its page \"Auditors\"."]
     return "\n".join(out) + "\n"
 
 
 def index_problem(project, state):
+    if not state["read"]:                           # the counts of the lists need the code, and it was not read
+        return False
     folder = folder_of(project)
     have = _read(os.path.join(project.root, folder, "README.md"))
     return have is not None and have != index_text(state, project) and f"{folder}/README.md: its counts are not the counts of the lists: run `auditors.py --index`"

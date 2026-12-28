@@ -19,6 +19,7 @@ const COMMANDS = {
   review: ["review.py", "open the review app on your project (add --report to print it as text)"],
   init: ["init.py", "set your project up: rules, test kit, audit documents (add --dry-run to look first)"],
   plan: ["test_plan.py", "the test plan of your contracts (add --next for the next step)"],
+  "run-tests": ["run_tests.py", "run your tests with forge and keep what they really did, for the test plan (add --plan to see which, and run none)"],
   forks: ["roadmap_ties.py", "the coming changes of Ethereum that touch your code and have no answer"],
   website: ["website.py", "write the review as a website into your project's folder forkproof/"],
   "check-docs": ["check_docs.py", "the documents that no longer match the code"],

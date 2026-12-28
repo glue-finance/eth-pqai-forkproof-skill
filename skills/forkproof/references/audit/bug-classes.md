@@ -22,19 +22,23 @@ attack is known. A block says:
 | **How it breaks.** | concrete shapes of the bug, with neutral examples |
 | **A design that removes it.** | present where a design makes the class impossible instead of guarding against it; look at it before you add a guard |
 | **How to test it.** | what to set up, what to assert exactly, and what the honest control measures |
+| **Only with.** | present where the class cannot apply to an app without one of the features it names (`app/server/features.py` holds them). While the code has no trace of any of them, the code answers the class with "does not apply" |
+| **Proved by.** | present where an audit check of the app finds exactly the places the class asks for. While the check finds none, or each one has a written answer, the check answers the class |
 | **Raised by.** | the firms whose lists raise the class: "The section's lists" are the firms named at the top of the file, "This skill" means that no firm's checklist is cited for it, "No single firm cited" means that the class sits in the area of those lists and no firm is named for this exact shape |
 
 ## How to run it
 
-`python3 <skill>/scripts/auditors.py <project> --start sweep` writes the record, `audit/SWEEP.md`, with one row for every class
-of files 01 to 17, 19 and 20. `--next` prints the next classes without an answer, with what to try for each, and `--check`
-refuses an answer that names a test or a finding that does not exist. The review app shows the record on its page
-"Auditors".
+`python3 <skill>/scripts/auditors.py <project> --start sweep` writes the record, `audit/SWEEP.md`, with one row for
+every class of files 01 to 17, 19 and 20 that the code does not answer by itself
+([external-checklists.md](external-checklists.md), section 3). `--next` prints the next classes without an answer,
+with what to try for each, and `--check` refuses an answer that names a test or a finding that does not exist. The
+review app shows the record on its page "Auditors".
 
 1. **Start from the entry-point map** ([method.md](method.md), section 5). A class is checked against real functions,
    not against a general impression of the code.
 2. **Read the "Applies when" line of every file below.** For a file that does not apply, write one row in its table:
-   `all`, `N/A`, and the reason ("no signature is ever checked: every entry point authorises by `msg.sender`").
+   `all`, `N/A`, and the reason ("no signature is ever checked: every entry point authorises by `msg.sender`"). A class
+   that the code answers by itself needs no row.
 3. **In a file that applies, walk every class.** For each one do exactly one of these:
    - name the test that already holds the property, after you have read that test and seen that it would turn red if
      the property broke;
@@ -49,7 +53,8 @@ refuses an answer that names a test or a finding that does not exist. The review
 6. **Check the siblings.** When a class breaks in one place, search the whole tree for the same shape before you go on
    ([bug-classes/18-method-classes.md](bug-classes/18-method-classes.md)).
 7. **Do it again for what changed.** A new entry point, a new kind of asset, a new role or a new external call opens
-   again every file whose "applies when" it touches.
+   again every file whose "applies when" it touches. The classes that the code had answered open again by themselves;
+   `--next` names the line where the feature was found, and `--start` writes their rows.
 
 The record is one a second reader can check:
 
