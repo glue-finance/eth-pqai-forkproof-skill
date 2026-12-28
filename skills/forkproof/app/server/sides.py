@@ -1,10 +1,10 @@
-"""What `direct.py`, `loss.py` and `publishes.py` read of the whole code, once, while the index is built.
+"""What `loss.py` and `publishes.py` read of the whole code, once, while the index is built.
 
-The indexer calls `read` one time, at the end of its walk, because each of the three questions needs the values of every
+The indexer calls `read` one time, at the end of its walk, because each of the two questions needs the values of every
 file together: an argument is followed into the function that uses it, a total into the call that adds to it. What comes
-back is plain data that is kept with the index; the three modules then answer from it with their own `run(index, dep)`.
+back is plain data that is kept with the index; the two modules then answer from it with their own `run(index, dep)`.
 
-`Sides` holds what the three share: the functions anybody can call on a contract of the project, inherited ones included
+`Sides` holds what the two share: the functions anybody can call on a contract of the project, inherited ones included
 (`doors`), the ones that only read (`views`), what a call pays out and takes in, and which stored values anybody can read
 back, through which function.
 """
@@ -514,18 +514,17 @@ class Sides(terms.Values):
 
 
 def read(asts, files, decls, functions, contracts, impls, who, where, conditions, runtime, entry):
-    import direct
     import loss
     import publishes
     try:
         s = Sides(asts, files, decls, functions, impls, who, where, conditions, runtime)
-        return {"direct": direct.read(s), "loss": loss.read(s), "publishes": publishes.read(s)}
-    except RecursionError:                                        # each of the three then says that it was not decided
+        return {"loss": loss.read(s), "publishes": publishes.read(s)}
+    except RecursionError:                                        # each of the two then says that it was not decided
         return {"stopped": "the calls of this code go deeper than it follows"}
     except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:      # and the rest of the review stands
         return {"stopped": f"the code has a shape it does not know ({type(e).__name__}: {e})"[:200]}
 
 
 def stopped(index):
-    """Why nothing was kept: the sentence each of the three answers gives then."""
+    """Why nothing was kept: the sentence each of the two answers gives then."""
     return f"The reader stopped before the end: {(index.get('sides') or {}).get('stopped') or 'the index holds nothing for this question'}."

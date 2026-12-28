@@ -7,12 +7,12 @@
 .loader .overline { color: var(--pink); }
 
 /* the mark, with the logo's three colours going round it */
-.orbit { position: relative; flex: none; display: grid; place-items: center; width: 132px; height: 132px; }
-.orbit img { position: relative; z-index: 1; filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--green) 45%, transparent)); animation: breathe 2.6s ease-in-out infinite; }
-.orbit i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
-.orbit i:nth-of-type(1) { border-top-color: var(--blue); border-right-color: color-mix(in srgb, var(--blue) 35%, transparent); animation: turn 1.5s linear infinite; }
-.orbit i:nth-of-type(2) { inset: 12px; border-bottom-color: var(--pink); border-left-color: color-mix(in srgb, var(--pink) 35%, transparent); animation: turn 2.2s linear infinite reverse; }
-.orbit i:nth-of-type(3) { inset: 24px; border-top-color: var(--green); border-left-color: color-mix(in srgb, var(--green) 35%, transparent); animation: turn 3.1s linear infinite; }
+.loader-top .orbit { position: relative; flex: none; display: grid; place-items: center; width: 132px; height: 132px; }
+.loader-top .orbit img { position: relative; z-index: 1; filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--green) 45%, transparent)); animation: breathe 2.6s ease-in-out infinite; }
+.loader-top .orbit i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; }
+.loader-top .orbit i:nth-of-type(1) { border-top-color: var(--blue); border-right-color: color-mix(in srgb, var(--blue) 35%, transparent); animation: turn 1.5s linear infinite; }
+.loader-top .orbit i:nth-of-type(2) { inset: 12px; border-bottom-color: var(--pink); border-left-color: color-mix(in srgb, var(--pink) 35%, transparent); animation: turn 2.2s linear infinite reverse; }
+.loader-top .orbit i:nth-of-type(3) { inset: 24px; border-top-color: var(--green); border-left-color: color-mix(in srgb, var(--green) 35%, transparent); animation: turn 3.1s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { transform: scale(1.06); } }
 @keyframes slide { from { transform: translateX(-110%); } to { transform: translateX(340%); } }
@@ -53,5 +53,5 @@
 #before svg { margin-right: 8px; vertical-align: -3px; color: var(--pink); }
 .before-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: transparent; }
 
-@media (max-width: 640px) { .loader-top { flex-direction: column; align-items: flex-start; gap: 14px; } .orbit { width: 96px; height: 96px; } .loader-time .muted { margin-left: 0; } }
+@media (max-width: 640px) { .loader-top { flex-direction: column; align-items: flex-start; gap: 14px; } .loader-top .orbit { width: 96px; height: 96px; } .loader-time .muted { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .loader-bar.open i, .mini.open i, .before-bar.open b { animation: none; width: 100% !important; opacity: .35; } }

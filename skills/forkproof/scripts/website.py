@@ -26,6 +26,9 @@ It refuses, and names why:
   - when something is open that helps an attacker more than a reader: a finding in audit/FINDINGS.md, a rule that is
     broken with no answer, an answer marked as an issue. Close it first. `--publish-open` goes on all the same, and the
     site then names what was open on its first page.
+
+What the project decided to keep (an accepted finding, a broken rule with a written reason) stops nothing, and the first
+page names it: a reader who trusts the code with money is told what was found and left in it.
 """
 import argparse
 import datetime
@@ -37,6 +40,8 @@ import shutil
 import sys
 
 from _common import SKILL, open_project, read, write
+import answered
+import crops
 import docs
 import indexer
 import others
@@ -92,8 +97,8 @@ def documents(project):
 
 def inputs(project, files, documents_):
     """{path: SHA-256} of everything the site is made from. The website is out of date when one of them changed."""
-    paths = list(files) + list(documents_)
-    for folder, wanted in ((".forkproof", r"^(?!marks\.json$).*\.json$|^tour\.md$"), (os.path.join("test", "roadmap"), r"\.json$"), (os.path.join("audit", "gas"), r"\.(json|txt)$"), ("", r"^(foundry\.toml|remappings\.txt|hardhat\.config\.[jt]s|(un)?licen[sc]e.*|copying.*)$")):
+    paths = list(files) + list(documents_) + crops.licence_names(project.root)
+    for folder, wanted in ((".forkproof", r"^(?!marks\.json$).*\.json$|^tour\.md$"), (os.path.join("test", "roadmap"), r"\.json$"), (os.path.join("audit", "gas"), r"\.(json|txt)$"), ("", r"^(foundry\.toml|remappings\.txt|hardhat\.config\.[jt]s)$")):
         base = os.path.join(project.root, folder)
         for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
             if re.search(wanted, name, re.I) and os.path.isfile(os.path.join(base, name)):
@@ -130,6 +135,13 @@ def still_open(data):
         elif h["sev"] == "fail" and not (a and not a.get("stale") and a.get("state") == "ok"):
             out.append(f"{at}, a rule that is broken and has no answer")
     return out
+
+
+def left_in(data):
+    """What was found and stays in the code because the project decided so: the accepted findings, and the broken rules with a reason."""
+    F = data["docs"]["findings"]
+    return [f"finding {f.get('id', '')} ({f.get('title', '') or 'no title'}" + (f"; {f['sev']}" if f.get("sev") else "") + "), accepted" for f in F.get("accepted") or []] \
+        + [f"{h['rule']} at {h['short'] or h['contract'] or h['file']}, a broken rule with a written reason" for h in data["checks"]["hits"] if answered.excused(h)]
 
 
 def scrub(text, project):
@@ -222,7 +234,7 @@ def build(project, out, a):
     pr["root"] = pr["name"]
     ix["builtAt"] = today.isoformat()
     about = {"version": data["version"], "made": f"{today.day} {today.strftime('%B %Y')}", "commit": pr.get("commit") or "", "changed": bool(pr.get("dirty")),
-             "home": HOME, "open": opened}
+             "home": HOME, "open": opened, "kept": left_in(data)}
 
     texts, table = {}, {}
     data.update(stamp="", token="", projectId="")

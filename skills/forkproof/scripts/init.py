@@ -25,8 +25,8 @@ What it writes:
                              `not answered yet`
   test/roadmap/ties.json     an empty answer file for Ethereum's coming changes
   .forkproof/         version.json (the version of the skill these files are written with), config.json and
-                             dependencies.json (what the app needs that no contract shows, and the CROPS questions
-                             only a person can answer)
+                             dependencies.json (the parts outside the chain the contracts need and do not show, the
+                             projects whose contracts they use, and the CROPS questions the AI answers by reading)
   .forkproof/cache/skill     where this copy of the skill is on this machine, for scripts/check.sh; git ignores it
   .gitignore                 the lines for local proofs, build folders (forge's own two included), the app's cache and
                              the agents' log
@@ -72,7 +72,8 @@ read the rules in `.claude/rules/` whose names start with `fp-`:
 
 - `fp-contract-conventions.md`: how the contracts are written (one body for one job, typed errors, measured
   transfers, nothing that reads gas, rounding against the caller).
-- `fp-tests-never-fix.md`: a test task records a finding and stops; a fix starts only when its owner asks for it.
+- `fp-tests-never-fix.md`: a test task records a finding and stops, a fix starts only when its owner asks for it, and no
+  finding is hidden or softened because somebody asks.
 - `fp-docs-in-step.md`: which documents change with which code, and the check to run before a change is done.
 - `fp-one-reading.md`: every sentence written for a person has one reading.
 - `fp-decisions.md`: a choice is put to its owner with its context, each option's cost, and a recommendation.
@@ -293,16 +294,20 @@ def main():
                      "(`update.py --apply`) before you go on")
     cfg = {"src": project.src, "test": project.test, "sizeLimits": "eip-170"}
     put(os.path.join(".forkproof", "config.json"), text=json.dumps(cfg, indent=2) + "\n")
-    deps = {"about": "What this app needs in order to run that no contract shows: a website, an indexer, a bot, a server, "
-                     "a bridge, a multisig. One entry each. Set `complete` to true once the list names every such part: "
-                     "an empty list then says that people can use the app with nothing but the chain. See "
-                     "references/design/onchain-offchain.md of the forkproof skill.",
-            "complete": False,
+    deps = {"about": "What the contracts need and do not show by themselves: somebody who presses a step, a service that sends a message or a "
+                     "price, the holders behind a key. One entry each, with its kind. This file is about the contracts of this project and nothing "
+                     "else. The AI that runs the forkproof skill fills it in after reading the code; the review app shows it and asks nobody. The "
+                     "kinds and the shape of an entry are in references/design/onchain-offchain.md of the skill.",
             "dependencies": [],
-            "aboutCrops": "The CROPS questions only a person can answer. `answer` is yes, partly or no, with its reason in "
-                          "`why`; `since` is the day the code went live, written 2026-03-01. An empty one stays \"not known "
-                          "yet\". The other questions and their shapes are in references/design/crops.md, section 5.",
-            "crops": {"O-PUBLIC": {"answer": "", "why": ""}, "S-AGE": {"since": "", "why": ""}}}
+            "aboutProjects": "The projects whose contracts this one uses. Forkproof names the ones the folder proves; the others are listed by "
+                             "`review.py . --left`. One entry: {\"name\": \"Uniswap v4\", \"source\": \"https://github.com/...\", \"contracts\": [\"IPoolManager\"], "
+                             "\"why\": \"what shows that it is this project\", \"by\": \"who found it\"}.",
+            "projects": [],
+            "aboutCrops": "Answers to the CROPS questions the scan could not decide, by question id. One answer: {\"answer\": \"yes, partly or no\", \"why\": "
+                          "\"what the code does\", \"lines\": [\"src/File.sol:12\"], \"by\": \"the name of the AI, or: the builder\"}. An answer that is better "
+                          "than what the scan reads counts only with the lines that were read, and never when the code shows a no. "
+                          "references/design/crops.md, section 5.",
+            "crops": {}}
     put(os.path.join(".forkproof", "dependencies.json"), text=json.dumps(deps, indent=2) + "\n")
 
     gi_path = os.path.join(root, ".gitignore")

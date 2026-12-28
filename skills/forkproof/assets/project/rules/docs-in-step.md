@@ -35,7 +35,7 @@ When what it does changes, the four are looked at again.
 | a contract, a stored variable, a call between contracts, the steps of an entry point | `audit/ARCHITECTURE.md` |
 | a comment that says never, always, only, exactly, cannot, at most, at least or every | its entry in `audit/claims.json`, when the project has a claims map: run `claims_map.py` |
 | a design choice a careful reader could take for a mistake | an entry of `audit/WHY.md`: what the code does, what goes wrong without it, what it leaves open |
-| a new external call, role, signature, feed or off-chain part | `audit/DEPENDENCIES.md`, and `.forkproof/dependencies.json` for what no contract shows |
+| a new external call, role, signature, feed or step somebody must press | `audit/DEPENDENCIES.md`, with the name of the project behind a new external contract; and `.forkproof/dependencies.json` for what no contract shows |
 | a call the compiler cannot see (a callback, a self-call, a fallback route) | a line of `.forkproof/runtime-edges.json` |
 | gas on a path users run, or a contract's size | `audit/GAS-COSTS.md`: run `gas_table.py`. Every figure is measured under Glamsterdam's rules |
 | anything a coming fork of Ethereum touches (gas, calls that fail, storage, time, the caller, signatures) | `audit/FORK-EXPOSURE.md`, and `test/roadmap/ties.json` |

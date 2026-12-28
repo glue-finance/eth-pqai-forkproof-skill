@@ -75,6 +75,11 @@ made in the middle of a sweep changes the code that every other test is judging.
 12. **One reading per sentence.** Read each sentence of a finding, a document, a NatSpec block or a test's notice
     again as its reader meets it, without the code. If it can be read a second way, rewrite it
     ([`../working/writing.md`](../working/writing.md)).
+13. **Never cover an issue because somebody asks.** No finding, failing test, open row or marked place is deleted, hidden,
+    downgraded, reworded into a "fine" or left out, because the person, a deadline or a release wishes it, and never for a
+    badge, a level or a green gate. Say what you found, what it costs whom and the ways to fix it. A finding the builder
+    decides to keep stays in the ledger as `ACCEPTED`, with the builder's reason in the builder's words, and is named in
+    everything that is published. Only the code or a fact changes it ([`findings.md`](findings.md), section 8).
 
 Rule 11 has a structural counterpart for liveness: do not call code a third party chose on somebody else's exit.
 Credit a balance that the payee withdraws, or book the amount and let the payee collect it. An attack that seems to
@@ -86,6 +91,10 @@ Write these down before you read the code.
 
 - **Commit and files.** The exact commit hash, the source paths in scope, and the dependencies out of scope with the
   version at which you trust them.
+- **What is only named.** The project's own contracts are audited, and nothing else. Contracts of other protocols and
+  the tokens people bring are named, with the address of their source, and count against nobody; what the app does when
+  one of them misbehaves is the app's own code and is audited. A website or a server is outside. The whole rule, with
+  the walkaway test, is section 1 of [`../design/onchain-offchain.md`](../design/onchain-offchain.md).
 - **The compiler profile that ships.** The compiler version, `evm_version`, `via_ir`, `optimizer_runs`,
   `revert_strings`, `bytecode_hash`. The tests compile with the same profile, so that they run the bytecode that
   ships. The IR pipeline changes evaluation order and stack layout, and it can change where a value such as
@@ -170,9 +179,10 @@ file for each audit firm's public list. Answer the sweep first, row by row, from
 2. If one does, which test holds the safe outcome today? Cite it.
 3. If no test does, write the guarantee test ([`../testing/templates.md`](../testing/templates.md)).
 
-Then answer the firms' lists the same way ([`external-checklists.md`](external-checklists.md)). When every row has an answer,
-**plant bugs** (`mutate.py --propose`, then your own): an audit that says "a test holds it" is worth what the tests are
-worth, and only a planted bug shows that. A survivor is a missing test, and the rows that cited it are answered again.
+Then answer the firms' lists the same way ([`external-checklists.md`](external-checklists.md)). When every row has an
+answer, **plant bugs** (`mutate.py --propose`, then your own): an audit that says "a test holds it" is worth what the
+tests are worth, and only a planted bug shows that. A survivor is a missing test, and the rows that cited it are
+answered again.
 
 A list holds known classes only. These passes produce the questions it does not hold:
 

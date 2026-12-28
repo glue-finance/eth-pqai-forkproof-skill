@@ -1,4 +1,3 @@
 /* What the website adds to the app's own style. */
 .site-note { margin: 14px 2px 20px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
-.site-answer { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--good); }
 .example-note, .compact-build span { display: none !important; }

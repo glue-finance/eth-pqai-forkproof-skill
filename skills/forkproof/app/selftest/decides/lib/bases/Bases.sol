@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/* A base contract kept in a folder of dependencies. Its code runs as the contract's own, and the reader that follows a
-   key's values holds no body of it: only what a function is declared to be (`pure`, `view`, or able to write). */
+/* A base contract kept in a folder of dependencies. Its code runs as the contract's own, so a value a key writes is
+   followed into it like into any other function. */
 abstract contract Ledgered {
     mapping(address => uint256) public units;
     uint256 public made;
@@ -18,15 +18,14 @@ abstract contract Ledgered {
         return amount * bps / 10_000;
     }
 
-    /// A modifier with an argument: whether it refuses on it is in a body the reader does not hold.
+    /// A modifier with an argument: it refuses above it.
     modifier under(uint256 most, uint256 amount) {
         require(amount <= most, "over");
         _;
     }
 }
 
-/* A base contract of a dependency with a modifier named like a role. The reader holds no body of it, so the name is
-   all it has: the modifier stays a role, whatever its body does. */
+/* A base contract of a dependency with a modifier that lets one address in. */
 abstract contract Chaired {
     address public chair = msg.sender;
 

@@ -1,0 +1,14 @@
+/* The projects whose contracts this app works with (depends.js), on the pages "CROPS" and "Map". */
+.dep .title a { color: inherit; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 3px; }
+.dep .title a:hover { color: var(--link); text-decoration-color: currentColor; }
+.dep > p { margin: 6px 0 0; }
+.dep .kv { margin: 10px 0 0; }
+.dep .kv dd { overflow-wrap: anywhere; }
+.dep .proof { margin: 0; } .dep dd > details.small { margin-top: 0; }
+.dep-more { display: inline; } .dep-more > summary { display: inline-block; margin-left: 6px; }
+.dep-more[open] > summary { display: block; margin: 4px 0; }
+.deps-built { margin-top: 24px; } .deps-built > p { margin: 0 0 10px; }
+.deps.quiet { background: none; box-shadow: none; } .deps.quiet .title { font-size: 14px; }
+/* the line of the Overview, under the counts of the banner */
+.facts > a { display: flex; align-items: center; gap: 8px; flex-basis: 100%; color: inherit; } .facts > a svg { color: #8ea8ff; }
+@media (max-width: 720px) { .dep .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dep .kv dd { margin-bottom: 8px; } }

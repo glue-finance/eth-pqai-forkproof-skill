@@ -1,23 +1,10 @@
-/* Under three questions of CROPS (sides.js): the commands of a way out, the limits on a loss, the fields of an event. */
+/* Under two questions of CROPS (sides.js): the limits on a loss, and the fields of an event. */
 .told { margin: 0 10px 0 36px; padding-bottom: 12px; font-size: 13px; }
 .told h5 { font: 620 13px/1.4 var(--sans); margin: 12px 0 4px; }
 .told p { margin: 0 0 6px; }
 .told .st i { width: 13px; font: 700 10px/1 var(--sans); color: inherit; }
-.told-way { border-top: 1px solid var(--line); }
-.told-way > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 7px 0; }
-.told-way > summary .mono { overflow-wrap: anywhere; }
-.told-body { padding: 0 0 10px; }
-.told-body p > a.mono { overflow-wrap: anywhere; }
-.told-args { list-style: none; margin: 0 0 8px; padding: 0; }
-.told-args li { display: grid; grid-template-columns: minmax(90px, 32%) minmax(0, 1fr); gap: 2px 12px; padding: 4px 0; overflow-wrap: anywhere; }
-.told-args .stuck b { color: var(--warning); }
-.told-cmd { position: relative; }
-.told-cmd pre { margin: 0; padding: 11px 13px 44px; overflow-x: auto; white-space: pre; line-height: 1.65; color: var(--ink); background: var(--plane); border: 1px solid var(--line); border-radius: 8px; }
-.told-cmd .btn { position: absolute; right: 7px; bottom: 7px; padding: 4px 11px; }
-.told-say { color: var(--k-comment); }
-.told-words { margin-top: 10px !important; }
 .told-rows { list-style: none; margin: 0; padding: 0; }
 .told-rows > li, .told-rows details > li { border-top: 1px solid var(--line); padding: 9px 0; }
 .told-rows ul { margin: 0 0 6px; padding-left: 18px; }
 .told-more > summary { padding: 8px 0; color: var(--link); }
-@media (max-width: 700px) { .told { margin: 0 6px 0 8px; } .told-args li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .told { margin: 0 6px 0 8px; } }

@@ -1,0 +1,12 @@
+{
+ "about": "Written by hand for the self-test: there is no such repository. The app compares these names with the files here.",
+ "repository": "https://example.org/makers/shield",
+ "checked": "2026-01-02",
+ "open": true,
+ "branch": "main",
+ "commit": "0123456789abcdef0123456789abcdef01234567",
+ "folder": "",
+ "files": {
+  "src/Shield.sol": "2b34dd6d532e0240e56b27eb338a1a8888feb287"
+ }
+}

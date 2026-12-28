@@ -14,8 +14,8 @@ function lineFrom(i) {
   const t = i.test != null ? testNamed(i.test) : "";
   if (i.by === "run") return `<div class="line-from">${originChip("run")}<span class="small muted">in ${t}${andMore(i.more)}</span></div>`;
   const note = { loose: `In a run it happened in ${t}, and that test does not ask for it.`,
-    helper: `In a run a contract of the tests got this error, in ${t}, which names it. Read that test first.`,
-    unseen: "The kept run did not show it: read the test that names it." }[i.note];
+    helper: `In a run a contract of the tests got this error, in ${t}, which names it.`,
+    unseen: "A test names it, and the kept run did not show it." }[i.note];
   return `<div class="line-from"><span class="from-source" title="Read in the source of the tests: no run showed it.">read in the source</span>${note ? `<span class="small muted">${note}</span>` : ""}</div>`;
 }
 

@@ -9,13 +9,16 @@
 .origin-ai { --o: var(--warning); } .origin-builder { --o: var(--ink); }
 .proofbox { margin: 8px 0 2px; padding: 9px 12px; border-left: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); background: color-mix(in srgb, var(--blue) 4%, transparent); border-radius: 0 8px 8px 0; }
 .proofbox.stuck { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 6%, transparent); }
-.proofbox .st { margin-left: 6px; }
 .proof-sentence { margin: 6px 0 4px; }
 ol.proof { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 ol.proof li { margin: 3px 0; }
 ol.proof .codeline { display: block; margin-top: 2px; }
 
-/* One question several places of the audit checks wait for (asks.js). */
+/* The answer somebody wrote about a place, on the page "Audit checks" (asks.js); one the code outgrew is set back. */
+.written { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--axis); }
+.written p { margin: 0 0 3px; } .written.stale > p:first-child { color: var(--ink2); }
+
+/* One reading that settles several places of the audit checks (asks.js). */
 .card.ask { margin-bottom: 12px; border-color: color-mix(in srgb, var(--warning) 38%, var(--line)); }
 .ask-words { margin: 9px 0 6px; font-weight: 580; font-size: 15px; }
 .ask-places { margin: 8px 0 0; padding-left: 18px; columns: 2 330px; column-gap: 28px; }

@@ -6,9 +6,9 @@ ICONS_MORE.auditors = "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Zm5.4-2.1L2
 
 const ANSWER = {                                             // state: [the word of the document, what it means, its sign]
   safe: ["Already safe", "a test of the project holds it", "\u2713"], new: ["New coverage", "it holds, and a test was written for it", "+"],
-  read: ["Read", "no test can say it: somebody read the code and wrote what it shows", "i"], design: ["By design", "it does not hold, on purpose, with the reason", "~"],
+  read: ["Read", "no test can say it: the code was read, and what it shows is written down", "i"], design: ["By design", "it does not hold, on purpose, with the reason", "~"],
   na: ["Does not apply", "the app has no such thing", "\u2212"], finding: ["Open finding", "it is false today, and the finding is written", "!"],
-  open: ["No answer yet", "nobody answered this row", ""],
+  open: ["No answer yet", "nobody has read this row for the project yet", ""],
 };
 Object.entries(ANSWER).forEach(([k, a]) => { CELL["a-" + k] = a[2]; });
 const ANSWER_KEY = key(Object.entries(ANSWER).map(([k, a]) => ["a-" + k, a[0]]));
@@ -31,7 +31,7 @@ const sourceOf = (x, r) => {
 function auditorRow(x, r, tests) {
   const named = r.tests.map(t => { const at = tests.get(t); return at ? `<a class="mono" href="${codeHref(at.file, at.line)}">${esc(t)}</a>` : `<span class="mono">${esc(t)}</span>`; }).join(", ");
   return `<details class="fold aud" id="aud-${esc(r.id)}"><summary><i class="cell a-${r.state}">${ANSWER[r.state][2]}</i><span class="rule-id">${esc(r.id)}</span><span class="aud-check">${esc(r.check)}</span><span class="aud-say">${esc(ANSWER[r.state][0])}</span>${autoChip(r)}</summary>
-    <div class="body">${named ? `<p><b>Held by</b> ${named}</p>` : ""}${r.why ? `<p>${ticked(r.why)}</p>` : ""}${r.state === "open" ? `<p class="muted">No answer yet. Write it in <span class="mono">${esc(x.file)}</span>.</p>` : ""}${autoAnswer(x, r, tests)}
+    <div class="body">${named ? `<p><b>Held by</b> ${named}</p>` : ""}${r.why ? `<p>${ticked(r.why)}</p>` : ""}${r.state === "open" ? `<p class="muted">Not read yet.</p>` : ""}${autoAnswer(x, r, tests)}
       <p class="small"><b>What to try:</b> ${ticked(r.try)}</p><p class="small muted">${sourceOf(x, r)}</p></div></details>`;
 }
 
@@ -51,11 +51,11 @@ function pageAuditors(parts, m) {
   if (goal || !filters.some(([k]) => k === AUD_STATE)) AUD_STATE = "all";
   const rows = cur ? cur.rows.filter(r => AUD_STATE === "all" || r.state === AUD_STATE) : [], subject = cur ? new Map(cur.topics.map((t, i) => [t.key, [i, t.title.replace(/^\d+ /, "")]])) : null;
   if (goal) longAt(`auditors-${cur.key}-all`, goal.id);
-  const card = x => `<div class="card aud-firm"><h3>${esc(x.firm)}</h3><p class="small muted">${plural(x.total, "row")}${x.byCode ? `, ${x.byCode} of them answered by the code` : ""}${x.sources.map(q => ` \u00b7 <a href="https://github.com/${esc(q.repo)}/tree/${esc(q.commit)}" target="_blank" rel="noopener noreferrer">${esc(q.repo)}</a>`).join("")}</p><p class="small mono">npx forkproof auditors --start ${esc(x.key)}</p></div>`;
+  const card = x => `<div class="card aud-firm"><h3>${esc(x.firm)}</h3><p class="small muted">${plural(x.total, "row")}${x.byCode ? `, ${x.byCode} of them answered by the code` : ""}${x.sources.map(q => ` \u00b7 <a href="https://github.com/${esc(q.repo)}/tree/${esc(q.commit)}" target="_blank" rel="noopener noreferrer">${esc(q.repo)}</a>`).join("")}</p></div>`;
   m.innerHTML = `<div class="page">
     ${sectionTitle("auditors", "Auditors")}
     <p class="lead">Audit firms publish what they look for. Forkproof brings the questions of ${A.lists.length - 1} of them into the project, beside its own list of ${sweep.total} classes of bugs, and every row gets an answer.
-      <b>None of these firms saw or reviewed this project:</b> the questions are theirs, the answers are the builder's, or the code's own where it can give one.</p>
+      <b>None of these firms saw or reviewed this project:</b> the questions are theirs, and the answers are written in this project's own files, or come from its code where the code can give one.</p>
     <div class="grid g4">
       <div class="card tile" data-tone="checks"><div class="label">${icon("auditors")}<span>Rows answered</span></div><div class="value">${s.answered} of ${s.total}</div><div class="sub">${begun.length ? `in ${plural(begun.length, "list")}${s.byCode ? `, ${s.byCode} by the code alone` : ""}` : "no list is started yet"}</div></div>
       <div class="card tile" data-tone="tests"><div class="label">${icon("tests")}<span>Held by a test</span></div><div class="value">${held}</div><div class="sub">${n("new")} of them by a test written for the row</div></div>
@@ -70,7 +70,7 @@ function pageAuditors(parts, m) {
     <p class="small muted">The answers stand in <a href="#/doc/${enc(cur.file)}">${esc(cur.file)}</a>.${cur.sources.map(q => ` Source: <a href="https://github.com/${esc(q.repo)}/tree/${esc(q.commit)}" target="_blank" rel="noopener noreferrer">${esc(q.repo)}</a> at commit <span class="mono">${esc(q.commit.slice(0, 7))}</span>, licence: ${esc(q.licence)}.`).join("")}</p>
     ${longList({ id: `auditors-${cur.key}-${AUD_STATE}`, rows: rows.filter(r => subject.has(r.topic)).sort((a, b) => subject.get(a.topic)[0] - subject.get(b.topic)[0]), row: r => auditorRow(cur, r, tests), noun: ["row", "rows"], find: "Find a row", key: r => r.id,
       text: r => `${r.id} ${r.check} ${r.why || ""} ${r.try} ${r.tests.join(" ")} ${ANSWER[r.state][0]} ${subject.get(r.topic)[1]}`, by: r => r.topic, title: k => esc(subject.get(k)[1]), head: (k, rs) => topicBar(rs), wrap: ['<div class="card">', "</div>"] }) || `<div class="card">${st("quiet", "-", "No row in this view.")}</div>`}` : ""}
-    ${later.length ? `<h2>${begun.length ? "Lists not started" : "The lists"}</h2><p class="lead">Your AI starts them with <span class="mono">npx forkproof auditors --start</span> and answers them row by row. Each row then names a test, a reason or a finding.</p><div class="grid g3">${later.map(card).join("")}</div>` : ""}
+    ${later.length ? `<h2>${begun.length ? "Lists not started" : "The lists"}</h2><p class="lead">No row of ${later.length === 1 ? "this list" : "these lists"} is read yet. The AI that runs Forkproof goes through a list row by row, and each row then names a test, a reason or a finding.</p><div class="grid g3">${later.map(card).join("")}</div>` : ""}
   </div>`;
   m.querySelectorAll("[data-aud]").forEach(b => b.addEventListener("click", () => { AUD_STATE = "all"; location.hash = `#/auditors/${b.dataset.aud}`; }));
   m.querySelectorAll("[data-audstate]").forEach(b => b.addEventListener("click", () => { AUD_STATE = b.dataset.audstate; pageAuditors([parts[0], AUD_LIST], m); }));

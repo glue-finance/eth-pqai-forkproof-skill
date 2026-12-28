@@ -4,8 +4,8 @@ pragma solidity ^0.8.24;
 import {Ledgered} from "../lib/bases/Bases.sol";
 
 /* Fixtures for one rule: a value a key writes that goes into code inherited from a folder of dependencies.
-   The reader holds no body of that code. A function that cannot write (`pure`, `view`) hands back what it was given, and
-   the value is followed on. A function that can write is a step nobody followed: the answer is "not decided", with the line. */
+   That code is the contract's own. A function that cannot write (`pure`, `view`) hands back what it was given, and
+   the value is followed on. A function that can write is followed too, and so is a modifier that refuses. */
 
 interface ICoin2 {
     function transfer(address to, uint256 amount) external returns (bool);
@@ -43,7 +43,7 @@ contract Figured is Ledgered {
 }
 
 /// DANGEROUS: the same number goes into an inherited function that CAN write: every call of a user makes units for the
-/// steward, sized by the steward's own number. Nothing is concluded from the lines of this file alone.
+/// steward, sized by the steward's own number. The lines that say so stand in the inherited file.
 contract Granted is Ledgered {
     address public immutable steward;
     ICoin2 public immutable coin;
@@ -79,7 +79,7 @@ contract Granted is Ledgered {
     }
 }
 
-/// DANGEROUS: the number is handed to an inherited modifier: whether a user's call is refused on it is not followed.
+/// DANGEROUS: the number is handed to an inherited modifier, which refuses above it: the steward can hold a way out.
 contract Gated is Ledgered {
     address public immutable steward;
     ICoin2 public immutable coin;

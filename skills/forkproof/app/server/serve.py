@@ -16,11 +16,13 @@ computer. It asks one address outside, GitHub's, and only when the reader names 
   GET  /api/marks        the reader's own marks and the code they started from (.forkproof/marks.json, server/marks.py)
   GET  /api/run          how far the run of the tests is that a click started (server/runner.py)
   GET  /api/find?q=      the lines of the contracts, the tests and the documents that hold these words (server/find.py)
-  POST /api/answer       the reader's answer to a check: written to .forkproof/review.json in the project
   POST /api/mark         one mark of the reader (checked, a question, wrong) with its note: written to .forkproof/marks.json
   POST /api/baseline     the code as it is now becomes the one the Changes page compares with: written to the same file
   POST /api/run          start a run of the project's own tests, or stop the one that runs
   POST /api/leave        the example closes, because a real project takes its address; any other project refuses
+
+No page asks for an answer, and no address here takes one. The AI that runs the skill reads what the code leaves open and
+writes what it found with `review.py --answer` (`write_answer`), or into the project's own files.
 
 The project is read in the background, never inside a request. A page that opens before the first reading ends waits for
 it and draws its steps. When the app starts on a project it has shown before, it serves the review of that time at once,
@@ -61,9 +63,9 @@ import others
 import passages
 import plan
 import progress
+import public
 import roadmap
 import runner
-import saying
 import tour
 import versions
 
@@ -94,19 +96,20 @@ def build_all(project, index=None, say=None):
     r = roadmap.run(index, project, dc, c["hits"])
     say.say("the test plan")
     p = plan.run(index, project, d, r, dc)
-    say.say("the CROPS level")
-    cr = crops.run(index, project, d, c, dc, r)
-    say.say("gas")
-    g = gas.run(index, project, r, c)
-    say.say("the auditors' lists, the reasons and the tour")
+    say.say("the auditors' lists")
     au = firmlists.run(index, project, c, d)
     firmlists.settle(dc, au, project)
+    say.say("the CROPS level")
+    cr = crops.run(index, project, d, c, dc, r, au)             # the lists say whether the project's own audit is answered to its end
+    say.say("gas")
+    g = gas.run(index, project, r, c)
+    say.say("the reasons and the tour")
     # the pages read the answers, with their lines: the working tables behind them (every value followed) stay here
     shown = {k: v for k, v in index.items() if k not in ("follow", "powers")}
     return {"ok": True, "version": VERSION, "example": is_example(project), "sample": is_sample(index), "index": shown,
             "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": au,
             "passages": passages.run(index, project, dc), "tour": tour.run(index, project), "versions": versions.run(project),
-            "origins": origin.KINDS, "say": saying.lines(project, [q for x in cr["properties"] for q in x["questions"]])}
+            "origins": origin.KINDS}
 
 
 def is_example(project):
@@ -171,9 +174,10 @@ class State:
         p = self.project
         t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p), folder.stamp(p))    # and the files the folder's answers rest on
         for extra in (os.path.join(p.root, ".forkproof", "review.json"), os.path.join(p.root, ".forkproof", "dependencies.json"),
-                      os.path.join(p.root, versions.STAMP),
+                      os.path.join(p.root, versions.STAMP), os.path.join(p.root, public.FILE),
                       os.path.join(p.root, ".gitignore"), os.path.join(APP, "knowledge", "checks.json"), os.path.join(APP, "knowledge", "dependencies.json"),
-                      os.path.join(APP, "knowledge", "crops.json"), os.path.join(p.root, "LICENSE"), os.path.join(p.root, "script"), os.path.join(p.root, "scripts")):
+                      os.path.join(APP, "knowledge", "crops.json"), os.path.join(p.root, "script"), os.path.join(p.root, "scripts"),
+                      *(os.path.join(p.root, n) for n in crops.licence_names(p.root))):
             try:
                 t = max(t, os.path.getmtime(extra))
             except OSError:
@@ -252,17 +256,9 @@ class State:
         now = self.progress.snapshot()
         return {"stamp": self._served, "projectId": self.id, "marks": marks.stamp(self.project), "reading": now if now["reading"] else None}
 
-    def answer(self, body):
-        with self.lock:
-            return write_answer(self.project, body)
-
     def mark(self, body):
         with self.lock:
             return marks.write(self.project, body)
-
-    def say(self, body):
-        with self.lock:
-            return saying.write(self.project, body)
 
     def baseline(self, body):
         with self.lock:
@@ -288,8 +284,8 @@ def run_tests(state, body):
 
 
 def write_answer(project, body):
-    """Write one answer to a check into .forkproof/review.json: the one writer, for the page and for
-    `review.py --answer`. `by` says who wrote it when it was not written in the page."""
+    """Write one answer to a check into .forkproof/review.json: the one writer, for `review.py --answer` and `--answers`. `by`
+    says who wrote it."""
     key = str(body.get("key", ""))[:400]
     state = body.get("state", "")
     if not key or state not in ("ok", "issue", ""):
@@ -410,7 +406,7 @@ def handler_for(state, port):
                 self._send(200, {"ok": True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return None
-            writers = {"/api/answer": state.answer, "/api/mark": state.mark, "/api/baseline": state.baseline, "/api/say": state.say,
+            writers = {"/api/mark": state.mark, "/api/baseline": state.baseline,
                        "/api/run": lambda body: run_tests(state, body)}
             if path not in writers and path != "/api/import":
                 return self._send(404, {"ok": False, "error": "not found"})

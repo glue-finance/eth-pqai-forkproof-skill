@@ -20,7 +20,6 @@
     if (u.pathname === "/api/stamp") return new Promise(() => {});          // a finished copy: nothing to wait for
     if (["/api/marks", "/api/mark", "/api/baseline"].includes(u.pathname)) return answer({ ok: false, error: "This is a published copy. Marks are kept by the review app on the reader's own computer." });
     if (u.pathname === "/api/find") return answer({ ok: false, error: "This is a published copy: it finds names, and does not search the text of the files." });
-    if (u.pathname === "/api/answer") return answer({ ok: false, error: "This is a published copy. Answers are written in the review app on the builder's computer." });
     const name = S.map[u.pathname.replace("/api/", "") + ":" + path];
     if (!name) return answer({ ok: false, error: "it is not part of this copy" });
     try { return answer(await load(name)); } catch (e) { return answer({ ok: false, error: e.message }); }
@@ -35,6 +34,7 @@
     link.href = a.home; link.target = "_blank"; link.rel = "noopener";
     p.append(link, ". The project made it about itself: it is not an independent audit.");
     if (a.open.length) p.append(` Open when it was made: ${a.open.join("; ")}.`);
+    if ((a.kept || []).length) p.append(` Found, and left in the code by the project's decision: ${a.kept.join("; ")}.`);
     return p;
   }
   function fit() {
@@ -46,10 +46,6 @@
     }
     const page = document.querySelector("#main > .page.overview, #main > .page:has(> .banner)");
     if (page && !page.querySelector(".site-note")) (page.querySelector(".banner") || page.firstElementChild).after(note());
-    for (const box of document.querySelectorAll("#main .answer")) {        // the form of an answer, as the sentence it holds
-      const said = (box.querySelector("textarea")?.defaultValue || "").trim();
-      box.replaceWith(...(said ? [el("p", "site-answer", said)] : []));
-    }
   }
   document.addEventListener("DOMContentLoaded", () => {
     new MutationObserver(fit).observe(document.querySelector("#main"), { childList: true, subtree: true });

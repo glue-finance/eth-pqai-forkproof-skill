@@ -1,5 +1,5 @@
 {
- "about": "The kinds of thing an app can depend on, for the on-chain / off-chain map. `class` places a kind on the ladder: `chain` = another contract's code on the same chain; `offchain` = data or work that comes from outside the chain; `key` = a private key or a vote held outside the chain decides; `declared` = a part of the app outside the contracts, which no scan of the contracts can see and the builder writes down in .forkproof/dependencies.json. Each kind says what it means, what stops when it stops, what it can do to users, and how to harden or remove it. The detection of each kind is in server/depend.py.",
+ "about": "The kinds of thing an app can depend on, for the on-chain / off-chain map. `class` places a kind on the ladder: `chain` = a contract of another project it works with, on the same chain, which is no part of this review and is never counted against the app; `offchain` = data or work that comes from outside the chain; `key` = a private key or a vote held outside the chain decides. Each kind says what it means, what stops when it stops, what it can do to users, and how to harden or remove it. The detection of each kind is in server/depend.py.",
  "classes": [
   {
    "id": "self",
@@ -8,8 +8,8 @@
   },
   {
    "id": "chain",
-   "title": "Other contracts on the chain",
-   "text": "Runs fully on-chain, but calls code somebody else wrote. That code's rules (a pause, a blocklist, an upgrade) become part of this app."
+   "title": "Contracts of other projects",
+   "text": "A token people bring, a pool, a market: the app works with them and is not made of them. They are named here so that the calls can be read, and nothing is counted against the app for what their own code does."
   },
   {
    "id": "offchain",
@@ -20,11 +20,6 @@
    "id": "key",
    "title": "Off-chain keys",
    "text": "Somebody holding a key (a person, a multisig, a vote) can change the rules, stop the app or change its code."
-  },
-  {
-   "id": "declared",
-   "title": "Outside the contracts",
-   "text": "Parts of the app that are not contracts at all: a website, an indexer, a server, files on IPFS. The contracts run without them; people may not be able to use the contracts without them."
   }
  ],
  "kinds": [
@@ -33,8 +28,8 @@
    "class": "chain",
    "title": "Tokens it holds or moves",
    "means": "The app calls a token's own code. A token is a program: it can keep a part of a transfer, refuse an address, pause, change its balances, or be upgraded by its issuer.",
-   "stops": "A token that refuses or pauses stops every path that moves it. It should stop only its own paths, never somebody else's.",
-   "power": "The token's issuer can freeze or seize what the app holds of that token, when the token has those powers.",
+   "stops": "A token that refuses or pauses stops the calls that move that token, and that is no weakness of the app. The calls about other tokens go on: a token that can stop one of those shows a mistake in the app.",
+   "power": "Over the app, none. Some issuers can freeze or seize their own token wherever it is kept: that is the choice of whoever brings that token, and no part of this review.",
    "harden": "Book what arrived, measured. Read a balance strictly where value is priced. Aim the hostile tokens of the test kit at every entry point that moves value. Say in the documents which token behaviours are supported.",
    "ref": "references/design/tokens.md"
   },
@@ -44,7 +39,7 @@
    "title": "Another protocol's contracts",
    "means": "The app calls a contract it does not control: a pool, a lending market, a vault, a router, a registry.",
    "stops": "If that contract is paused, upgraded, drained or out of liquidity, the paths that call it fail or return less.",
-   "power": "Whoever governs that protocol inherits a say over this app's funds that pass through it.",
+   "power": "Over the app's own rules, none. Whoever governs that protocol decides about that protocol: its review is theirs, and no part of this one.",
    "harden": "Check what comes back, measured. Decide before the call whether to make it. Keep exits independent of it where possible. Write the trust assumption down.",
    "ref": "references/design/onchain-offchain.md"
   },
@@ -144,7 +139,7 @@
    "title": "A privileged role",
    "means": "Some entry points only answer one address: an owner, an admin, a guardian. That address is a key held outside the chain.",
    "stops": "If the key is lost, those settings can never change again. If the role was meant to act in an emergency, nobody can.",
-   "power": "Exactly what the gated entry points can do. Read each one and write the worst case down.",
+   "power": "Exactly what the gated entry points can do, no more and no less.",
    "harden": "Give the role the least it needs. Bound every setting in code. Decide whether the role can move, and if it can, hand it over in two steps (offer, accept). Keep users' exits out of its reach. Say in the documents what it can and cannot do.",
    "ref": "references/audit/bug-classes/15-centralisation-and-settings.md"
   },
@@ -177,66 +172,6 @@
    "power": "The block's proposer chooses the time inside a small window. A rule that turns on one exact second can be played by a few seconds.",
    "harden": "Use seconds, never block counts. Do not let a few seconds decide a large value.",
    "ref": "references/forks/forkproof-rules.md"
-  },
-  {
-   "id": "frontend",
-   "class": "declared",
-   "title": "A website or app",
-   "means": "People reach the contracts through an interface somebody hosts.",
-   "stops": "If the site is down or taken over, people who cannot call the contracts by hand are locked out or misled.",
-   "power": "The interface builds the transaction the user signs.",
-   "harden": "Publish the interface's source and a way to run it locally. Document the direct calls for every exit.",
-   "ref": "references/design/onchain-offchain.md"
-  },
-  {
-   "id": "indexer",
-   "class": "declared",
-   "title": "An indexer or a database",
-   "means": "The interface, a bot or a tree builder reads the chain's history through an indexing service.",
-   "stops": "Views that need history go stale or blank; a proof or a list that is built from it cannot be built.",
-   "power": "It can show wrong figures.",
-   "harden": "Emit every state change as an event from one address, so that anyone can rebuild the same index. Give every answer a contract needs as a read on the contract itself.",
-   "ref": "references/design/onchain-offchain.md"
-  },
-  {
-   "id": "server",
-   "class": "declared",
-   "title": "A server or a bot of the project",
-   "means": "A program the project runs signs, relays, prices, matches or presses.",
-   "stops": "Whatever only it can do.",
-   "power": "Whatever its key can do on-chain.",
-   "harden": "Make its on-chain power as small as a stranger's. Let anyone run it. Say what happens in each entry point while it is down.",
-   "ref": "references/design/onchain-offchain.md"
-  },
-  {
-   "id": "rpc",
-   "class": "declared",
-   "title": "A node provider (RPC)",
-   "means": "The interface, the bots and most wallets reach the chain through a node somebody else runs.",
-   "stops": "While it is down or refuses the app's requests, the interface shows nothing and sends nothing, although the contracts run.",
-   "power": "It can censor a request, answer with old state, and see every address and call that goes through it.",
-   "harden": "Let the user choose the node. Do not build the interface on one provider's private API. Document how to make each exit call through any node.",
-   "ref": "references/design/onchain-offchain.md"
-  },
-  {
-   "id": "sequencer",
-   "class": "declared",
-   "title": "The operator of the chain itself (a rollup's sequencer and its keys)",
-   "means": "On a rollup one operator usually orders the transactions, and a set of keys can upgrade the rollup's own contracts.",
-   "stops": "While the sequencer is down nobody transacts in the usual way; a feed's price stops moving, and time-based rules keep running against users who cannot act.",
-   "power": "It can delay or reorder transactions. The upgrade keys can change the rules of the chain under the app.",
-   "harden": "Say which chain the app runs on and who operates it. Where a price feed reports the sequencer's state, read it and give users time after a restart. Do not let a short outage cost a user a deadline.",
-   "ref": "references/design/onchain-offchain.md"
-  },
-  {
-   "id": "storage",
-   "class": "declared",
-   "title": "Files kept off-chain",
-   "means": "Metadata, images or documents the contracts point to (IPFS, a web server).",
-   "stops": "What the pointer shows, when the file is gone.",
-   "power": "A mutable pointer can be changed by its owner.",
-   "harden": "Content-address what must not change, or build it on-chain.",
-   "ref": "references/design/onchain-offchain.md"
   }
  ]
 }

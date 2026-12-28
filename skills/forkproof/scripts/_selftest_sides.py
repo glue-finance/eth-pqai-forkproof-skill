@@ -1,7 +1,7 @@
-"""The part of `selftest.py` that tries three questions of CROPS the contracts answer by themselves: a way out with no website
-(`direct.py`), the largest loss the code states (`loss.py`), and what the events say beyond the call (`publishes.py`).
+"""The part of `selftest.py` that tries two questions of CROPS the contracts answer by themselves: the largest loss the code
+states (`loss.py`), and what the events say beyond the call (`publishes.py`).
 
-The small contracts are `Ways.sol`, `Limits.sol` and `Notes.sol` of `app/selftest/decides`. Each rule has a contract where
+The small contracts are `Limits.sol`, `Notes.sol` and `Ways.sol` of `app/selftest/decides`. Each rule has a contract where
 the automatic answer is right, and one that looks the same and must still be reported. All of them are in one project, so
 an answer is asked for one contract at a time.
 """
@@ -13,25 +13,21 @@ import sys
 from _common import SKILL
 import compiler
 import depend
-import direct
 import indexer
 import loss
 import publishes
 
 ROOT = os.path.join(SKILL, "app", "selftest", "decides")
-LOGS = 'cast logs "{0}" "" $ME --address ${1} --from-block $FROM --rpc-url $RPC'
-SEND = "cast send ${0} {1} --account $ACCOUNT --rpc-url $RPC"
 
 
 def _only(index, contract):
-    """What was kept of one contract of the project, in the shape the three modules read."""
+    """What was kept of one contract of the project, in the shape `loss.py` reads."""
     kept = index["sides"]
-    d, l = kept["direct"], kept["loss"]
-    mine = [w for w in d["ways"] if w["contract"] == contract]
-    ids = {w["fn"] for w in mine}
+    l = kept["loss"]
     rows = lambda k: [x for x in l[k] if x[1].split(".")[0] == contract]
+    ids = {x[0] for k in ("in", "out") for x in rows(k)}
     apart = [dict(a, out=[f for f in a["out"] if f in ids]) for a in l["apart"]]
-    return dict(index, sides={"direct": {"ways": mine}, "publishes": kept["publishes"],
+    return dict(index, sides={"publishes": kept["publishes"],
                               "loss": {"in": rows("in"), "out": rows("out"), "limits": [x for x in l["limits"] if set(x["calls"]) & ids], "apart": [a for a in apart if a["out"]]}})
 
 
@@ -39,10 +35,10 @@ def run(bad):
     before = len(bad)
     index = indexer.build(compiler.Project(ROOT))
     if not index.get("ok"):
-        bad.append("the fixture of the three answers of CROPS does not compile: " + str(index.get("errors", [])[:2]))
+        bad.append("the fixture of the two answers of CROPS does not compile: " + str(index.get("errors", [])[:2]))
         return
     if "publishes" not in (index.get("sides") or {}):
-        bad.append("the index keeps nothing for `direct.py`, `loss.py` and `publishes.py`: " + str((index.get("sides") or {}).get("stopped")))
+        bad.append("the index keeps nothing for `loss.py` and `publishes.py`: " + str((index.get("sides") or {}).get("stopped")))
         return
     dep = depend.run(index, compiler.Project(ROOT))
 
@@ -50,56 +46,13 @@ def run(bad):
         if got != must:
             bad.append(f"answered by the code, {what}: {got!r}, and it must be {must!r}")
 
-    _ways(index, dep, want)
     _limits(index, dep, want)
     _fields(index, dep, want)
     _lost_numbers(want)
     _same_words(want)
     if len(bad) == before:
-        print("ok    three questions of CROPS answered by the code: a way out is written as commands only when every argument is placed, a "
-              "limit counts only when a line refuses, an event is reported only for what the call did not show")
-
-
-def _ways(index, dep, want):
-    """A way out is written in full, or the argument nobody can read on the chain is named."""
-    ask = lambda c: direct.run(_only(index, c), dep)
-
-    # right: a stored balance, a receiver, a time, a choice
-    r = ask("Till")
-    want("a till that shows what each person put in", (r["answer"], [a["place"] for a in r["items"][0]["args"]]), ("yes", ["amount", "receiver", "time", "choice"]))
-    want("the commands of the till", r["items"][0]["reads"] + [r["items"][0]["call"]],
-         ['cast call $TILL "heldBy(address)(uint256)" $ME --rpc-url $RPC', SEND.format("TILL", '"leave(uint256,address,uint256,bool)" $AMOUNT $ME $(($(date +%s) + 3600)) false')])
-    # right: an id that an event carries beside its holder
-    r = ask("Tickets")
-    want("a ticket whose id an event carries", (r["answer"], r["items"][0]["reads"], r["items"][0]["call"]),
-         ("yes", [LOGS.format("Bought(uint256 indexed id, address indexed holder, uint256 worth)", "TICKETS")], SEND.format("TICKETS", '"redeem(uint256,address)" $ID $ME')))
-    # right: a struct that a public function returns for a key that an event carries
-    r = ask("Markets")
-    want("a struct that a public function returns", (r["answer"], r["items"][0]["reads"], r["items"][0]["call"]),
-         ("yes", [LOGS.format("Added(bytes32 indexed key, address indexed who, uint256 amount)", "MARKETS"), 'cast call $MARKETS "termsOf(bytes32)(address,uint256)" $KEY --rpc-url $RPC',
-                  'cast call $MARKETS "shareOf(bytes32,address)(uint256)" $KEY $ME --rpc-url $RPC'], SEND.format("MARKETS", '"take((address,uint256),uint256)" $TERMS $AMOUNT')))
-    # right: amounts the person chooses, and the line that refuses some combinations of them is named
-    r = ask("SplitTill")
-    want("amounts that one line weighs together", (r["answer"], r["items"][0]["args"][1]["says"], bool(r["items"][0]["args"][1]["at"])),
-         ("yes", "an amount you choose; one line refuses some combinations of it with `amount` and `given`", True))
-    want("a till that pays through a function of its own", ask("HelpedTill")["answer"], "yes")
-    # dangerous: the same ticket, and no event carries its id; or only an event of some runs does;
-    # or the event carries the terms as an indexed struct, of which a log holds only the hash
-    for c, param, what in (("QuietTickets", "id", "a ticket whose id is told nowhere"), ("SometimesTickets", "id", "a ticket whose id an event carries in some runs only"),
-                           ("HashedMarkets", "terms.keeper", "a struct that an event carries as a hash")):
-        r = ask(c)
-        want(what, (r["answer"], (r["items"][0]["stuck"] or {}).get("param"), r["items"][0]["call"], r["proof"]["decided"]), ("unknown", param, None, False))
-    # dangerous: a signature, a proof made off the chain, a code another contract judges
-    for c, param, word, what in (("SignedTill", "v", "signature", "a way out that needs a signature"), ("Drop", "proof", "off the chain", "a way out that needs a proof made off the chain"),
-                                 ("GatedTill", "code", "another contract", "a way out that another contract decides")):
-        r = ask(c)
-        s = next((i["stuck"] for i in r["items"] if i["stuck"]), None) or {"param": None, "why": "", "at": [None, 0]}
-        want(what, (r["answer"], s["param"], word in s["why"], bool(s["at"] and s["at"][1]), [i["call"] for i in r["items"] if i["stuck"] and i["call"]]), ("unknown", param, True, True, []))
-    # one open way out and one that needs a signature
-    r = ask("TwoWays")
-    want("two ways out, one of them signed", (r["answer"], sorted((i["name"], bool(i["call"])) for i in r["items"])), ("partly", [("TwoWays.leave", True), ("TwoWays.leaveFast", False)]))
-    # never a private key, on any line
-    want("no command asks for a private key", [w for i in direct.run(index, dep)["items"] for w in i["reads"] + [i["call"] or ""] if "private" in w], [])
+        print("ok    two questions of CROPS answered by the code: a limit counts only when a line refuses, and an event is reported only for "
+              "what the call did not show")
 
 
 def _limits(index, dep, want):
@@ -159,8 +112,6 @@ def _lost_numbers(want):
     dep = depend.run(index, project)
     r = publishes.run(index, dep)
     want("two events of one name whose numbers are lost", [i["verdict"] for i in r["items"] if "Markets.add" in i["calls"]], ["stuck"])
-    r = direct.run(_only(index, "HelpedTill"), dep)
-    want("a way out through a function whose number is lost", (r["answer"] != "yes", [i["call"] for i in r["items"] if i["name"] == "HelpedTill.leave"]), (True, [None]))
 
 
 def _same_words(want):

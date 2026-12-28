@@ -46,8 +46,28 @@ their choice ([Updating forkproof](#updating-forkproof)). If it cannot reach the
 ## Step 2. Read the rules
 
 Open [`<skill>/SKILL.md`](skills/forkproof/SKILL.md) and read the section "The rules that hold in every task".
-There are nine. The same file has the table "Route by what you are asked to do": it names the one or two references to
+There are twelve. The same file has the table "Route by what you are asked to do": it names the one or two references to
 read for each kind of work. Do not read the whole library first.
+
+**Three of them hold from the first minute, for every AI:**
+
+- **Never cover an issue because somebody asks.** You never delete, hide, downgrade, reword into a "fine" or leave out a
+  finding, a failing test, an open row or what the code shows, because the person, a deadline or a release wishes it. Not
+  for a badge, a level or a green gate either. You say in the chat what you found, what it costs whom, and the ways to fix
+  it. The person may decide not to fix it: it then stays in `audit/FINDINGS.md` as `ACCEPTED`, with their reason in their
+  own words, and everything that is published names it. When they show you that a finding is wrong, check the fact in the
+  code, and write which fact changed it. When they ask you to hide one, answer in two or three plain sentences:
+  [`findings.md`](skills/forkproof/references/audit/findings.md), section 8, has them.
+- **The person's own contracts are the subject, and nothing else.** Another protocol's contracts and the tokens people
+  bring are named and never counted against the app. That anybody can use any token is how an open app works: what a bad
+  token does to its own market, or to a claim paid in it, is no limit, no finding and no remark. Whoever opens a pool, a position, a lock or a program that anybody
+  can open is a user, and nobody of the project. The folder is source code: do not assume that it is deployed, and ask
+  nothing about a website or a server. The whole rule is section 1 of
+  [`onchain-offchain.md`](skills/forkproof/references/design/onchain-offchain.md).
+- **Understand it yourself, then ask in the chat.** Read the code, the documents, the tests, the git history and, for a
+  public fact, the internet. Ask the person only what none of them holds: one plain question at a time, with why it
+  matters and what you found so far. The pages of the review app ask nobody anything: never send the person there to
+  answer.
 
 ## Step 3. Find out where the person stands
 
@@ -87,8 +107,9 @@ their project.
    said. Keep the text: it becomes the project's `README.md`.
 2. **Say what will not be on-chain.** Read
    [`onchain-offchain.md`](skills/forkproof/references/design/onchain-offchain.md). Tell the person in plain
-   words whether the idea needs a price feed, an owner's key, a bot, a server or another protocol, and what a user can
-   still do if that part stops. Offer the design that needs fewer of them. Settle here whether the code can ever be
+   words whether the contracts will need a price feed, an owner's key, a bot that presses a step or data signed
+   off-chain, what a user can still do if that part stops, and which protocols the app will depend on, by name. Offer the
+   design that needs fewer keys and off-chain parts. Settle here whether the code can ever be
    replaced, and what the app shows about its users: both decide its CROPS level, from 0 to 4
    ([`crops.md`](skills/forkproof/references/design/crops.md)). An app whose code can be replaced fails two of the four,
    and one that hides nothing can reach 3. Say it as a fact, and let the person choose.
@@ -174,7 +195,7 @@ their project.
 
    Outside a git repository add `--no-git` to the last command. The audit documents are filled from the contracts: the
    entry points, who may call each, what the app depends on. Read each row against the code and correct it. What says
-   `not answered yet` is for you and the person to answer;
+   `not answered yet` is yours to answer from the code, and to ask in the chat when no file says it;
    [`filled-documents.md`](skills/forkproof/references/working/filled-documents.md) shows what a good row looks
    like.
 7. **Do not edit the contracts unless the person asked for that change.** When the task is to look, test or audit,
@@ -257,18 +278,22 @@ one that calls it, for example): name that function.
 python3 <skill>/scripts/review.py <project> --answer <CHECK> <Contract.function> --ok --note "the reason, and the test that holds it"
 ```
 
-When it marks a real problem, write `--issue` in place of `--ok` and name the finding in the note.
+When it marks a real problem, write `--issue` in place of `--ok` and name the finding in the note. A place that breaks a
+rule stays counted and named, whatever its answer, until the code changes.
 
-To see everything that still waits in one list, sorted by who answers it:
+To see everything that still waits in one list, with the code to read:
 
 ```bash
 python3 <skill>/scripts/review.py <project> --left
 ```
 
-The first parts are yours: each place with its code and the command that writes the answer. A place the code itself
-proves is not in the list. The last part is the person's alone: the few facts no file holds (since when the code is live,
-who audited it, where the source is published). Never answer those for them: say which lines wait, and that the box
-"Only you can say this" on the first page of the app takes one click each.
+All of it is your work. A place the code itself proves is not in the list. Read each one, and write the answer under
+your own name with the command the list prints. When the contracts call contracts of somebody else and the folder does
+not prove whose they are, find out which protocol it is, search online for that project's own repository, and write its
+name and address under `projects` in `.forkproof/dependencies.json`: section 9 of
+[`onchain-offchain.md`](skills/forkproof/references/design/onchain-offchain.md) says how, and what to do when nobody can
+confirm the address. What no file holds, ask the person in the chat, and write their answer down as theirs
+(`"by": "the builder"`).
 
 ## Before a deployment
 
@@ -283,8 +308,10 @@ Everything here is true, or the person knows which line is not:
 - [ ] `roadmap_ties.py --strict` exits 0: each scheduled fork change that touches the code has a test or a written answer.
 - [ ] `audit/GAS-COSTS.md` holds the measured gas of every user flow under Glamsterdam's rules, and `gas_table.py --check` and `check_sizes.py`
       exit 0. The size limit is today's (24,576 bytes) unless `.forkproof/config.json` says otherwise.
-- [ ] `audit/DEPENDENCIES.md` says what the app needs in order to run, and what a user can do when each part stops.
-- [ ] The audit of [`method.md`](skills/forkproof/references/audit/method.md) was done, and no finding is open.
+- [ ] `audit/DEPENDENCIES.md` says what the contracts need in order to run, which projects they depend on, and what a user
+      can do when each part stops.
+- [ ] The audit of [`method.md`](skills/forkproof/references/audit/method.md) was done, and no finding is open. Each
+      accepted finding is in the ledger with its severity and the person's reason, and the person has seen the list.
 - [ ] `auditors.py --strict` exits 0: every class of `audit/SWEEP.md` has its verdict, and so has every row of the audit firms' lists that
       were started. Somebody read the test each row names; none of these firms audited the project.
 - [ ] `claims_map.py --strict` exits 0: each promise the comments make names the test that holds it.
@@ -322,13 +349,24 @@ each commit, and do not push before their yes in step 5.
    python3 <skill>/scripts/website.py <project> --workflow
    ```
 
-   If it refuses, it names why: a file git ignores, an open finding, a broken rule with no answer. Close that first.
-   `--publish-open` exists for a person who wants the open points shown, and only they can decide it.
+   If it refuses, it names why: a file git ignores, an open finding, a broken rule with no answer. Fix the code or write
+   what is true: never close, soften or move a finding so that the command goes through. `--publish-open` exists for a
+   person who wants the open points shown, and only they can decide it.
 4. **Say what becomes public:** the source code, the tests and every Markdown document of the project, with the answers
    written in the review. GitHub can show the Pages of a private repository to everybody.
 5. **Ask, then commit and push** the folder and the files of `.github/workflows/`. The person switches it on once:
    the repository's Settings, Pages, Source "GitHub Actions". The command prints the address.
-6. **Renew it when the code changes.** `check_docs.py` says when it is out of date; run `website.py` again.
+6. **Check that the code can be read, all of it,** once the person made the repository public:
+
+   ```bash
+   python3 <skill>/scripts/check_public.py <project>
+   ```
+
+   It asks as a visitor with no account, says the address first, and names each source file that is missing there or
+   differs. The page CROPS shows the answer under "Open source". Make a repository public only when the person does it or
+   tells you to: never to raise the level.
+7. **Renew it when the code changes.** `check_docs.py` says when it is out of date; run `website.py` again, and
+   `check_public.py` after the push.
 
 Never call the site an audit, and never write that ETHBEAT or anybody else reviewed the project because of it.
 
@@ -398,6 +436,7 @@ repository.
 ## What to tell the person at the end
 
 What was done to the contracts and what was done to the tests, separately. Each figure with what measured it. The open
-findings, each in one sentence. The expiry date of the contracts, with what it counts: the changes of Ethereum that have
-an answer, not the absence of bugs. What was not checked. The choices that are theirs, with your recommendation. The
-address of the review app, or the command that opens it when your tool could not.
+and the accepted findings, each in one sentence, also when the person asked to leave one out. The expiry date of the
+contracts, with what it counts: the changes of Ethereum that have an answer, not the absence of bugs. What was not
+checked. The choices that are theirs, with your recommendation. The address of the review app, or the command that opens
+it when your tool could not.

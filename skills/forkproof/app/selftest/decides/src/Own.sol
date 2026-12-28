@@ -61,7 +61,7 @@ contract VettedDoor {
     }
 }
 
-/// DANGEROUS: the modifier is a dependency's, and the reader holds no body of it: a role, by its name.
+/// DANGEROUS: the modifier is a dependency's, and it lets one address in: a role.
 contract ChairDoor is Chaired {
     uint256 public count;
 
@@ -632,7 +632,8 @@ contract Stamped {
         openedAt[id] = block.timestamp;
     }
 
-    /// The key's call stamps the clock on the row, as `touch` does for anybody: it can never store zero there.
+    /// The key's call stamps the clock on the row at any time, and anybody else only a day after the last one: it can never
+    /// store zero there.
     function setFee(uint256 id, uint256 next) external {
         require(msg.sender == keeper, "keeper");
         require(next <= 100, "fee");
@@ -641,6 +642,7 @@ contract Stamped {
     }
 
     function touch(uint256 id) external {
+        require(block.timestamp > openedAt[id] + 1 days, "early");
         _touch(id);
     }
 
@@ -690,5 +692,74 @@ contract StampedAt {
         require(openedAt2[id] != 0, "closed");
         held[id][msg.sender] -= amount;
         coin.transfer(msg.sender, amount);
+    }
+}
+
+// ── a list a key fills, in rows of a struct; the contract after it keeps a struct of the same name and lets anybody
+//    write a row through a pointer that can point at two lists. Each is judged by its own writes alone ──
+contract Seats {
+    struct Seat {
+        bool ok;
+        uint64 at;
+    }
+
+    address public owner;
+    ICoin3 public immutable money;
+    mapping(address => Seat) public seats;
+
+    error NotOwner();
+    error NotSeated();
+
+    constructor(ICoin3 money_) {
+        money = money_;
+        owner = msg.sender;
+    }
+
+    function seat(address who) external {
+        if (msg.sender != owner) revert NotOwner();
+        seats[who].ok = true;
+    }
+
+    function sweep(address to, uint256 amount) external {
+        if (!seats[msg.sender].ok) revert NotSeated();
+        money.transfer(to, amount);
+    }
+}
+
+contract SeatsAsked {
+    struct Seat {
+        bool ok;
+        uint64 at;
+    }
+
+    address public owner;
+    ICoin3 public immutable money;
+    mapping(address => Seat) public seats;
+    mapping(address => Seat) public spare;
+
+    error NotOwner();
+    error NotSeated();
+
+    constructor(ICoin3 money_) {
+        money = money_;
+        owner = msg.sender;
+    }
+
+    function _row(address who, bool main) internal view returns (Seat storage) {
+        return main ? seats[who] : spare[who];
+    }
+
+    function seat(address who) external {
+        if (msg.sender != owner) revert NotOwner();
+        seats[who].ok = true;
+    }
+
+    function ask(address who) external {
+        _row(who, true).ok = true;
+    }
+
+    function sweep(address to, uint256 amount) external {
+        if (!seats[msg.sender].ok) revert NotSeated();
+        money.transfer(to, amount);
     }
 }

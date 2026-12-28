@@ -11,15 +11,17 @@
                                            gas, tests or docs
   python3 review.py [project] --json       print everything the pages show, as JSON
   python3 review.py [project] --check      print one line per open point and exit 1 when a check fails
-  python3 review.py [project] --left [N]   print what is left, sorted by who answers it: for the AI every place with its
-                                           code and the command that writes the answer (with N, the first N places), for
-                                           the builder the lines only they can say
-  python3 review.py [project] --answer RULE FUNCTION --ok --note "why it is right here"
+  python3 review.py [project] --left [N]   print what is left for the AI that runs the skill: every place to read with its
+                                           code and the command that writes the answer (with N, the first N places), the
+                                           contracts whose project is not named yet, the questions that are not decided
+  python3 review.py [project] --answer RULE FUNCTION --ok --note "a whole sentence: what was read, and why it is right here"
   python3 review.py [project] --answer RULE FUNCTION --issue --note "what is wrong (F-2)"
   python3 review.py [project] --answer RULE FUNCTION --clear
-                                           write, or remove, the answer to one place a check marked, as the page does:
-                                           RULE and FUNCTION as `--check` prints them (`ID-1 Bank.sweep`). The answer is
-                                           kept with a hash of the function and is asked again when the function changes.
+                                           write, or remove, the answer to one place a check marked: RULE and FUNCTION as
+                                           `--check` prints them (`ID-1 Bank.sweep`). The answer is kept with a hash of
+                                           the function and is asked again when the function changes. A place that BREAKS a
+                                           rule stays a broken rule with an --ok: it is named with its reason until the
+                                           code changes.
                                            A question that settles several places is answered the same way, once: its rule
                                            is LOCK or HELPER, as `--check` prints it (`LOCK Bank.enter`).
   python3 review.py [project] --answers FILE
@@ -43,6 +45,7 @@ import webbrowser
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "app", "server"))
 
+import answered  # noqa: E402
 import checks  # noqa: E402
 import compiler  # noqa: E402
 import gas  # noqa: E402
@@ -152,7 +155,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--left", nargs="?", type=int, const=0, default=None, metavar="N",
-                    help="print what is left, with its code, sorted by who answers it: the AI, or the builder. With N: the first N places of the audit checks")
+                    help="print what is left for the AI that runs the skill, with its code. With N: the first N places of the audit checks")
     ap.add_argument("--answer", nargs=2, metavar=("RULE", "FUNCTION"))
     ap.add_argument("--answers", metavar="FILE")
     ap.add_argument("--ok", action="store_true")
@@ -252,8 +255,8 @@ def answer_many(project, a):
         hits = places(questions(data), rule, fn)
         if state not in ("ok", "issue"):
             wrong.append(f"entry {n} ({rule} {fn}): `state` is ok or issue")
-        elif len(note) < 12:
-            wrong.append(f"entry {n} ({rule} {fn}): an answer needs its reason, in 12 characters or more")
+        elif short_of(state, note):
+            wrong.append(f"entry {n} ({rule} {fn}): {short_of(state, note)}")
         elif len(hits) != 1:
             wrong.append(f"entry {n}: {'no place' if not hits else str(len(hits)) + ' places'} of {rule} in `{fn}`"
                          + ("" if not hits else ": name one by its key, " + ", ".join(h["key"] for h in hits)))
@@ -261,20 +264,32 @@ def answer_many(project, a):
             todo.append((hits[0], state, note))
     if wrong:
         sys.exit("\n".join(wrong) + f"\nNothing was written: correct {a.answers} and run it again")
+    stays = [h for h, state, _ in todo if state == "ok" and h["sev"] == "fail"]
     for h, state, note in todo:
         res = serve.write_answer(project, {"key": h["key"], "state": state, "note": note, "hash": h.get("hash", ""), "by": a.by})
         if not res.get("ok"):
             sys.exit(res.get("error", "an answer was not written"))
     print(f"wrote {len(todo)} answers into .forkproof/review.json")
+    if stays:
+        print(f"{len(stays)} of these places break{'s' if len(stays) == 1 else ''} a rule: a written reason does not change the code, so each stays named as a broken rule ("
+              + ", ".join(f"{h['rule']} {h.get('short') or h.get('contract')}" for h in stays[:8]) + (", ..." if len(stays) > 8 else "") + ")")
     return 0
+
+
+def short_of(state, note):
+    """What a written answer lacks, or "": a reason somebody else can check later. "It is right here" needs a whole sentence."""
+    if state == "ok" and not answered.sentence(note):
+        return "`ok` needs its reason in a whole sentence (five words or more): what was read, and what it showed"
+    return "" if len(note.strip()) >= 12 else "an answer needs its reason, in 12 characters or more"
 
 
 def answer(project, a):
     """Write one answer from the command line. It needs a reason: an answer nobody can read back is no answer."""
     if sum([a.ok, a.issue, a.clear]) != 1:
         sys.exit("say one of --ok (it is right, for the reason in --note), --issue (it is wrong) or --clear")
-    if not a.clear and len(a.note.strip()) < 12:
-        sys.exit("an answer needs its reason, in 12 characters or more: --note \"one sentence that says why it is right here, or what is wrong\"")
+    lacks = "" if a.clear else short_of("ok" if a.ok else "issue", a.note)
+    if lacks:
+        sys.exit(f"{lacks}: --note \"one sentence that says what you read and why it is right here, or what is wrong\"")
     data = serve.build_all(project)
     if not data["ok"]:
         sys.exit("the contracts do not compile, so no place can be answered")
@@ -294,6 +309,8 @@ def answer(project, a):
     place = f"{h['rule']} {h.get('short') or h.get('contract')} {h['file']}:{h['line']}"
     print(f"removed the answer to {place} from .forkproof/review.json" if a.clear else
           f"answered ({state}) {place}; kept in .forkproof/review.json")
+    if state == "ok" and h["sev"] == "fail":
+        print("This place breaks a rule. A written reason does not change the code, so it stays named as a broken rule, with this reason, until the code changes.")
     return 0
 
 
@@ -321,12 +338,21 @@ def check(d):
         print(f"TIES  {m} is no test of the test tree")
     for m in d["depend"]["missing"]:
         print(f"DEPS  {m} is no function of the code")
+    # what never fails the gate and is never passed over: a broken rule with a reason, and an answer the code does not bear out
+    kept = [h for h in c["hits"] if answered.excused(h)]
+    for h in kept:
+        print(f"KEPT  {h['rule']}  {h['short'] or h['contract']}  {h['file']}:{h['line']}  (breaks a rule, with a written reason: {clip(h['answer']['note'], 120)})")
+    other = [q for x in d["crops"]["properties"] for q in x["questions"] if q.get("other") and not q.get("as")]
+    for q in other:
+        print(f"CROPS {q['id']}  {q['title']}: `{q['other']['answer']}` is written in .forkproof/dependencies.json and does not count; the scan reads `{q['answer']}`. {q['other']['why']}")
+    for m in d["crops"]["refused"]:
+        print(f"CROPS {m}")
     for m in d["depend"]["unknownKinds"]:
         print(f"DEPS  {m} is no kind the map knows (the kinds are listed in references/design/onchain-offchain.md, section 3); "
               "it is shown under \"Outside the contracts\"")
     for m in settings_notes(d["index"]["project"]):
         print(f"CONF  {m}")
-    print(f"── {len(fails)} failing, {len(looks)} to read and answer, {len(issues)} recorded as an issue, {len(dc['outOfStep'])} names out of step, "
+    print(f"── {len(fails)} failing, " + (f"{_n(len(kept), 'more broken rule')} with a written reason, " if kept else "") + f"{len(looks)} to read and answer, {len(issues)} recorded as an issue, {len(dc['outOfStep'])} names out of step, "
           f"{p['summary']['owed']} plan lines owed, {r['summary']['scheduledOwed']} scheduled fork changes unanswered")
     print(f"   of the {_n(s['fail'] + s['look'], 'place')} the audit checks ask about: {s['answered']} have a written answer, {s['provedAlone']} more are settled by the code itself"
           + (f", {s['grouped']} more by one answer for several places" if s["grouped"] else "") + f", {s['waiting']} wait. {_n(s['note'], 'note')} beside them")
@@ -440,13 +466,15 @@ def report(d, only=None):
     s = c["summary"]
     L = S["checks"]
     L += ["## Audit checks", "",
-          f"{s['rulesRun']} rules ran; {s['rulesClean']} found nothing. Places that break a rule: {s['fail']}. Places to read: "
+          f"{s['rulesRun']} rules ran; {s['rulesClean']} found nothing. Places that break a rule: {s['fail']}"
+          + (f" ({s['excused']} with a written reason, and still a broken rule)" if s["excused"] else "") + ". Places to read: "
           f"{s['look']}. {s['answered']} places have a written answer, {s['provedAlone']} more are settled by the code itself"
           + (f", {s['grouped']} more by one answer for several places" if s["grouped"] else "") + f". {_n(s['open'], 'question')} left. Notes: {s['note']}. "
           "A check finds a pattern; it does not prove a bug, and a clean scan does not prove there is none.", ""]
     rules = {x["id"]: x for x in c["rules"]}
     left = {x["key"] for part in checks.waiting(c["hits"], c["asks"]) for x in part}
     tag = lambda ans: "" if not ans else f" [answered {ans['state']}{', but the code changed since' if ans['stale'] else ''}]"
+    kept = lambda h: f" [it breaks the rule, with a written reason: {clip(h['answer']['note'], 300)}]" if answered.excused(h) else tag(h.get("answer"))
     groups = [q for q in c["asks"] if q["key"] in left or q.get("answer")]
     if groups:
         L += ["### One question for several places", ""]
@@ -463,7 +491,7 @@ def report(d, only=None):
         for h in hits[:60]:
             rule = rules[h["rule"]]
             stuck = (h.get("stuck") or {}).get("stuck")
-            L.append(f"- **{h['rule']} {rule['title']}** at `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){tag(h.get('answer'))}: "
+            L.append(f"- **{h['rule']} {rule['title']}** at `{h['short'] or h['contract']}` ({h['file']}:{h['line']}){kept(h)}: "
                      f"`{clip(h['text'], 110)}`. {rule['rule']} Reference: `{rule['ref']}`."
                      + (f" The reader stopped at {stuck['file']}:{stuck['line']}: {stuck['says']}." if stuck and h["key"] in left else "")
                      + (" The question above settles it." if h.get("wait") in left else ""))
@@ -482,18 +510,23 @@ def report(d, only=None):
     L = S["crops"]
     L += ["## On-chain and off-chain", "", f"**{dep['headline']}**", ""]
     for q in dep["ladder"]:
-        ans = "not declared yet" if q["yes"] is None else ("yes" if q["yes"] else "no")
+        ans = "not decided" if q["yes"] is None else ("yes" if q["yes"] else "no")
         L.append(f"- {q['q']} **{ans}**" + (f": {', '.join(q['because'])}" if q["because"] else ""))
     L.append("")
     cr = d["crops"]
-    words = {"yes": "yes", "partly": "partly", "no": "**no**", "unknown": "not known yet"}
+    words = {"yes": "yes", "partly": "partly", "no": "**no**", "unknown": "not decided yet"}
+    who = lambda x: "an AI that read the code" if x["from"] == "ai" else "the builder"
+    at = lambda x: ", from " + ", ".join(f"`{y['file']}:{y['line']}`" for y in x["lines"][:8]) if x.get("lines") else ""
     L += [f"### CROPS level: {cr['levelTitle']}", "", cr["line"], "",
           f"The level is how many of the four hold, rated by the criteria of ETHBEAT's CROPS guide ({cr['source']['url']}). It is this app's own "
           "reading, not a review by ETHBEAT (`references/design/crops.md`).", ""]
     for prop in cr["properties"]:
         L += [f"- **{prop['title']}: {prop['ratingTitle']}**"]
         for q in prop["questions"]:
-            L.append(f"  - {q['title']}: {words[q['answer']]}. {q['text']}" + (f" (answered by the builder; the scan reads: {q['scan']})" if q.get("said") else ""))
+            o = q.get("other")
+            L.append(f"  - {q['title']}: {words[q['answer']]}. {q['text']}"
+                     + (f" (answered by {who(q)}{at(q)}. The scan reads: {words[q['scan']].strip('*')}. {q['scanText']})" if q.get("said") else "")
+                     + (f" ({who(o)[0].upper() + who(o)[1:]} wrote another answer, `{o['answer']}`, which does not count. {o['why']} What was written: {o['text']})" if o else ""))
     L += [f"- Not counted: {x}." for x in cr["refused"]] + [""]
     # the ways out first: an entry point that pays a user from what the app holds, and what it needs before it can run
     if dep["exits"]:
@@ -502,7 +535,7 @@ def report(d, only=None):
               "out that needs a feed, a signature, a message or a key can be held by whoever controls that part: that is the first "
               "design question of the app, before any other finding (`references/design/onchain-offchain.md`, section 4). \"It "
               "runs\" names the other contracts whose code runs in the call: a token whose issuer can pause it or block an address "
-              "stops the call too. A payment the reader could not place for sure says so: read that line.", ""]
+              "stops the call too. A payment the reader could not place for sure says so.", ""]
         label = {"out": "a way out", "swap": "an exchange (it takes value in and pays value out)", "in": "a way in that can pay something back",
                  "key": "a payment only a key can make"}
         for e in dep["exits"]:
@@ -547,10 +580,17 @@ def report(d, only=None):
                      + (f"; run by {x['operator']}" if x["operator"] else "") + (f"; used by {', '.join(x['used'])}" if x["used"] else "") + "). "
                      + " ".join(f"{label}: {x[key]}" for label, key in (("What it does", "what"), ("If it stops", "stops"),
                                                                         ("What it can do", "power"), ("Hardened by", "harden")) if x[key]))
-    if not dep["declaredFile"]:
-        L += ["", "Not declared yet in `.forkproof/dependencies.json`: the parts outside the contracts (a website, an indexer, a server, a bot, "
-              "the node the interface reads the chain through, whoever supplies the funds the app pays out, the keys behind each role)"
-              "; no scan of the contracts can see them. Ask the builder about each."]
+    for kind, title, says in (("calls", "The projects it depends on", "The contracts of these projects run while the app runs. They are outside this review, and nothing about them counts against the app."),
+                              ("code", "Built into its code", "The source of these projects is compiled into the contracts.")):
+        rows = [x for x in dep.get("projects") or [] if x.get("kind") == kind]
+        if not rows:
+            continue
+        L += ["", f"### {title}", "", says, ""]
+        for x in rows:
+            uses = ", ".join(f"`{n}`" for n in x.get("contracts") or [])
+            entries = ", ".join(f"`{n}`" for n in (x.get("usedNames") or [])[:8]) + (f" and {len(x['usedNames']) - 8} more" if len(x.get("usedNames") or []) > 8 else "")
+            L.append(f"- **{x['name']}**" + (" (not named yet)" if x.get("wait") else "") + (f": {uses}" if uses else "") + (f", used by {entries}" if entries else "")
+                     + (f". Source: {x['url']}" if x.get("url") else "") + "." + (f" {x['says']}" if x.get("says") else ""))
     free = [e for e in dep["entries"] if e["mutating"] and e["top"] in ("self", "chain") and e["open"]]
     L += ["", "### Entry points that need no off-chain part and no key of this app", "",
           (", ".join(f"`{e['short']}`" for e in free) or "None") + ". "
@@ -558,7 +598,7 @@ def report(d, only=None):
              "and contracts they call: a token whose issuer can pause it or block an address can stop the ones that move it. If every "
              "way out of the app is in this list, nobody can hold a user's funds by stopping a feed, a bot or a server, or with a key "
              "of this app." if free else
-             "Ask which entry point is a user's way out, and what could hold it."), ""]
+             "Every entry point needs an off-chain part or a key of this app: what each way out needs is told above."), ""]
 
     rs = r["summary"]
     L = S["forks"]
@@ -607,9 +647,9 @@ def report(d, only=None):
         L.append(f"- OUT OF STEP: {m}")
     if dc["unlisted"]:
         L.append(f"- `{(dc.get('names') or {}).get('security', 'audit/SECURITY.md')}` has no row in section 3 for {', '.join('`' + n + '`' for n in dc['unlisted'])}.")
-    opn = dc["findings"]["open"]
-    if opn:
-        L += ["", "Open findings: " + "; ".join(f"{f_['id']} ({f_['sev'] or 'no severity'}) {f_['title']}" for f_ in opn)]
+    for title, rows in (("Open findings", dc["findings"]["open"]), ("Accepted, and still in the code", dc["findings"]["accepted"])):
+        if rows:
+            L += ["", f"{title}: " + "; ".join(f"{f_['id']} ({f_['sev'] or 'no severity written'}) {f_['title']}" for f_ in rows)]
     if only:
         return "\n".join(S[only]) + "\n"
     return "\n".join(head + [line for k in SECTIONS for line in S[k]]) + "\n"

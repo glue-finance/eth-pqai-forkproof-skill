@@ -1,0 +1,6 @@
+{
+  "projects": [
+    { "name": "Harbour", "source": "https://git.example.org/harbour/exchange", "contracts": ["IHarbour"],
+      "why": "deploy/01_dock.js gives the address, and the repository its documentation names holds src/IHarbour.sol with this function.", "by": "an AI" }
+  ]
+}

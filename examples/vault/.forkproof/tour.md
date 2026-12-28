@@ -5,8 +5,8 @@ and the shares are worth more after it. The whole contract is `src/Vault.sol`, a
 upgraded.
 
 The walk follows the money: how it comes in, what a share is worth, how it goes out, where the yield comes from. Then who
-may change what, and which code of other people the vault has to live with. Every step ends with questions the code answers.
-Answer them yourself before you read the reasons in `audit/WHY.md`.
+may change what, and which code of other people the vault has to live with. Every step ends with questions the code answers. The
+reasons are in `audit/WHY.md`.
 
 ## 1. The vault is created
 id: creation

@@ -30,6 +30,7 @@ const COMMANDS = {
   "dead-code": ["check_dead_code.py", "code that nothing uses"],
   gas: ["gas_table.py", "run the gas tests and write their table"],
   sizes: ["check_sizes.py", "each contract's size against the limits"],
+  public: ["check_public.py", "can anybody read the project's repository, and is all the code in it? (asks its host, as a visitor)"],
   deployed: ["check_deployed.py", "is the code on the chain the code of this build?"],
   update: ["update.py", "what changed since your copy (add --apply to renew it)"],
   version: ["version.py", "which version your project was written with, and what to do once to bring it to this one (--stamp)"],

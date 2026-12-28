@@ -3,6 +3,121 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.4.0 (2026-12-28)
+
+Forkproof is about the smart contracts, and only about them. 1.3.0 asked you for things beside them: a website, a
+server, since when the code is live. **Those questions were outside what this skill is
+for, and they are gone.** The pages ask you nothing any more: your AI finds out what it can, and asks you the rest in
+the chat. The contracts of other protocols are named and never counted against you. And there is a new rule for every AI
+that uses the skill: it never covers an issue because somebody asks.
+
+**In a project that uses the skill already,** `version.py` (`npx forkproof version`) lists five things to do once, and
+your AI can do all of them: read again the CROPS answers that say better than the code shows, name the projects your
+contracts depend on, look at the broken rules that have a written reason, ask whether your repository is open and
+complete, and write the published folder again if you publish one. Nothing has to be renamed. The answers to the questions that are gone may stay in your file: they are read
+over.
+
+**What is gone**
+
+- **Five questions of CROPS:** whether people need your website, whether the parts beside the contracts are published,
+  whether somebody beside them learns who does what, a link you gave for the published source (a script looks now,
+  below), and since when the code runs without a change. A folder of source code says nothing about a deployment, so the app takes none for granted, and no rating
+  waits for time to pass.
+- **The box "Only you can say this"** on the Overview, and the buttons that answered an audit check in the page.
+- **Six kinds of dependency** that are no part of a contract: a website, an indexer, a server, a node provider, a
+  sequencer, files kept off-chain. 15 kinds are left.
+
+**What counts, and what is only named**
+
+- **The app needs something from outside in two ways, no longer four:** something off-chain that brings data in or
+  presses a step, and a key that can change the rules, stop the app or change its code.
+- **"Depends on":** the projects whose contracts yours call, by name, with a link to the source of each. "Built into the
+  code" names the libraries compiled into yours. Where your folder proves which project it is, the app says so by itself.
+  `review.py --left` gives the others to your AI, which searches online for the project's own repository and writes it
+  under `projects` in `.forkproof/dependencies.json`; until then the page says "Not named yet". Nothing about them lowers
+  a rating.
+- **An entry anybody can open is open to anybody.** Whoever opens a pool, a position, a lock or a program is a user, and
+  what they can change on it is between users. A list only a key can fill is a power of the project.
+- **The walkaway test asks one thing:** if the team were gone, could people still take their funds out? A power that can
+  change no payment and close no way out does not fail it.
+
+- **Any token can be used, and that is no weakness.** A bad token breaks its own market, or a claim paid in it, and the
+  others go on. The app no longer reads that as a call a key or a token can stop, and your AI no longer writes it as a "limit
+  that remains". A token that stops or takes from a call about another token, or from somebody who never touched it, is a
+  finding as before. So is one token that every call has to use, when it can stop the exit of somebody who holds
+  something else.
+
+**Open source is about the code people can read**
+
+- **New: `check_public.py`** (`npx forkproof public`). It asks the place where your repository lives, as a visitor with no
+  account, whether it can be read and which files are in it. The page "CROPS" compares that with the source files on your
+  computer: open and complete, or the names of the files that are missing there or differ. A repository nobody else can
+  read is not open yet, whatever its licence. The script says which address it asks, and sends nothing else.
+- **The Business Source License counts like an open one,** because the code can be read today and becomes open source on
+  the date the licence names. The page shows the whole date, also when it is written over several lines. A project with
+  several licences, MIT and BUSL for example, is fine. ETHBEAT's own guide counts such a licence only from the day it
+  converts, and the page says so.
+- A missing licence file makes "Open source" Medium, no longer Bad.
+
+**Security can be good**
+
+- **"Audited" can be yes.** It is, when the findings ledger is filled in with no finding open, and the sweep and every
+  auditors' list you started are answered to the end, or a report about this code is in the folder. The page says whose
+  audit it is. Answering a firm's public questions is not an audit by that firm, and the page never says it is.
+- An accepted finding of High or Critical keeps the answer at "partly", and every accepted finding is named.
+
+**An issue is never covered**
+
+- **The rule, for every AI:** no finding, failing test, open row or marked place is deleted, hidden, downgraded, called
+  "fine" or left out because the person, a deadline or a release wishes it. The AI says what it found, what it costs
+  whom and how to fix it. You may decide not to fix it: the finding then stays in the ledger as accepted, with your
+  reason in your words, and is named in what you publish. It is in `SKILL.md`, in `START-HERE.md` and in the rules that
+  `init.py` writes into a project.
+- **An answer about CROPS never covers the code.** One that is better than a "no" does not count. A written "yes"
+  needs the `lines` of the project that were read. The page shows both answers, with the reason. "Unstoppable" takes a
+  written answer too, where the reader could not follow a line to its end, and never a "yes" beside a stop it did follow.
+- **A place that breaks a rule stays counted when somebody wrote why it is there.** The page names it as a broken rule
+  with a reason, and `review.py --check` prints it without failing on it. A reason has to be a whole sentence.
+
+**What 1.3.0 read wrongly**
+
+Read your CROPS page again after the update: some of these answers were too kind, others too hard.
+
+Too kind, now said:
+
+- a contract a key can choose, whose refusal stops people on their way out, was read as no stop;
+- a value that both changes an amount and can stop a call was told for the first only;
+- functions a contract inherits from a library (`deposit`, `withdraw` and `transfer` of a standard vault, for one) were not
+  read as its own, and a step a child contract writes anew was not followed;
+- a call only the holder of a role can make was read as open to anybody, when the check gets the role as an argument
+  (`onlyRole(ADMIN)`);
+- an entry only a key or the deployment hands out (a pool, a desk) was told "between users" when a call open to everybody
+  cleared its holder, when a sister contract let anybody open one, or when another contract had a struct of the same name.
+  It is a power of the project;
+- one address a key can shut out was read as nothing more than the name of who holds a key;
+- a feed was missed when only its own name says that it is one, and a key that mints or burns under another name was not named.
+
+Too hard, now right:
+
+- a position's owner, a market's or a pool's opener, and a person acting on their own account counted as keys of the project;
+- a call back of another protocol, and a call between two contracts of the app, made "Permissionless" read "partly";
+- a step of the setup that works once was read as a power that stays;
+- a stand-in contract in the test folder could change how the real contract is read;
+- licence files kept in a folder `licenses`, or with the licence's name in front (`MIT_LICENSE`), were not found, and the change
+  date of a licence was cut at the end of its first line;
+- a call that refuses because the token it is about refuses was read as a call a key can stop, where the same key had
+  named that token for something else. The reader now follows which address a branch is about (`if (token == feeToken)`),
+  and what happens to the yes or no a call to it gives back. A key that names a token whose own code then runs in every
+  call is still told as a power of that key;
+- the sentence of a ledger that says which number the next finding gets ("The next id is F-12") was reported as a citation
+  of a finding that does not exist.
+
+**Your AI understands by itself**
+
+- It reads the code, the documents, the tests and the git history, and the internet for a public fact, before it asks.
+  What no file holds it asks you in the chat, one plain question at a time, and it writes your answer down as your word.
+- **`review.py --left`** is now a list for your AI alone.
+
 ## 1.3.0 (2026-12-28)
 
 Forkproof decides by itself. Every question the code can answer is now answered by the code, with the lines the answer

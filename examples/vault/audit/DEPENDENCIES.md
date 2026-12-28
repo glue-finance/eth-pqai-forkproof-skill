@@ -1,10 +1,10 @@
 # What the app needs in order to run
 
-**What this file is for:** saying, in words a user can check, whether the app is fully on-chain or needs other
-contracts, off-chain data, keys or off-chain programs, entry point by entry point; and what was done about each part.
+**What this file is for:** saying, in words a user can check, what the contracts need in order to run (off-chain data,
+somebody who presses a step, keys), entry point by entry point, which projects they depend on by name, and what was done
+about each part.
 **Open next:** [`SECURITY.md`](SECURITY.md) for the guarantees these assumptions sit under, [`WHY.md`](WHY.md) for the
-reason each dependency stays, and the "CROPS" page of the review app, which reads the same answer from
-the code.
+reason each dependency stays, and the "CROPS" page of the review app, which reads the same answer from the code.
 
 This file states what is true of the code today, with no history.
 
@@ -16,10 +16,8 @@ settings and close deposits, and cannot touch a withdrawal.
 
 | Question | Answer | Because of |
 | --- | --- | --- |
-| Does it run without any other contract? | no | the asset's token; the yield source, for `harvest` only |
 | Does it run without anything off-chain bringing data in or pressing a step? | no | the price feed, for deposits while a cap is set; `harvest`, which anyone may press; the signature of `depositWithPermit`, which the depositor makes and `deposit` does without |
 | Is it free of keys that can change its rules, stop it or change its code? | no | the owner: the fee, the treasury, the cap, closing deposits, the yield source. No key can change the code |
-| Can people use it without a website, an indexer or a server of the project? | yes | there is no website, no indexer and no server: every entry point is called directly, and no proof or signature of the project is needed |
 
 ## 2. What a user can always do
 
@@ -34,8 +32,7 @@ outside party that can stop them, when the token has a pause or a blocklist (sec
 
 Ways out that are not in the list: none.
 
-How to leave without any website, with Foundry's `cast` and any node (a block explorer's "write contract" page makes
-the same two calls):
+The direct calls to leave, with Foundry's `cast`:
 
 ```bash
 cast call <vault> "sharesOf(address)(uint256)" <holder> --rpc-url <any node>
@@ -47,6 +44,10 @@ A receiver of the zero address is the caller. A credit is read with `creditOf(ad
 `takeCredit()`.
 
 ## 3. Each dependency
+
+The projects whose contracts the app uses, or is built on: none by name. The vault takes three addresses and is written for
+their interfaces: any ERC-20 as the asset, a price feed in the shape of Chainlink's aggregator (`IPriceFeed`), and a yield
+source of its own interface (`IYieldSource`). Whoever creates a vault chooses them.
 
 One section per thing the app needs.
 
@@ -111,9 +112,9 @@ One section per thing the app needs.
 - **The test:** `VO4` (a fee above 20% is refused), `VO11` (the worst settings take nothing a holder has), `VO12` (a
   higher fee reaches later yield only), `VO7` (nobody but the account it was offered to can accept the ownership).
 
-## 4. Outside the contracts
+## 4. Who is behind each part
 
-What no contract shows: a website, an indexer, a server, a bot, files kept off-chain, the people behind a key. The
+What no contract shows about the parts of section 3: who writes a feed's price, who presses a step, who holds a key. The
 same list, in a form the review app reads, is `.forkproof/dependencies.json`.
 
 | Part | Who runs it | Without it | What it can do |
@@ -121,7 +122,6 @@ same list, in a form the review app reads, is `.forkproof/dependencies.json`.
 | The operator of the price feed | whoever writes the feed's prices | while a cap is set, deposits are refused once the last price is more than an hour old | decide which deposits pass the cap |
 | Somebody who presses `harvest` | anyone | new yield stays in the source | choose the second of a harvest |
 | The holder of the owner's key | whoever created the vault, or the account it handed the ownership to | the settings stay as they are | what "The owner" in section 3 says |
-| A website, an indexer, a server, files kept off-chain | there is none | nothing changes | nothing |
 
 ## 5. Who is trusted, and for what
 

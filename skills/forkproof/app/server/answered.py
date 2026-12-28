@@ -16,8 +16,13 @@ entry, or whether one multiply-then-divide keeps its word. It is asked once, in 
 kept beside the other answers, with a hash of the function in question, of every function of the project that one runs and, for
 a lock, of the list of entry points that do without it: when any of these changes, the answer is out of date for the whole
 group, and it is asked again. A place that has an answer of its own keeps it, and no longer waits.
+
+A written "it is right here" settles a place that is only marked to be read. It never settles a place that breaks a rule: the
+code still breaks it, so the place stays a broken rule, with the reason beside it (`excused`), it is counted and named as that
+on the page and in the gate, and the answer to "Audit checks" stays under yes until the code changes.
 """
 import hashlib
+import re
 
 import origin
 
@@ -53,6 +58,8 @@ def settle(hits, index, answers):
                     for k in ("under", "without", "views"):
                         g[k].update(p[2].get(k, ()))
         h["from"] = "code" if h.get("proof") and not valid(a, "issue") else origin.written(a) if said else ""
+        if excused(h):
+            h["excused"] = True                                 # a broken rule with a written reason: named as that, never as fine
     out = []
     for g in groups.values():
         if len(g["hits"]) > 1:
@@ -79,9 +86,9 @@ def ask(g, fns, answers):
         q["why"] = (f"{n} places write a stored value after a call that leaves the contract, and {'every' if not listed['without'] else 'nearly every'} entry point that reaches them begins with "
                     f"{name}. The reader did not find the refusal in the project's own code. When code called in the middle cannot come back, {'both' if n == 2 else f'all {n}'} places are right.")
         if listed["without"]:
-            q["why"] += " " + some(listed["without"]) + (" reaches" if len(listed["without"]) == 1 else " reach") + " one of the places without it: say what refuses there."
+            q["why"] += " " + some(listed["without"]) + (" reaches" if len(listed["without"]) == 1 else " reach") + " one of the places without it, and what refuses there was not read."
         if listed["views"]:
-            q["why"] += f" {some(listed['views'])} {'answers' if len(listed['views']) == 1 else 'answer'} one of these values to anybody, also in the middle of a call: say whether anyone may pay on it then."
+            q["why"] += f" {some(listed['views'])} {'answers' if len(listed['views']) == 1 else 'answer'} one of these values to anybody, also in the middle of a call, and whether somebody pays on it then was not read."
     else:
         q["asks"] = f"Does {name} never answer more than a \u00d7 b \u00f7 d, rounded up, for its three arguments a, b and d?"
         q["why"] = (f"{n} places are settled once that is so: the reader followed every other step, and cannot follow the arithmetic inside {name}. A test of the function against "
@@ -132,10 +139,22 @@ def valid(a, *states):
     return bool(a) and a.get("state") in states and not a.get("stale")
 
 
+def excused(h):
+    """Does this place break a rule, with a written reason why it stays? It waits for nobody, and it is no "fine" either."""
+    return h["sev"] == "fail" and valid(h.get("answer"), "ok")
+
+
+def sentence(note):
+    """Is a written reason a whole sentence: words enough to say what was read and what it showed? (A script written without spaces
+    between its words is counted by its signs.)"""
+    words = re.findall(r"[^\W\d_][\w'’.]*", str(note or ""))
+    return len(words) >= 5 or len(re.findall(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", str(note or ""))) >= 10
+
+
 def settled(h):
-    """Does this place wait for nobody? A place that breaks a rule waits until somebody wrote why it is right there; one
-    recorded as an issue still breaks it. A place to read waits until the code settled it, or it has an answer, "right" or "an
-    issue", of its own or together with the others that wait for the same thing."""
+    """Does this place wait for nobody? A place that breaks a rule waits until somebody wrote why it stays (`excused`: it still
+    counts as a broken rule); one recorded as an issue still waits. A place to read waits until the code settled it, or it has an
+    answer, "right" or "an issue", of its own or together with the others that wait for the same thing."""
     a = h.get("answer")
     if h["sev"] == "note" or valid(a, "ok"):
         return True
@@ -161,11 +180,12 @@ def waiting(hits, asks=()):
 
 def counts(hits, asks):
     """How many places there are, and who settled each. `answered` counts the places somebody wrote an answer for, whatever
-    the code proves besides; `proved` the places the code settles, and `provedAlone` those of them nobody wrote about."""
+    the code proves besides; `proved` the places the code settles, and `provedAlone` those of them nobody wrote about; `excused`
+    the places that break a rule and have a written reason."""
     asked = [h for h in hits if h["sev"] in ("fail", "look")]
     written = [h for h in asked if valid(h.get("answer"), "ok", "issue")]
     proved = [h for h in asked if h["from"] == "code"]
     fails, looks = waiting(hits, asks)
     return {"open": len(fails) + len(looks), "answered": len(written), "proved": len(proved), "provedAlone": sum(1 for h in proved if h not in written),
             "grouped": sum(1 for h in asked if h.get("together") and not h.get("proof") and h not in written),
-            "waiting": sum(1 for h in asked if not settled(h)), "asks": len(asks)}
+            "waiting": sum(1 for h in asked if not settled(h)), "excused": sum(1 for h in asked if excused(h)), "asks": len(asks)}

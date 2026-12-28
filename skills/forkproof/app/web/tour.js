@@ -1,6 +1,5 @@
 /* The guided tour: a path through the code, one step at a time. The steps are the project's own, in .forkproof/tour.md
-   (server/tour.py). Without that file the page shows one made from the entry points, says so, and gives its text to start
-   from. "Next" walks the whole path: the text of a step, then each function it reads, in the code page, then the next step. */
+   (server/tour.py). Without that file the page shows one made from the entry points, says so, and lets its text be copied. "Next" walks the whole path: the text of a step, then each function it reads, in the code page, then the next step. */
 "use strict";
 
 const TOUR = (() => { try { return JSON.parse(sessionStorage.getItem("tour") || "null") || { on: false, step: 0, at: -1 }; } catch (e) { return { on: false, step: 0, at: -1 }; } })();
@@ -42,22 +41,6 @@ function drawTour() {
   if (was !== box.offsetHeight && RD.rows.length) follow(true);
 }
 
-const TOUR_FORM = `# The name of the tour
-What this contract is for, in a few sentences.
-
-## 1. Money comes in
-id: money-in
-contract: Vault
-read: Vault.deposit, Vault._pull
-
-What happens here, in which order, and why.
-
-Things to check:
-- What is booked: the amount asked for, or the amount that arrived?`;
-function tourHow() {
-  const t = D.tour;
-  return `<details class="fold"><summary>How to write one</summary><div class="body"><p>The tour is one Markdown file of your project, <span class="mono">${esc(t.file)}</span>. The text before the first <span class="mono">##</span> opens this page. Each <span class="mono">##</span> is a step. The lines <span class="mono">id:</span>, <span class="mono">contract:</span> and <span class="mono">read:</span> stand right under it, and may be left out. <span class="mono">read:</span> names the functions of the step, in the order to read them. Save the file, and this page reads it again by itself. A function the tour names and the code no longer has is reported here.</p><pre class="codeline">${esc(TOUR_FORM)}</pre></div></details>`;
-}
 function pageTour(parts, m) {
   const t = D.tour;
   if (!t) return laterPage(m, "tour", "Guided tour", "tour");
@@ -66,11 +49,11 @@ function pageTour(parts, m) {
   const own = t.exists, started = TOUR.on && t.steps[TOUR.step];
   m.innerHTML = `<div class="page">${sectionTitle("tour", "Guided tour")}
     <div class="lead doc">${own ? renderMarkdown(t.intro || "", LINKED) || "A path through the code, one step at a time." : t.steps.length ? "A path through the code, one step at a time: what each step does, what to check in it, and the functions to read in order." : "A path through the code, one step at a time. There is no entry point that changes state yet, so there is nothing to walk through."}</div>
-    ${own ? "" : t.steps.length ? `<div class="notice">${icon("info", 16)} <b>The app made this tour.</b> The project has no <span class="mono">${esc(t.file)}</span>, so the steps below are only the entry points, in the order of the code, with questions made from what the compiler sees. A person who knows the contracts writes a better one. ${LIVE && !D.of ? '<button type="button" class="btn" data-tour-copy>Copy it as a start</button> <span class="small muted" id="tour-copied" role="status"></span>' : ""}</div>` : ""}
+    ${own ? "" : t.steps.length ? `<div class="notice">${icon("info", 16)} <b>The app made this tour.</b> The project has no <span class="mono">${esc(t.file)}</span>, so the steps below are only the entry points, in the order of the code, with things to look at made from what the compiler sees. A tour the project writes in that file takes the place of this one. ${LIVE && !D.of ? '<button type="button" class="btn" data-tour-copy>Copy its text</button> <span class="small muted" id="tour-copied" role="status"></span>' : ""}</div>` : ""}
     ${own && t.missing.length ? `<div class="notice bad"><b>The tour names what the code does not have:</b><ul style="margin:4px 0 0;padding-left:18px">${t.missing.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     ${t.steps.length ? `<div class="toolbar"><button type="button" class="on" data-tour-start>${icon("play", 14)} ${started ? "Start again from the first step" : "Start the tour"}</button>${started ? `<a class="btn" href="${tourPlace(TOUR).href}">Go on where you were: ${esc(tourPlace(TOUR).name)}</a>` : ""}<span class="small muted"><kbd>n</kbd> next, <kbd>p</kbd> back</span></div>
     <ol class="tour-list">${t.steps.map((s, i) => `<li><a class="card" href="#/tour/${i + 1}"><b class="n">${i + 1}</b><span><strong>${esc(s.title)}</strong><small>${[s.contract ? `<span class="mono">${esc(s.contract)}</span>` : "", esc(tourStepDone(s))].filter(Boolean).join(" · ")}</small></span>${canMark() && stepFns(s).length ? `<span class="tour-dots">${stepFns(s).map(f => markDot(onFn(f))).join("")}</span>` : ""}</a></li>`).join("")}</ol>` : ""}
-    <div class="card" style="margin-top:var(--gap)">${tourHow()}</div></div>`;
+    ${own ? `<p class="small muted" style="margin-top:14px">The project wrote this tour in <span class="mono">${esc(t.file)}</span>.</p>` : ""}</div>`;
 }
 function pageTourStep(i, m) {
   const t = D.tour, s = t.steps[i], fs = stepFns(s), c = s.contract && book().contracts.get(s.contract);
@@ -92,7 +75,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.tour) return tourGo(tourNear(+b.dataset.tour));
   if ("tourStart" in b.dataset) return tourGo({ step: 0, at: -1 });
   if (b.dataset.tourAt) return tourGo({ step: TOUR.step, at: +b.dataset.tourAt });
-  try { await navigator.clipboard.writeText(D.tour.source); $("#tour-copied").textContent = `Copied. Save it as ${D.tour.file} and change it.`; } catch (x) { $("#tour-copied").textContent = "The browser did not allow the copy."; }
+  try { await navigator.clipboard.writeText(D.tour.source); $("#tour-copied").textContent = "Copied."; } catch (x) { $("#tour-copied").textContent = "The browser did not allow the copy."; }
 });
 document.addEventListener("keydown", e => {
   if ((e.key !== "n" && e.key !== "p") || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || $("#window").open) return;

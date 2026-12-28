@@ -1,7 +1,7 @@
 """The audit documents `init.py` writes: the templates of assets/project/audit/, filled from the project's own code.
 
 Every row comes from the same reading of the code as the review app's pages. What a scan cannot know (a promise, a
-reason, who runs the website) is left as `not answered yet`, which the app counts as open work. Nothing invented is
+reason, who holds a key) is left as `not answered yet`, which the app counts as open work. Nothing invented is
 written: the filled examples stay in the skill, in references/working/filled-documents.md.
 """
 import os
@@ -110,14 +110,19 @@ def fill(data, project):
     else:
         compiler = f"{OPEN}: the project pins no compiler version. Pin one, and write its optimizer settings here"
     calls = [w for i in items if i["class"] == "chain" for w in i["whats"]]
+    # whose contracts the app uses: the projects the folder or a written entry names, and the ones nobody named yet
+    projects = dep.get("projects") or []
+    known, waits = [x for x in projects if not x.get("wait")], [x["name"] for x in projects if x.get("wait")]
+    named = "; ".join(_cell(x["name"]) + (f" ({x['url']})" if x.get("url") else "") for x in known)
     out["scope"] = _table(["Item", "Value"], [
         ["Commit", f"{OPEN}: " + ("the full hash that `git rev-parse HEAD` prints on the day an audit or a review starts" if ix["project"].get("commit")
                                   else "the project has no commit yet. An audit names one, so commit the code before it starts and write the hash here")],
         ["Code in scope", _code(files)],
         ["Compiler", compiler],
         ["Chains", OPEN],
-        ["Dependencies, trusted at a version", (f"{OPEN}: say which contracts and which versions stand behind {_code(calls, 6)}"
-                                                if calls else "the scan found no call to another contract")],
+        ["Dependencies, trusted at a version", (named + "; " if named else "")
+         + (f"{OPEN}: the project behind {_code(waits, 6)}" if waits else f"{OPEN}: the version of each" if named else
+            f"{OPEN}: the contracts and the versions behind {_code(calls, 6)}" if calls else "the scan found no call to another contract")],
         ["Out of scope", OPEN]])
 
     who_of = lambda f: by_fn.get(f["id"], {}).get("who") or ("anyone" if by_fn.get(f["id"], {}).get("open", True) else "key")
@@ -147,7 +152,7 @@ def fill(data, project):
         same = [g["short"] for g in entries if g["id"] != f["id"] and writes & set(g.get("reach", {}).get("writes", []))]
         rows.append([name, _may(e, f),
                      "; ".join((["it can refuse with " + _code(errors)] if errors else [])
-                               + (["it has a `require`: say what it refuses"] if asks else [])) or "the scan found no refusal of its own",
+                               + ([f"it has a `require`, and what that refuses is {OPEN}"] if asks else [])) or "the scan found no refusal of its own",
                      "; ".join(m for m in moved if m) or "none found", _code(same) if same else "none"])
     out["entries"] = _table(["Entry point", "Who may call", "Guard", "Value moved", "Siblings"], rows) if rows \
         else "The scan found no entry point that changes state."
@@ -157,6 +162,11 @@ def fill(data, project):
     out["ladder"] = _table(["Question", "Answer", "Because of"], [
         [q["q"], OPEN if q["yes"] is None else "yes" if q["yes"] else "no", ", ".join(q["because"]) or ("nothing found" if q["yes"] else OPEN)]
         for q in dep["ladder"]])
+    how = {"folder": "the folder shows it", "ai": "an AI looked it up", "builder": "the builder named it"}
+    out["projects"] = _table(["Depends on", "Its source", "What the app uses of it", "How it was found"], [
+        [x["name"], x.get("url") or OPEN, (_code(x.get("contracts") or [], 6) or "its source") + (", built into the contracts" if x.get("kind") == "code" else ""),
+         f"{OPEN}: nobody named the project yet" if x.get("wait") else how.get(x.get("how"), OPEN)] for x in projects]) if projects \
+        else "The scan found no contract of another project."
     free = [e for e in dep["entries"] if e["mutating"] and e["open"] and e["top"] in ("self", "chain")]
     needs = lambda e: ", ".join(kinds[k]["title"].lower() for k in e["tags"] if kinds[k]["class"] == "chain") or "its own state only"
     out["free"] = _table(["Entry point", "Needs", "Proved by"], [[f"`{e['short']}`", needs(e), OPEN] for e in free]) if free \

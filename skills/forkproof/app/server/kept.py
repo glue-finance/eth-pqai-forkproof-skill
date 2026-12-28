@@ -80,6 +80,7 @@ def _settings(project, with_tests):
     h.update(repr((project.solc(), bool(with_tests), project.src, project.test, os.path.realpath(project.root))).encode("utf-8"))
     # which folders of the source folder are test code is decided by files this digest does not list (a deploy script)
     h.update(repr(sorted((k, repr(v)) for k, v in project.helpers().items())).encode("utf-8"))
+    h.update(repr(sorted(project.by_hand())).encode("utf-8"))     # and so is who creates a contract
     return h.hexdigest()
 
 

@@ -134,7 +134,8 @@ class Flow:
         self._callers = {}      # function -> the functions and modifiers whose bodies call it
         self._mods = {}         # function -> its modifiers
         self._params = {}       # function -> its parameters, in order
-        self._calls = []        # (callee, the arguments, the value the call is bound to or None)
+        self._calls = []        # (callee, the arguments, the value the call is bound to or None, the function that asks `super` or None)
+        self._over = {}         # function or modifier -> what overrides it
         self._is_param = set()
         self.door_params = set()   # the parameters of the functions that can be called from outside
 
@@ -152,9 +153,11 @@ class Flow:
                 return ("l", e.get("value") or e.get("hexValue") or "")
         return ("v", decl)
 
-    def declare(self, node):
-        """A function or a modifier, declared: its parameters are known before any call of it is read."""
+    def declare(self, node, own=True):
+        """A function or a modifier, declared: its parameters are known before any call of it is read. `own`: it is the project's."""
         self._params[node["id"]] = [p.get("id") for p in (node.get("parameters") or {}).get("parameters", [])]
+        for b in (node.get("baseFunctions") or node.get("baseModifiers") or []) if own else []:
+            self._over.setdefault(b, []).append(node["id"])
         self._is_param.update(i for i in self._params[node["id"]] if i is not None)
         if node.get("visibility") in ("external", "public"):
             self.door_params.update(i for i in self._params[node["id"]] if i is not None)
@@ -163,6 +166,7 @@ class Flow:
         """One function or modifier of the project's own code."""
         fid = node["id"]
         self._mods[fid] = [m.get("modifierName", {}).get("referencedDeclaration") for m in node.get("modifiers", [])]
+        self._calls += [(m["modifierName"].get("referencedDeclaration"), m.get("arguments") or [], None, None) for m in node.get("modifiers") or [] if m.get("modifierName")]
         outs = (node.get("returnParameters") or {}).get("parameters") or []
         one = outs[0] if len(outs) == 1 and _type(outs[0]) in ADDRESS else None
         returned, plain = [], []
@@ -203,10 +207,13 @@ class Flow:
                     self._callers.setdefault(callee, set()).add(fid)
                     if not x.get("names"):
                         bound = None
-                        if e.get("nodeType") == "MemberAccess" and not _type(e.get("expression")).startswith(("type(", "contract ")) \
+                        # `hook.afterSwap(key)`: a function of a library attached to the contract type is given `hook` first. A real
+                        # call of that contract passes as many values as it has parameters, and takes nothing from here
+                        if e.get("nodeType") == "MemberAccess" and not _type(e.get("expression")).startswith("type(") \
                                 and (e.get("expression") or {}).get("name") not in ("this", "super"):
                             bound = e.get("expression")
-                        self._calls.append((callee, x.get("arguments") or [], bound))
+                        up = e.get("nodeType") == "MemberAccess" and (e.get("expression") or {}).get("name") == "super"
+                        self._calls.append((callee, x.get("arguments") or [], bound, fid if up else None))
                 called = contract_type(e.get("expression")) if e.get("nodeType") == "MemberAccess" else ""
                 if called:
                     for a in x.get("arguments") or []:
@@ -331,20 +338,33 @@ class Flow:
         v = self.variables.get(vid)
         return bool(v) and vid not in self._is_param and (not v["state"] or v["loc"] == "transient") and v["type"] in ADDRESS
 
+    def instead(self, fid):
+        """The function itself and everything that overrides it."""
+        got, todo = set(), [fid]
+        while todo:
+            x = todo.pop()
+            if x not in got:
+                got.add(x)
+                todo += self._over.get(x, [])
+        return got
+
     def _key(self, k):
         return self.slot(k[1]) if k[0] == "d" else k
 
     def solve(self):
         """Close the sets: every round finds what the round before made visible."""
-        for callee, args, bound in self._calls:
-            params = self._params.get(callee)
-            if not params:
-                continue
-            given = ([bound] if bound is not None and len(params) == len(args) + 1 else []) + list(args)
-            if len(given) == len(params):
-                for p, a in zip(params, given):
-                    if p is not None:
-                        self.args.setdefault(p, []).append(a)
+        for callee, args, bound, up in self._calls:
+            # the call may run any function that overrides the one it names; `super.f()` never runs the function that says it, nor
+            # one that overrides that function
+            for f in self.instead(callee) - (self.instead(up) if up is not None else set()):
+                params = self._params.get(f)
+                if not params or f != callee and self.door_params.intersection(params):
+                    continue                        # a function people call is given what they choose, whatever one contract of the app hands it
+                given = ([bound] if bound is not None and len(params) == len(args) + 1 else []) + list(args)
+                if len(given) == len(params):
+                    for p, a in zip(params, given):
+                        if p is not None:
+                            self.args.setdefault(p, []).append(a)
         for _ in range(10):
             before = (len(self.fns), len(self.vars), len(self.slots))
             for vid, values in self.given.items():

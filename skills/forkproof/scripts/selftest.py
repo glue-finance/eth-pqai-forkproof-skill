@@ -41,9 +41,9 @@ It checks, without touching any project:
   18. the versions: a project says the version it was written with, one that says none was written with the first, an
       older one is read as it is and told what to do once, the stamp never goes back, and a review published by the
       first version is still read;
-  19. the facts in the project's folder (a website or an indexer beside the contracts, the deploy records, the audit
-      reports, the git remote) are read as they are: each rule on two small folders, one that is right and one that looks
-      the same and is not. No answer of this reader is ever "fine" by itself, and no token of an address is shown.
+  19. whether the code was audited, read from the project's folder (the findings ledger, the audit's own list, the reports of
+      others and the repository each one names): each rule on two small folders, one that is right and one that looks the
+      same and is not. An open finding is never covered by an answer, and no token of an address is shown.
   20. the Map page writes each function of a call once, says "only reads" for a proof and for nothing else, and says
       when a limit cut something; a long list of any page opens at most 200 rows with one click (skipped where node is
       missing).
@@ -55,17 +55,19 @@ It checks, without touching any project:
   23. what the code decides by itself, each rule on a case where the answer is right and on one that looks the same and
       is dangerous: a function that only reads; what each key can do, from every place that reads what it writes, with
       the limits as numbers; what the person who opens an entry can do to the people who join it; the audit checks a
-      proof settles; the ways out as calls from a terminal, the limit of a loss, and what an event publishes. A step the
-      reader could not follow is said as that line, and is never "fine".
-  24. what only a person can say: a line with a blank in it is never kept, a written answer is never replaced, a file
-      that cannot be read is left alone, and a builder's "no other part" does not stand beside a folder that holds one.
+      proof settles; the limit of a loss, and what an event publishes. A step the reader could not follow is said as that
+      line, and is never "fine".
+  24. what a written answer may change: it decides what the scan could not, it counts above a "partly" only with lines that are
+      in the project, and it never covers a "no" of the code or a rule the code breaks.
+  25. whether the repository is open and holds every source file: open and complete, open with less or other code, closed, and
+      a place that gave no answer, on repositories made in a temporary folder; and that a licence which converts into an
+      open one is no fault of the code.
 
 The self-test never reads or writes the cache of the person's own account.
 
 Exit 0 when all hold; otherwise one line per failure and exit 1.
 """
 import argparse
-import datetime
 import json
 import os
 import re
@@ -82,14 +84,15 @@ import _documents
 import _selftest_folder
 import _selftest_forks
 import _selftest_gas
+import _selftest_belongs
 import _selftest_checks
 import _selftest_decides
 import _selftest_gates
 import _selftest_map
+import _selftest_public
 import _selftest_lists
 import _selftest_reader
 import _selftest_runs
-import _selftest_say
 import _selftest_sides
 import _selftest_versions
 import compiler
@@ -197,7 +200,8 @@ def crops_levels(bad):
     def answers(root, whole=False):
         """The level of a fixture. Its audit checks and its coming forks are taken as answered, unless `whole`."""
         project = compiler.Project(root)
-        out = serve.build_all(project)
+        index = indexer.build(project)                              # the whole one: what `build_all` hands to the page is without the working tables
+        out = serve.build_all(project, index)
         if not out.get("ok"):
             bad.append(f"the CROPS fixture {os.path.basename(root)} does not compile")
             return None, {}
@@ -205,7 +209,7 @@ def crops_levels(bad):
         waiting = sum(1 for g in gates for x in g["open"] + g["broken"] if out["roadmap"]["rows"][x["row"]]["firm"] in ("live", "scheduled"))
         if s["scheduledOpen"] != waiting or s["scheduledOpen"] + s["scheduledHeld"] != s["scheduledOwed"] + s["scheduledAnswered"]:
             bad.append(f"the fork changes of {os.path.basename(root)}: the count on the first page is not the one of the expiry date")
-        c = out["crops"] if whole else crops.run(out["index"], project, out["depend"], dict(out["checks"], hits=[]), out["docs"],
+        c = out["crops"] if whole else crops.run(index, project, out["depend"], dict(out["checks"], hits=[]), out["docs"],
                                                  dict(out["roadmap"], summary=dict(out["roadmap"]["summary"], scheduledOwed=0)))
         return c, {q["id"]: q for p in c["properties"] for q in p["questions"]}
 
@@ -223,7 +227,7 @@ def crops_levels(bad):
         """A copy of a fixture with other answers in its file, and with one file or folder taken away."""
         shutil.copytree(source, folder)
         if gone:
-            os.rename(os.path.join(folder, gone), folder + "-" + gone)
+            os.rename(os.path.join(folder, gone), folder + "-" + os.path.basename(gone))
         file = os.path.join(folder, ".forkproof", "dependencies.json")
         with open(file, encoding="utf-8") as fh:
             told = json.load(fh)
@@ -236,40 +240,44 @@ def crops_levels(bad):
         return folder
 
     c, got = answers(fixed)
-    expect("the fixed app", got, dict.fromkeys(("C-UPGRADE", "C-ANYONE", "C-KEY", "C-STOP", "C-OUT", "C-SITE", "O-LICENCE", "O-FILES", "O-PARTS", "O-PUBLIC",
-                                                "O-BUILD", "P-HIDE", "P-ALL", "S-FIXED", "S-OUTSIDE", "S-AGE", "S-TESTS"), "yes"))
+    expect("the fixed app", got, dict.fromkeys(("C-UPGRADE", "C-ANYONE", "C-KEY", "C-STOP", "C-OUT", "O-REPO", "O-LICENCE", "O-FILES", "O-BUILD", "P-HIDE", "P-ALL",
+                                                "S-FIXED", "S-OUTSIDE", "S-AUDIT", "S-TESTS"), "yes"))
     rated("the fixed app", c, 4, "good good good good")
     whole, got = answers(fixed, whole=True)
     expect("the fixed app with its open checks and forks", got, {"S-CHECKS": "partly", "S-FORKS": "partly"})
     rated("the fixed app with its open checks and forks", whole, 3, "good good good medium")
     if c and (c["upgradeable"] or c["refused"] or [x["id"] for x in c["features"]] != ["shielded"]):
         bad.append("CROPS, the fixed app: nothing is refused, it is not upgradeable, and its one privacy feature is the shielded set")
-    ago = lambda n: (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
     said = lambda answer: {"answer": answer, "why": "The self-test gives this answer, to see what it does."}
-    live = lambda n: {"since": ago(n), "why": "The self-test says that it is live since this day."}
-    private = dict.fromkeys(("P-KEY", "P-DEFAULT", "P-SET", "P-THIRD"))
+    private = dict.fromkeys(("P-KEY", "P-DEFAULT", "P-SET"))
     # one thing taken away or answered otherwise, and what the four ratings become
-    cases = (("no licence", {}, "LICENSE", 3, "good bad good good"), ("no test", {}, "test", 3, "good good good medium"),
+    cases = (("no licence", {}, "LICENSE", 3, "good medium good good"), ("no test", {}, "test", 3, "good good good medium"),
+             ("nobody asked whether the repository is open", {}, ".forkproof/public.json", 3, "good unknown good good"),
              ("no privacy claimed", dict(private, **{"P-HIDE": said("no")}), None, 3, "good good transparent good"),
              ("a list that keeps people out", {"C-ANYONE": said("no")}, None, 3, "bad good good good"),
              ("a key that reads everything", {"P-KEY": said("no")}, None, 3, "good good bad good"),
-             ("live for ten days", {"S-AGE": live(10)}, None, 3, "good good good bad"), ("live for a hundred days", {"S-AGE": live(100)}, None, 3, "good good good medium"),
-             ("live for a year", {"S-AGE": live(365)}, None, 4, "good good good good"), ("a day that has not come", {"S-AGE": live(-2)}, None, 3, "good good good unknown"),
-             ("nothing answered", dict(private, **{"S-AGE": None, "S-AUDIT": None, "O-PUBLIC": None}), None, 1, "good unknown unknown unknown"))
+             ("no audit recorded", {"S-AUDIT": None}, None, 3, "good good good unknown"), ("an audit that left something open", {"S-AUDIT": said("partly")}, None, 3, "good good good medium"),
+             ("answers of an older file to questions that are gone", dict.fromkeys(("O-PUBLIC", "C-SITE", "O-PARTS", "P-THIRD"), said("no")), None, 4, "good good good good"),
+             ("nothing answered", dict(private, **{"S-AUDIT": None}), None, 2, "good good unknown unknown"))
     with tempfile.TemporaryDirectory(prefix="fp-selftest-") as tmp:
         for i, (name, changes, gone, level, ratings) in enumerate(cases):
             c, got = answers(with_answers(fixed, os.path.join(tmp, str(i)), changes, gone))
             rated(name, c, level, ratings)
         c, got = answers(bank)
-        expect("the upgradeable app", got, {"C-UPGRADE": "no", "S-FIXED": "no", "C-ANYONE": "partly", "C-KEY": "no", "C-STOP": "no", "O-FILES": "partly", "P-HIDE": "no",
+        expect("the upgradeable app", got, {"C-UPGRADE": "no", "S-FIXED": "no", "C-ANYONE": "partly", "C-KEY": "no", "C-STOP": "no", "O-FILES": "yes", "O-REPO": "unknown", "P-HIDE": "no",
                                             "P-PUBLISH": "yes", "S-OUTSIDE": "no"})
-        rated("the upgradeable app", c, 0, "bad bad transparent bad")
-        if c and (not c["upgradeable"] or not any("C-UPGRADE" in x for x in c["refused"])):
-            bad.append("CROPS: a promise does not make an upgradeable app fixed: the answer is refused, and the app stays upgradeable")
+        rated("the upgradeable app", c, 0, "bad medium transparent bad")
+        if c and (not c["upgradeable"] or (got["C-UPGRADE"].get("other") or {}).get("answer") != "yes" or "no promise" not in got["C-UPGRADE"]["other"]["why"] or got["C-UPGRADE"].get("said")):
+            bad.append("CROPS: a promise does not make an upgradeable app fixed: the answer stays beside the one of the code, with the reason, and the app stays upgradeable")
         # only a delay in front of every change counts, and only from thirty days on
         for days, answer in ((7, "partly"), (29, "partly"), (30, "yes"), ("30", "no"), (True, "no")):
-            c, got = answers(with_answers(bank, os.path.join(tmp, f"days-{days}-{type(days).__name__}"), {"C-UPGRADE": {"days": days, "why": "The timelock of the self-test holds the only key."}}))
+            c, got = answers(with_answers(bank, os.path.join(tmp, f"days-{days}-{type(days).__name__}"), {"C-UPGRADE": {"days": days, "why": "The timelock of the self-test holds the only key.", "lines": ["src/Bank.sol:1"]}}))
             expect(f"an upgrade that waits {days!r} days", got, {"C-UPGRADE": answer, "S-FIXED": answer})
+        # and only with the line that shows what enforces it: a number nobody can check is one more promise
+        c, got = answers(with_answers(bank, os.path.join(tmp, "days-said"), {"C-UPGRADE": {"days": 45, "why": "The timelock of the self-test holds the only key."}}))
+        expect("a wait of 45 days with no line that shows it", got, {"C-UPGRADE": "no", "S-FIXED": "no"})
+        if "45 days" not in (got["C-UPGRADE"].get("other") or {}).get("why", ""):
+            bad.append("CROPS: a wait nobody can read in the project stays beside the answer of the code, with the reason")
     with tempfile.TemporaryDirectory(prefix="fp-selftest-") as tmp:
         def put(rel, text):
             os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
@@ -279,12 +287,17 @@ def crops_levels(bad):
         c, got = answers(tmp)
         expect("a contract written for a proxy, with no proxy in sight", got, {"C-UPGRADE": "unknown", "O-LICENCE": "no",
                                                                                         "C-OUT": "no"})   # money in, no way out
+        # what the scan left open is decided by whoever read the code, and says which lines that was
+        for told, answer in (({}, "unknown"), ({"lines": ["src/Pot.sol:900"]}, "unknown"), ({"lines": ["src/Pot.sol:1"]}, "yes")):
+            put(".forkproof/dependencies.json", json.dumps({"crops": {"C-UPGRADE": dict(told, answer="yes", why="It is meant for a plain clone, and a clone cannot be pointed elsewhere.")}}))
+            expect(f"a yes where the scan decided nothing, with {told or 'no line'}", answers(tmp)[1], {"C-UPGRADE": answer})
+        os.remove(os.path.join(tmp, ".forkproof", "dependencies.json"))
         put("script/Deploy.s.sol", "// new TransparentUpgradeableProxy(address(pot), admin, data)\n")
         expect("the same contract, with a proxy named in a comment only", answers(tmp)[1], {"C-UPGRADE": "unknown"})
         put("script/Deploy.s.sol", "contract Deploy { function run() external { new TransparentUpgradeableProxy(pot, admin, data); } }\n")
         put("LICENSE", "Business Source License 1.1\n")
         c, got = answers(tmp)
-        expect("the same contract, with a proxy in its deploy script", got, {"C-UPGRADE": "no", "O-LICENCE": "partly"})
+        expect("the same contract, with a proxy in its deploy script", got, {"C-UPGRADE": "no", "O-LICENCE": "yes", "O-REPO": "unknown"})   # a licence that converts is no fault of the code
         put("LICENSE", "MIT License\n")
         expect("an open licence", answers(tmp)[1], {"O-LICENCE": "yes"})
     for spdx, want in (("MIT", True), ("MIT OR BUSL-1.1", True), ("MIT AND BUSL-1.1", False), ("GPL-2.0-or-later WITH Classpath-exception-2.0", True), ("CC0-1.0", False),
@@ -292,7 +305,7 @@ def crops_levels(bad):
         if crops.open_licence(spdx) != want:
             bad.append(f"CROPS: `{spdx}` must read as {'open source' if want else 'not open source'}")
     if len(bad) == before:
-        print("ok    the CROPS level goes from 0 to 4 as it must: each of the four rated from the code, the answers and the time")
+        print("ok    the CROPS level goes from 0 to 4 as it must: each of the four rated from the code and the answers")
 
 
 def websites(bad):
@@ -335,6 +348,10 @@ def websites(bad):
         must(not done and "F-1" in why and not os.path.exists(out), f"it must refuse while a finding is open, and it said `{why}`")
         done, why = make(publish_open=True)
         must(done and "F-1" in (read(os.path.join(out, "data", "site.js")) or ""), f"with --publish-open it must be written and name the open finding: `{why}`")
+        put("audit/FINDINGS.md", "# Findings\n\n## Open\n\nNothing is open.\n\n## Closed\n\n### F-2. The last note is worth less\n\n**State:** ACCEPTED (low): \"we keep it, the loss is one unit\"\n")
+        done, why = make()
+        said = json.loads(re.search(r"FORKPROOF\.about=(\{.*\});", read(os.path.join(out, "data", "site.js")) or "FORKPROOF.about={};").group(1))
+        must(done and "F-2" in " ".join(said.get("kept") or []) and not said.get("open"), f"a finding the project accepted must be named on the first page, and the page says {said.get('kept')}: `{why}`")
         put("audit/FINDINGS.md", "# Findings\n\n## Open\n\nNothing is open.\n")
         put("forkproof/CNAME", "shield.example\n")                  # a file of the builder's own, kept at every renewal
         done, why = make()
@@ -991,6 +1008,7 @@ def main():
     _selftest_decides.run(bad)
     _selftest_checks.run(bad)
     _selftest_sides.run(bad)
+    _selftest_belongs.run(bad)
 
     # 14
     _selftest_gates.run(bad)
@@ -1000,9 +1018,9 @@ def main():
 
     # 19 to 22, and 24
     _selftest_folder.run(bad)
+    _selftest_public.run(bad)
     _selftest_map.run(bad)
     _selftest_lists.run(bad)
-    _selftest_say.run(bad)
 
     if bad:
         for b in bad:

@@ -1,5 +1,5 @@
 {
-  "about": "What the vault needs in order to run that no contract shows. There is no website, no indexer, no server and no file kept off-chain: people call the vault directly, and every event and every read they need is on the chain. The three entries are the people behind parts the contracts do show: the feed, the harvest and the owner. See references/design/onchain-offchain.md of the forkproof skill.",
+  "about": "What the vault's contracts need in order to run and do not show by themselves: who stands behind the three parts the contracts name, the feed, the harvest and the owner. The kinds and the shape of an entry are in references/design/onchain-offchain.md of the forkproof skill.",
   "dependencies": [
     {
       "kind": "oracle",
@@ -32,10 +32,72 @@
       "used": ["Vault.setSettings", "Vault.offerOwnership", "Vault.acceptOwnership", "Vault.renounceOwnership"]
     }
   ],
+  "projects": [
+    {
+      "name": "a price feed",
+      "source": "",
+      "contracts": ["IPriceFeed"],
+      "why": "The constructor takes the feed's address, and no script and no document of this example names one. Any feed that answers `latestRoundData` in the shape of Chainlink's aggregator fits, so there is no one repository to name.",
+      "by": "an AI"
+    },
+    {
+      "name": "a yield source",
+      "source": "",
+      "contracts": ["IYieldSource"],
+      "why": "The owner writes the address with `setSettings`, and it is empty until then. The interface has the one function `harvest`, declared in this example, and no script and no document names a contract that answers it.",
+      "by": "an AI"
+    }
+  ],
   "crops": {
-    "C-KEY": { "answer": "yes", "why": "The owner writes five settings, all bounded in the code and the same for everybody: a fee of at most 20% of later yield, its treasury, a deposit cap, whether deposits are open, and the yield source. It cannot touch a share, a payment, a credit or a withdrawal, and the role can be given up." },
-    "C-UPGRADE": { "answer": "yes", "why": "The vault's own code is fixed for good. The owner can name another yield source, which only sends yield in: it holds no deposit and gets no allowance, and a withdrawal never calls it." },
-    "O-PUBLIC": { "answer": "yes", "why": "The source is public, in the skill's own repository. The vault is an example and is live at no address, so there is no deployed code to verify." },
-    "S-OUTSIDE": { "answer": "yes", "why": "The price feed is read for the deposit cap only. It prices no share, a withdrawal never reads it, and a false price moves no funds. No role can mint a share or send value out." }
+    "C-KEY": {
+      "answer": "yes",
+      "why": "The owner writes five settings, the same for everybody. The fee is at most 20% of what a later harvest brings. The deposit cap and the closing of deposits have no bound, and all they can do is refuse a new deposit. The treasury receives the fee and the yield source sends yield in. A withdrawal and the payment of a credit read none of the five, no function of the owner writes a share or sends value out, and the role can be given up.",
+      "lines": [
+        { "file": "src/Vault.sol", "line": 262, "says": "the one call of the owner that writes the five settings" },
+        { "file": "src/Vault.sol", "line": 340, "says": "a fee above 20% is refused, and so is a treasury that is zero or the vault itself" },
+        { "file": "src/Vault.sol", "line": 152, "says": "the closing of deposits is read by a deposit only" },
+        { "file": "src/Vault.sol", "line": 157, "says": "the cap is read by a deposit only" },
+        { "file": "src/Vault.sol", "line": 197, "says": "a withdrawal pays by the shares and the assets booked, and reads no setting" },
+        { "file": "src/Vault.sol", "line": 238, "says": "a credit is paid from the caller's own entry, and reads no setting" },
+        { "file": "src/Vault.sol", "line": 283, "says": "the role can be given up for good" }
+      ],
+      "by": "an AI"
+    },
+    "C-STOP": {
+      "answer": "partly",
+      "why": "The owner can close deposits, and can set a cap that refuses a deposit. The yield source the owner names can make a harvest fail. None of them pays a holder of shares: a withdrawal works out what it pays from the shares and the assets booked, and the payment of a credit sends the caller's own entry. Neither reads a setting nor calls the source. What the last lines of a withdrawal refuse is an answer of the asset, and the asset is fixed when the vault is created.",
+      "lines": [
+        { "file": "src/Vault.sol", "line": 152, "says": "closed deposits refuse a deposit, and nothing else asks" },
+        { "file": "src/Vault.sol", "line": 157, "says": "the cap refuses a deposit, and nothing else asks" },
+        { "file": "src/Vault.sol", "line": 218, "says": "the yield source is called by a harvest, and nowhere else" },
+        { "file": "src/Vault.sol", "line": 197, "says": "a withdrawal pays by the shares and the assets booked" },
+        { "file": "src/Vault.sol", "line": 238, "says": "a credit is paid from the caller's own entry" },
+        { "file": "src/Vault.sol", "line": 398, "says": "the one refusal at the end of a payment: what the asset itself answered" }
+      ],
+      "by": "an AI"
+    },
+    "C-UPGRADE": {
+      "answer": "yes",
+      "why": "The vault's own code is fixed for good. The owner can name another yield source, and the vault makes one call to it, inside a harvest: the call hands over no asset and no allowance, and what arrived is measured by the vault's own balance. The lock refuses every deposit, withdrawal and credit while that call runs, and a withdrawal never calls the source.",
+      "lines": [
+        { "file": "src/Vault.sol", "line": 218, "says": "the one call to the yield source: it carries no argument and no value" },
+        { "file": "src/Vault.sol", "line": 219, "says": "what arrived is the difference of two reads of the vault's own balance" },
+        { "file": "src/Vault.sol", "line": 133, "says": "the lock refuses every call that moves value while the source runs" },
+        { "file": "src/Vault.sol", "line": 192, "says": "a withdrawal does not call the source" }
+      ],
+      "by": "an AI"
+    },
+    "S-OUTSIDE": {
+      "answer": "yes",
+      "why": "The price feed is read for the deposit cap and for nothing else. It prices no share and a withdrawal never reads it, so a false price can let a deposit pass the cap or have it refused, and moves nobody's funds. Shares are minted by a deposit alone, and no role can send value out.",
+      "lines": [
+        { "file": "src/Vault.sol", "line": 157, "says": "the one place a price decides something: the cap of a deposit" },
+        { "file": "src/Vault.sol", "line": 325, "says": "the feed is asked here and nowhere else" },
+        { "file": "src/Vault.sol", "line": 300, "says": "the shares of a deposit are worked out from the vault's own books" },
+        { "file": "src/Vault.sol", "line": 309, "says": "the assets of a withdrawal are worked out from the vault's own books" },
+        { "file": "src/Vault.sol", "line": 164, "says": "the one line that adds to somebody's shares" }
+      ],
+      "by": "an AI"
+    }
   }
 }

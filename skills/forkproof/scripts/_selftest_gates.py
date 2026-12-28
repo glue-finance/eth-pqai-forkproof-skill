@@ -157,11 +157,12 @@ def run(bad):
         put("audit/WHY.md", "# Why\n\n### WHY-1. One book\n\nBecause.\n")
         put("audit/SECURITY.md", "# Security\n\n| Id | The promise | Held by |\n| --- | --- | --- |\n| G-1 | It pays. | `JR1` |\n\n*not answered yet: G-2 comes next*\n")
         put("audit/NOTES.md", "G-1 and WHY-1 stand; G-3 does not, F-3 has no ledger, EIP-G-4 and G-5-6 are no ids.\n")
+        put("audit/next.md", "**The next id is G-8.** The next free number: `WHY-4`.\nThe next id after G-9 is free.\n")
         put("audit/firm.md", "G-7\n")
         put(".forkproof/config.json", json.dumps({"src": "src", "test": "test", "otherIds": ["audit/firm.md"]}))
         project = compiler.Project(root)
         cited = [x.split(" is cited")[0] for x in docs.cited(project)]
-        must(cited == ["audit/NOTES.md:1: `G-3`", "src/Jar.sol:8: `WHY-9`"], f"docs.py looks up the cited ids wrongly: {cited}")
+        must(cited == ["audit/NOTES.md:1: `G-3`", "audit/next.md:2: `G-9`", "src/Jar.sol:8: `WHY-9`"], f"docs.py looks up the cited ids wrongly: {cited}")
         put("audit/ATTACK-MAP.md", "| Attack | Tests | Outcome | What the attacker meets |\n| --- | --- | --- | --- |\n| a | `JR1` | holds | x |\n| b | `JR8` | holds | x |\n"
                                    "| c | none | holds | x |\n| d | none | fine | x |\n| e | none | open | x |\n| f | none | by design | WHY-1 |\n")
         kinds = [x.split("  ")[0] for x in check_docs.attack_map(project, tests)]

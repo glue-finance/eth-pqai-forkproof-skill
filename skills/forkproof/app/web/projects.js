@@ -113,7 +113,7 @@ document.addEventListener("close", e => { if (e.target.id === "window") keep("st
 function facts(d) {
   const ix = d.index, c = d.checks, p = d.plan.summary, cr = d.crops, h = d.roadmap.horizon, g = d.gas, dep = d.depend;
   const src = Object.values(ix.functions).filter(f => f.where === "src"), doors = ix.entryPoints.map(id => ix.functions[String(id)]).filter(f => f && f.where === "src" && f.mutating);
-  const free = doors.filter(f => !f.guard || f.guard.open).length, openHits = waitingOf(c), fails = openHits.filter(x => x.sev === "fail").length;
+  const looks = waitingOf(c).filter(x => x.sev !== "fail").length, fails = c.hits.filter(x => x.sev === "fail").length;
   const own = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract"), lines = Object.values(ix.files).filter(f => f.where === "src").reduce((a, f) => a + (+f.lines || 0), 0);
   const reached = doors.filter(f => (f.tests || []).length).length, q = g && g.quality, gates = h ? h.gates.filter(x => x.reached).length : null;
   const kinds = k => dep.items.filter(i => i.class === k).length, docs = d.docs.expected, done = docs.filter(e => e.exists && !e.placeholders).length;
@@ -129,17 +129,16 @@ function facts(d) {
     gas: q ? { v: q.share, say: `${gasShare(q)} of a swap` } : no(g && gasMeasured(g).length ? "measured, and every measured call is done once: no grade" : "not measured"),
     top: top ? { v: gasAt(top, "amsterdam", g).paid, say: n0(gasAt(top, "amsterdam", g).paid), sub: top.name } : no("not measured"),
     fails: { v: fails, say: String(fails) },
-    looks: { v: openHits.length - fails, say: String(openHits.length - fails) },
+    looks: { v: looks, say: String(looks) },
     clean: { v: c.summary.rulesRun ? 100 * c.summary.rulesClean / c.summary.rulesRun : 0, say: `${c.summary.rulesClean} of ${c.summary.rulesRun}` },
     lists: d.auditors ? { v: d.auditors.summary.answered, say: d.auditors.summary.answered ? `${d.auditors.summary.answered} of ${d.auditors.summary.total}` : "none" } : no(missingSay(d, "auditors")),
-    findings: { v: d.docs.findings.open.length, say: String(d.docs.findings.open.length) },
+    findings: { v: d.docs.findings.open.length, say: String(d.docs.findings.open.length) }, kept: { v: keptFindings(d).length, say: String(keptFindings(d).length) },
     tests: { v: ix.tests.length, say: n0(ix.tests.length) },
     plan: { v: p.items ? 100 * p.held / p.items : 0, say: `${p.held} of ${p.items}` },
     reached: { v: doors.length ? 100 * reached / doors.length : 0, say: `${reached} of ${doors.length}` },
-    free: { v: doors.length ? 100 * free / doors.length : 0, say: `${free} of ${doors.length}` },
+    open: { v: null, say: (a => (a ? { yes: "yes", partly: "partly", no: "no" }[a.answer] || "not decided" : "not said"))(cr.properties.flatMap(x => x.questions || []).find(q => q.id === "C-ANYONE")) },
     roles: (n => ({ v: n, say: n ? `${n}` : "none" }))(dep.roles.filter(r => (r.kind || "key") !== "setup").length),
     offchain: { v: kinds("offchain"), say: String(kinds("offchain")) },
-    chain: { v: kinds("chain"), say: String(kinds("chain")) },
     asks: dep.ladder.map(x => ({ q: x.q, yes: x.yes })),
     contracts: { v: own.length, say: String(own.length) },
     lines: { v: lines, say: n0(lines) },
@@ -153,9 +152,9 @@ const COMPARED = [
   ["CROPS", "crops", [["level", "CROPS level", "up", 4], ["upgrade", "Can somebody replace the code?", "word"]]],
   ["Ethereum's upgrades", "forks", [["expiry", "Expiry date", "up"], ["forksOpen", "Scheduled changes with no answer that holds", "down"]]],
   ["Gas, under Glamsterdam", "gas", [["gas", "The call the gas grade rests on", "down"], ["top", "The dearest function", "down"]]],
-  ["Audit checks", "checks", [["fails", "Places that break a rule", "down"], ["looks", "Places still to answer", "down"], ["clean", "Rules that found nothing", "up", 100], ["lists", "Rows of the auditors' lists answered", "up"], ["findings", "Open findings", "down"]]],
+  ["Audit checks", "checks", [["fails", "Places that break a rule", "down"], ["looks", "Places not read yet", "down"], ["clean", "Rules that found nothing", "up", 100], ["lists", "Rows of the auditors' lists answered", "up"], ["findings", "Open findings", "down"], ["kept", "Accepted findings, still in the code", "down"]]],
   ["Tests", "tests", [["tests", "Tests", ""], ["plan", "Lines of the test plan held", "up", 100], ["reached", "State-changing functions a test reaches", "up", 100]]],
-  ["Who and what it needs", "layers", [["free", "Functions anyone may call", "up", 100], ["roles", "Roles with a power of their own", "down"], ["offchain", "Kinds of off-chain help", "down"], ["chain", "Kinds of other contracts it uses", ""]]],
+  ["Who and what it needs", "layers", [["open", "Can anybody use it?", "word"], ["roles", "Roles with a power of their own", "down"], ["offchain", "Kinds of off-chain help", "down"]]],
   ["Size and papers", "docs", [["contracts", "Contracts", ""], ["lines", "Lines of source", ""], ["functions", "Functions", ""], ["docs", "Audit documents written", "up", 100], ["licence", "Licence of the source", "word"]]],
 ];
 const ahead = (a, b, way) => (!way || way === "word" || a.v == null || b.v == null || a.v === b.v ? 0 : (a.v > b.v) === (way === "up") ? -1 : 1);
@@ -193,6 +192,6 @@ async function pageCompare(parts, m) {
       ${sign === "crops" ? `<div class="duel-plants">${plants(MINE)}<span></span>${plants(theirs)}</div>` : ""}
       ${sign === "forks" && MINE.roadmap.horizon && theirs.roadmap.horizon ? `<div class="duel-roads"><div><span class="tag a">${esc(MINE.index.project.name)}</span>${road(MINE)}</div><div><span class="tag b">${esc(theirs.index.project.name)}</span>${road(theirs)}</div></div>` : ""}
       ${rows.map(([k, name, way, max]) => duel(k, name, way, max, A, B)).join("")}
-      ${sign === "layers" ? A.asks.map((q, i) => { const y = B.asks[i] || {}, s = v => (v == null ? st("quiet", "-", "Not said") : v ? st("good", OKG, "Yes") : st("warning", "?", "No")); return `<div class="duel ask"><span class="duel-say a">${s(q.yes)}</span><b>${esc(q.q)}</b><span class="duel-say b">${s(y.yes)}</span></div>`; }).join("") : ""}</section>`).join("")}
+      ${sign === "layers" ? A.asks.map(q => { const y = B.asks.find(x => x.q === q.q) || {}, s = v => (v == null ? st("quiet", "-", "Not said") : v ? st("good", OKG, "Yes") : st("warning", "?", "No")); return `<div class="duel ask"><span class="duel-say a">${s(q.yes)}</span><b>${esc(q.q)}</b><span class="duel-say b">${s(y.yes)}</span></div>`; }).join("") : ""}</section>`).join("")}
     <p class="small muted">A check mark says who is ahead on a point that has a better side; a size has none. ${pairs.length ? "The four CROPS plants are not counted in the score: the level already counts them. " : ""}A project that measured nothing on a point is ahead on none. Two self-reviews side by side are no verdict on which one is safer.</p></div>`;
 }

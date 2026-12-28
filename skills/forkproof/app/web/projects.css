@@ -66,7 +66,6 @@
 .files-part + .files-part { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
 .files-part > .dir:first-of-type { margin-top: 6px !important; }
 .files-part > p { margin: 4px 9px; }
-.site-answer { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--good); }
 
 @media (max-width: 1100px) { .bar-btn span { display: none; } .bar-btn { padding: 0 9px; } }
 @media (max-width: 900px) { .sides { grid-template-columns: 1fr; } .versus { display: flex; justify-content: center; gap: 7px; padding: 10px; align-items: baseline; } .versus b:not(:first-child) { margin-left: 24px; } .versus i { display: none; } }

@@ -39,7 +39,7 @@ cd examples/vault && bash scripts/check.sh          # the last line: the gate is
   [`ATTRIBUTION.md`](skills/forkproof/references/audit/bug-classes/ATTRIBUTION.md), and the counts in `README.md`.
 - **A new lesson:** append it to its group under `skills/forkproof/references/design/principles/`, in the same shape
   (the lesson, "Without it", "How to check"), stated for any contract and with no product's name.
-- **A change of what the agent is told** (`SKILL.md`, a reference): run the three cases of `skills/forkproof/evals/`
+- **A change of what the agent is told** (`SKILL.md`, a reference): run the five cases of `skills/forkproof/evals/`
   with and without the skill and compare. Each case is a folder with the prompt a builder would type, the input files
   and the statements a good answer satisfies. The folders follow the layout that Claude Code's `claude plugin eval`
   reads; any agent can also be given a case's `prompt.md` and files by hand. For a run by hand, give the agent a copy of

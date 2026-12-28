@@ -31,7 +31,7 @@ Scope (section 1):
 | Compiler | solc 0.8.28, optimizer on with 200 runs, `via_ir` off: the default profile of `foundry.toml`, which is the build that ships and the build the tests run |
 | Chains | Ethereum mainnet |
 | Dependencies, trusted at a version | the asset's own token contract, at the address given to the constructor |
-| Out of scope | the website and the wallets that build the calls |
+| Out of scope | the code of the token and of the price feed, which are named in `DEPENDENCIES.md` |
 
 Actors (section 2):
 
@@ -127,7 +127,11 @@ deployed on one.
 - **Ruled out:** a smallest number of shares named by the depositor, as the only change. It protects the callers that
   set it, and a caller that passes zero is still robbed.
 
-A closed finding is one line: `| F-3 | FIXED | G-2, held by VR4; the reason is WHY-5 |`.
+A closed finding is one line: `| F-3 | FIXED | G-2, held by VR4; the reason is WHY-5 |`. One the builder decided to keep
+says how bad it is, who loses what, and the builder's reason in the builder's own words, because the bug is still in the
+code:
+
+`| F-4 | ACCEPTED (low) | a holder who leaves in the same second as a harvest gets no part of it, at most one hour of yield. The builder's reason: "an hour of yield is not worth a queue". VH14 states it; WHY-6 |`.
 
 ## DEPENDENCIES.md
 
@@ -138,10 +142,8 @@ and close deposits, and cannot touch a withdrawal.
 
 | Question | Answer | Because of |
 | --- | --- | --- |
-| Does it run without any other contract? | no | the asset's token |
 | Does it run without anything off-chain bringing data in or pressing a step? | no | the price feed (deposits only); `harvest`, which anyone may press |
 | Is it free of keys that can change its rules, stop it or change its code? | no | the owner: fee, treasury, cap, closing deposits |
-| Can people use it without a website, an indexer or a server of the project? | yes | every call is documented in the README; no proof or signature of the project is needed |
 
 What a user can always do (section 2):
 
@@ -149,11 +151,17 @@ What a user can always do (section 2):
 | --- | --- | --- |
 | `Vault.withdraw` | the asset's token only | `VW12`: with the feed stale, deposits closed and the owner renounced, a holder withdraws in full |
 
-How to leave without the website: read the shares with
+The direct call to leave: read the shares with
 `cast call <vault> "sharesOf(address)(uint256)" <holder> --rpc-url <any node>`, then send
 `cast send <vault> "withdraw(uint256,address)" <shares> <receiver> --rpc-url <any node> --account <the holder's>`.
 
-Each dependency (section 3):
+Each dependency (section 3). First the projects, by name:
+
+| Depends on | Its source | What the app uses of it | How it was found |
+| --- | --- | --- | --- |
+| Chainlink Data Feeds | `https://github.com/smartcontractkit/chainlink-evm` | `AggregatorV3Interface.latestRoundData`, in `deposit` | the interface is imported from the installed package `@chainlink/contracts`, whose `package.json` names that repository |
+
+Then one section per thing the app needs:
 
 ### The asset's token
 
@@ -181,11 +189,12 @@ Each dependency (section 3):
 - **What was done:** every setting is bounded in code, at the write.
 - **The test:** `VO1` to `VO9`.
 
-Outside the contracts (section 4):
+Who is behind each part (section 4):
 
 | Part | Who runs it | Without it | What it can do |
 | --- | --- | --- | --- |
-| The web app | the project | people who cannot call a contract by hand cannot deposit or withdraw; the README documents both calls | it builds the transaction the user signs |
+| The owner's key | the builder's word, asked in the chat: a multisig of three out of five people | the settings stay as they are | what "The owner" above says |
+| Somebody who presses `harvest` | anyone | new yield waits; nothing else does | choose the second of a harvest |
 
 Who is trusted, and for what (section 5):
 
@@ -234,9 +243,9 @@ it sets no expiry date:
 
 ## ARCHITECTURE.md
 
-`init.py` fills the first three tables from the compiler. What only a person knows is the purpose of each contract, what a unit
-nobody booked becomes, and the path of each call. The whole document of a small vault stands in the example project of this
-skill's repository, `examples/vault/audit/ARCHITECTURE.md`.
+`init.py` fills the first three tables from the compiler. What is left to write, after reading the code, is the purpose
+of each contract, what a unit nobody booked becomes, and the path of each call. The whole document of a small vault
+stands in the example project of this skill's repository, `examples/vault/audit/ARCHITECTURE.md`.
 
 One of the contracts (section 1):
 

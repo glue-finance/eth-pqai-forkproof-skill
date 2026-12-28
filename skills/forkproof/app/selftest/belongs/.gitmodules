@@ -1,0 +1,6 @@
+[submodule "lib/pier-pool"]
+	path = lib/pier-pool
+	url = git@git.example.org:Acme/pier-pool.git
+[submodule "lib/standards"]
+	path = lib/standards
+	url = https://somebody:a-password@git.example.org/plain-org/plain-standards.git

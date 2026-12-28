@@ -225,6 +225,56 @@ def _tables(lines):
     return rows
 
 
+GRADES = ["critical", "high", "medium", "low", "minor", "informational", "info", "gas", "note"]
+GRADE = "(" + "|".join(GRADES) + ")"
+TAKEN = r"\W*(?:ACCEPTED|BY DESIGN)\b(?!.*\bOPEN\b)"                         # the state of a finding that stays in the code by the builder's decision
+
+
+def _accepted(text, prefix):
+    """The findings the builder accepted, outside the part "Open": the lines of every table whose state says so, and the full entries
+    kept elsewhere (a part of its own called "Accepted" as well). Each is {id, title, line, severity, sev, state}. How grave one is
+    stands in a column of its own, beside the state ("ACCEPTED (high)"), or in the sentence as "severity: high" or "high severity";
+    `sev` is empty when its line does not say it. The state is read in any letters here: a finding too many is named, never lost."""
+    out, taken = {}, re.compile(TAKEN, re.S | re.I)
+    fid = re.compile(r"[`*\[\s]*(" + prefix + r"-\d+)\b")
+    worst = lambda text: min((x.lower() for x in re.findall(r"\b" + GRADE + r"\b", text, re.I)), key=GRADES.index, default="")
+    for sec in _sections(text, 2):
+        name = sec["title"].lower()
+        if name.startswith("open") or name.startswith("how"):
+            continue
+        whole, at = bool(taken.match(sec["title"])), None                # a part called "Accepted": everything in it is
+        for n, line in enumerate(sec["lines"]):
+            if not line.startswith("|"):
+                at = None
+                continue
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            if at is None:                                              # the head of a table: where its severity stands, or -1
+                at = next((i for i, c in enumerate(cells) if re.match(r"\W*severity", c, re.I)), -1)
+                continue
+            m = fid.match(cells[0])
+            if not m or INVENTED.search(line) or not (whole or any(taken.match(c) for c in cells[1:3])):
+                continue
+            state = next((i for i, c in enumerate(cells) if i and taken.match(c)), 0)
+            sev = worst(cells[at]) if 0 < at < len(cells) else ""
+            sev = sev or (worst(cells[state]) if state else "")
+            sev = sev or worst(" ".join(a or b for c in cells[1:] for a, b in re.findall(r"(?i)\bseverity\W{0,6}" + GRADE + r"\b|\b" + GRADE + r"[ -]severity\b", c)))
+            says = [c for i, c in enumerate(cells[1:], 1) if i not in (at, state) and c]
+            out.setdefault(m.group(1), {"id": m.group(1), "title": _flat(re.sub(r"[*`]", "", says[0])) if says else "", "line": sec["line"] + n + 1, "severity": sev, "sev": sev,
+                                        "state": cells[state] if state else sec["title"]})
+        for sub in _sections("\n".join(sec["lines"]), 3):
+            m = fid.match(sub["title"])
+            body = "\n".join(sub["lines"])
+            told = re.search(r"\*\*(?:State|Status)[.:]?\*\*:?\s*([^\n]*)", body)
+            last = re.search(r"\s(?:—|–|-)\s((?:ACCEPTED|BY DESIGN)[^—–]*)$", sub["title"])
+            if not m or INVENTED.search(sub["title"]) or not (whole or last or (told and taken.match(told.group(1)))):
+                continue
+            how = re.search(r"\*\*Severity[.:]?\*\*:?\s*([^\n]*)", body)
+            title = re.sub(r"^[\s`.:—–-]+", "", (sub["title"][:last.start()] if last else sub["title"])[m.end():])
+            out[m.group(1)] = {"id": m.group(1), "title": title.strip(), "line": sec["line"] + sub["line"], "severity": how.group(1).strip() if how else "",
+                               "sev": (re.match(r"[A-Za-z]+", how.group(1).strip()) or [""])[0].lower() if how else "", "state": told.group(1).strip() if told else last.group(1).strip() if last else sec["title"]}
+    return list(out.values())
+
+
 def _flat(s):
     return re.sub(r"\s*\n\s*", " ", s or "").strip()
 
@@ -248,6 +298,9 @@ def cited_rx(project):
     return re.compile(r"(?<![\w-])(WHY|G|" + re.escape(project.finding) + r")-([1-9]\d*)\b(?!-?\d)")
 
 
+NEXT = re.compile(r"\bnext (?:free )?(?:id|number)(?: is|:|,)?[\s*`_:]*$", re.I)
+
+
 def cited(project):
     """One line for every cited `WHY-n`, `G-n` or `F-n` that its document does not define. A kind of id whose document does
     not exist is not looked up. A document that numbers something of its own in the same way (a firm's report) is named in
@@ -268,6 +321,8 @@ def cited(project):
             kind, n = m.group(1), int(m.group(2))
             if "not answered yet" in text[text.rfind("\n", 0, m.start()) + 1:].split("\n", 1)[0]:
                 continue                                        # a template that names the first id to write
+            if NEXT.search(text[text.rfind("\n", 0, m.start()) + 1:m.start()]):
+                continue                                        # "The next id is F-12": the number the next entry gets, no entry
             if kind in known and n not in known[kind] and (rel, kind, n) not in seen:
                 seen.add((rel, kind, n))
                 out.append(f"{rel}:{at + text.count(chr(10), 0, m.start())}: `{kind}-{n}` is cited and {HOMES[kind][0]} defines no such id. Correct the number, or name "
@@ -349,37 +404,48 @@ def run(index, project):
 
     # FINDINGS.md
     ftext = text_of(FIND_DOC)
-    open_f, closed_f = [], []
+    open_f, closed_f, accepted_f, unread_f, said_f = [], [], [], [], ""
     STATES = r"OPEN|FIXED|ACCEPTED(?: BY DESIGN)?|BY DESIGN|NOT REPRODUCIBLE|OUTSIDE SCOPE|OUT OF SCOPE|CLOSED"
     for sec in _sections(ftext, 2):
         if sec["title"].lower().startswith("open"):
+            # the sentence that says that nothing is open: without it, and with no entry, the ledger is empty and says nothing
+            said_f = said_f or next((x.strip() for x in sec["lines"] if re.search(r"[A-Za-z]{2}", x)), "")
             for sub in _sections("\n".join(sec["lines"]), 3):
                 # `F-3. What goes wrong`, or with the state last: `F-3 — WHAT GOES WRONG — OPEN`
                 m = re.match(r"`?(" + F + r"-\d+)`?\s*(?:\.|:|—|–|-)\s*(.*)", sub["title"])
                 if not m or INVENTED.search(sub["title"]):
+                    if not m and not INVENTED.search(sub["title"]):
+                        unread_f.append({"title": sub["title"], "line": sec["line"] + sub["line"]})     # a heading with no id: a finding, or not?
                     continue
                 title = m.group(2).strip()
                 st = re.search(r"\s(?:—|–|-)\s(" + STATES + r")\s*$", title)
                 if st:
                     title = title[:st.start()].strip()
-                    if st.group(1) != "OPEN":
+                    if st.group(1) != "OPEN" and not re.match(TAKEN, st.group(1)):
                         continue                                    # an entry kept under "Open" after it was closed
                 body = "\n".join(sub["lines"])
 
                 def field(label, body=body):
                     # a field is a bullet (`- **Severity:** low`) or a paragraph (`**Severity.** Low, ...`)
-                    hit = re.search(r"\*\*" + re.escape(label) + r"[.:]?\*\*:?\s*(.*?)(?=\n- \*\*|\n\s*\n\*\*[A-Z]|\Z)", body, re.S)
+                    hit = re.search(r"\*\*" + re.escape(label) + r"[.:]?\*\*:?[ \t]*(.*?)(?=\n- \*\*|\n\s*\n\*\*[A-Z]|\Z)", body, re.S)
                     return _flat(hit.group(1)) if hit else ""
                 sev = field("Severity")
                 e = {"id": m.group(1), "title": title, "line": sec["line"] + sub["line"], "severity": sev,
                      "sev": (re.match(r"[A-Za-z]+", sev) or [""])[0].lower() if sev else "",
                      "state": field("State") or field("Status"), "happens": field("What happens") or field("What this entry is"),
                      "shape": field("Shape"), "witness": field("Witness"), "body": body.strip()}
-                open_f.append(e)
+                # one whose heading or state says, in the ledger's own capital letters, that the builder accepted it is not open, and
+                # it is not gone either. "Accepted as a real bug" in small letters is no such state: that one stays open
+                if re.match(TAKEN, e["state"], re.S) or (st and re.match(TAKEN, st.group(1)) and not re.match(r"\W*OPEN\b", e["state"])):
+                    accepted_f.append(e)
+                    closed_f.append({"id": e["id"], "state": "ACCEPTED", "holds": title})
+                else:
+                    open_f.append(e)
         if sec["title"].lower().startswith("closed"):
             for c in _table(sec["lines"]):
                 if len(c) >= 3 and re.match(F + r"-\d+", c[0]):
                     closed_f.append({"id": c[0], "state": c[1], "holds": c[2]})
+    accepted_f += [x for x in _accepted(ftext, F) if x["id"] not in {y["id"] for y in accepted_f + open_f}]
 
     # SECURITY.md
     stext = text_of(SEC_DOC)
@@ -496,7 +562,7 @@ def run(index, project):
                                                 if s.split(".")[-1] not in bare_listed)
     present = {d["path"] for d in docs} | {p for p, _ in wanted if os.path.isfile(os.path.join(project.root, p))}
     return {
-        "why": why, "findings": {"open": open_f, "closed": closed_f}, "guarantees": guarantees, "invariants": invariants,
+        "why": why, "findings": {"open": open_f, "closed": closed_f, "accepted": accepted_f, "unread": unread_f, "said": _flat(said_f)[:300]}, "guarantees": guarantees, "invariants": invariants,
         "limits": limits, "actors": actors, "scope": scope, "exposure": exposure, "docs": docs, "campaigns": campaigns,
         "names": {"security": SEC_DOC, "why": WHY_DOC, "findings": FIND_DOC, "forkExposure": FORK_DOC, "finding": project.finding},
         "expected": [{"path": p, "what": w, "exists": p in present,

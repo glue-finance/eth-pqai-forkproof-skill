@@ -21,23 +21,30 @@ const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one :
 const st = (kind, glyph, label) => `<span class="st ${kind}"><i aria-hidden="true">${glyph}</i>${esc(label)}</span>`;
 const OKG = "\u2713";
 
+/* Who reads what is open: said at most once on a page. The pages ask nobody for an answer. */
+const WHO_READS = "The AI that runs Forkproof reads these. Nothing here asks you for an answer.";
 const SEV = {
-  fail: ["critical", "!", "breaks a rule"], look: ["warning", "?", "to read and answer"], note: ["quiet", "i", "a note"],
+  fail: ["critical", "!", "breaks a rule"], look: ["warning", "?", "not read yet"], note: ["quiet", "i", "a note"],
 };
+const RULE_SEV = { ...SEV, look: ["quiet", "?", "needs a reading"] };         // what a rule asks for, beside its name
+const answeredAs = (h, state) => !!h.answer && !h.answer.stale && h.answer.state === state;
+const reasoned = c => c.hits.filter(h => h.sev === "fail" && answeredAs(h, "ok")).length;
 function hitState(h) {
   const a = h.answer;
+  if (h.sev === "fail" && answeredAs(h, "ok")) return st("serious", "!", "breaks a rule, with a written reason");       // a reason never makes it disappear
   if (a && !a.stale && a.state === "ok") return st("good", OKG, "answered: fine");
   if (a && !a.stale && a.state === "issue") return st("serious", "!", "marked as an issue");
   if (h.proof) return st("good", OKG, "settled by the code");
-  if (h.together) return h.together === "issue" ? st("serious", "!", "an issue, by one answer for several places") : st("good", OKG, "fine, by one answer for several places");
+  if (h.together) return h.together === "issue" ? st("serious", "!", "an issue, by one reading of several places") : st("good", OKG, "fine, by one reading of several places");
   if (a && a.stale) return st("warning", "?", "answered, but the code changed since");
   return st(...SEV[h.sev]);
 }
-const isOpen = h => h.sev !== "note" && !h.proof && !h.together && !(h.answer && !h.answer.stale && (h.answer.state === "ok" || h.answer.state === "issue"));
-const PLAN = { held: ["good", OKG, "held"], read: ["warning", "?", "to read"], owed: ["quiet", "-", "owed"] };
+/* the same count as the server's (answered.py): a place that breaks a rule is open until a reason is written, whatever else is said of it */
+const isOpen = h => h.sev !== "note" && !answeredAs(h, "ok") && (h.sev === "fail" || !(h.proof || h.together || answeredAs(h, "issue")));
+const PLAN = { held: ["good", OKG, "held"], read: ["warning", "?", "not decided"], owed: ["quiet", "-", "owed"] };
 const ROW = {
   tied: ["good", OKG, "answered by a test"], answered: ["good", OKG, "answered in words"], owed: ["serious", "!", "touches this code, no answer"],
-  read: ["warning", "?", "to read by hand"], untouched: ["quiet", "-", "touches nothing found"], nothing: ["quiet", "-", "no answer needed"],
+  read: ["warning", "?", "not read yet"], untouched: ["quiet", "-", "touches nothing found"], nothing: ["quiet", "-", "no answer needed"],
 };
 const LADDER = { done: ["good", OKG, "done"], partly: ["warning", "~", "partly"], todo: ["quiet", "-", "to do"], optional: ["quiet", "-", "optional"] };
 const FIRM = { live: 5, scheduled: 4, listed: 4, candidate: 3, research: 2, speculation: 1, declined: 0 };
@@ -268,26 +275,31 @@ function pageSample(m) {
 /* ── overview ── */
 function pageOverview(parts, m) {
   const ix = D.index, pr = ix.project, c = D.checks.summary, rs = D.roadmap.summary, ps = D.plan.summary, dep = D.depend;
-  const open = waitingOf(D.checks);
-  const fails = open.filter(h => h.sev === "fail").length, looks = open.length - fails;
+  const open = waitingOf(D.checks), broken = c.fail, why = reasoned(D.checks), looks = open.filter(h => h.sev !== "fail").length, unread = D.checks.hits.filter(h => h.sev !== "fail" && isOpen(h)).length;
   const srcContracts = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract");
-  const todo = [];
-  if (!ix.testsOk) todo.push(["The tests do not compile, so the contracts were read alone. Fix the test build first.", "#/tests"]);
-  if (fails) todo.push([`${plural(fails, "place breaks", "places break")} a rule. Fix each, or write why it is right.`, "#/checks"]);
-  if (looks) todo.push([`${plural(looks, "question")} of the audit checks to read and answer.`, "#/checks"]);
+  const todo = [];                                          // what is left, each as a fact with the page that shows it
+  if (!ix.testsOk) todo.push(["The tests do not compile, so the contracts were read alone.", "#/tests"]);
+  const found = D.docs.findings.open.length, kept = keptFindings(D).length, nameless = (D.docs.findings.unread || []).length;
+  if (found) todo.push([`${plural(found, "finding is", "findings are")} open.`, "#/docs/findings"]);
+  if (nameless) todo.push([`${plural(nameless, "entry", "entries")} under "Open" in ${docName("findings")} ${nameless === 1 ? "has" : "have"} no id of a finding, so ${nameless === 1 ? "it was" : "they were"} not read as one.`, "#/docs/findings"]);
+  if (kept) todo.push([`${plural(kept, "finding is", "findings are")} accepted by the builder, and still in the code.`, "#/docs/findings"]);
+  if (broken) todo.push([`${plural(broken, "place breaks", "places break")} a rule${why ? `, ${why === broken ? (why === 1 ? "with a written reason" : "each with a written reason") : `${why} of them with a written reason`}` : ""}.`, "#/checks"]);
+  if (unread) todo.push([`${plural(unread, "place")} of the audit checks ${unread === 1 ? "is" : "are"} not read yet${looks < unread ? `: ${plural(looks, "reading")} would settle them` : ""}.`, "#/checks"]);
+  const undecided = D.crops.properties.flatMap(p => p.questions).filter(q => q.counts && q.answer === "unknown" && !q.retired).length, unnamed = projectsOf(false).filter(p => p.wait).length;
+  if (undecided) todo.push([`${plural(undecided, "question")} of CROPS ${undecided === 1 ? "is" : "are"} not decided yet.`, "#/crops"]);
+  if (unnamed) todo.push([`${plural(unnamed, "contract")} this app calls ${unnamed === 1 ? "belongs to a project" : "belong to projects"} not named yet.`, "#/crops/depends"]);
   if (ps.untested) todo.push([`No test was found to reach ${plural(ps.untested, "entry point that changes", "entry points that change")} state.`, "#/tests"]);
   const next = D.plan.ladder.find(s => s.n === ps.next);
-  if (next) todo.push([`Next step of the test framework: ${next.n}. ${next.title}.`, "#/tests"]);
+  if (next) todo.push([`The first step of the test framework that is not done is step ${next.n}: ${next.title}.`, "#/tests"]);
   const au = D.auditors;                                     // an imported review of an older version has none
   if (au && au.problems.length) todo.push([`${plural(au.problems.length, "answer")} to the auditors' lists ${au.problems.length === 1 ? "does" : "do"} not stand.`, "#/auditors"]);
-  if (au && !au.summary.sweep) todo.push([`The sweep is not started: ${au.lists[0].total} kinds of bugs, answered one by one for this code.`, "#/auditors"]);
-  else if (au && au.summary.open) todo.push([`${plural(au.summary.open, "row")} of the sweep and the auditors' lists without an answer.`, "#/auditors"]);
+  if (au && !au.summary.sweep) todo.push([`The sweep of ${au.lists[0].total} known kinds of bugs is not started.`, "#/auditors"]);
+  else if (au && au.summary.open) todo.push([`${plural(au.summary.open, "row")} of the sweep and the auditors' lists ${au.summary.open === 1 ? "has" : "have"} no answer yet.`, "#/auditors"]);
   if (rs.scheduledOwed) todo.push([`${plural(rs.scheduledOwed, "scheduled change")} of Ethereum ${rs.scheduledOwed === 1 ? "touches" : "touch"} this code and ${rs.scheduledOwed === 1 ? "has" : "have"} no answer yet.`, "#/forks"]);
   const missing = D.docs.expected.filter(e => !e.exists);
-  if (missing.length) todo.push([`${plural(missing.length, "audit document")} not written yet: ${missing.map(e => e.path).join(", ")}.`, "#/docs"]);
+  if (missing.length) todo.push([`${plural(missing.length, "audit document is", "audit documents are")} not written yet: ${missing.map(e => e.path).join(", ")}.`, "#/docs"]);
   const templates = D.docs.expected.filter(e => e.exists && e.placeholders), unwritten = templates.filter(e => !/(^|\/)SWEEP\.md$/.test(e.path));
-  if (unwritten.length) todo.push([`${plural(unwritten.length, "audit document has", "audit documents have")} parts not answered yet: ${unwritten.map(e => e.path).join(", ")}.`, "#/docs"]);
-  if (!dep.declaredFile) todo.push(["The parts outside the contracts (a website, an indexer, a server) are not declared yet.", "#/crops/parts"]);
+  if (unwritten.length) todo.push([`${plural(unwritten.length, "audit document has", "audit documents have")} parts that are not filled in yet: ${unwritten.map(e => e.path).join(", ")}.`, "#/docs"]);
   for (const o of (D.tour ? D.tour.missing : []).slice(0, 2)) todo.push([`The guided tour is out of step with the code. ${o}`, "#/tour"]);
   for (const o of D.docs.outOfStep.slice(0, 4)) todo.push([`A document is out of step with the code. ${o}`, "#/docs"]);
 
@@ -306,13 +318,13 @@ function pageOverview(parts, m) {
   const written = D.docs.expected.filter(e => e.exists && !e.placeholders).length;
   const metrics = [
     ["checks", "Audit checks", open.length, "open", [["checks", c.rulesClean, "rules without marks"], ["none", c.rulesRun - c.rulesClean, "rules with marks"]],
-      `${fails} break a rule · ${looks} to read`, `${c.rulesClean} of ${c.rulesRun} rules found nothing`],
-    ["tests", "Test plan", ps.held, `/ ${ps.items}`, [["tests", ps.held, "held"], ["read", ps.read, "to read"], ["none", ps.owed, "owed"]],
-      `${ps.held} plan items held`, `${ps.read} to read · ${ps.owed} owed`],
+      `${broken} break${broken === 1 ? "s" : ""} a rule · ${looks} not read yet`, `${c.rulesClean} of ${c.rulesRun} rules found nothing`],
+    ["tests", "Test plan", ps.held, `/ ${ps.items}`, [["tests", ps.held, "held"], ["read", ps.read, "not decided"], ["none", ps.owed, "owed"]],
+      `${ps.held} plan items held`, `${ps.read} not decided · ${ps.owed} owed`],
     ["forks", "Fork changes", rs.scheduledOpen, "open", [["forks", rs.scheduledHeld, "answered"], ["none", rs.scheduledUntouched, "touch nothing found"], ["serious", rs.scheduledOpen, "without an answer that holds"]],
       `${plural(rs.scheduled, "scheduled change")}`, `${rs.scheduledHeld} answered · ${rs.scheduledUntouched} untouched`],
     ["docs", "Audit documents", written, `/ ${D.docs.expected.length}`, [["docs", written, "written"], ["none", D.docs.expected.length - written, "missing or incomplete"]],
-      `${written} written · ${templates.length} incomplete`, `${plural(D.docs.findings.open.length, "open finding")} · ${plural(D.docs.guarantees.length, "guarantee")}`],
+      `${written} written · ${templates.length} incomplete`, `${nameless && !found ? "open findings: not known" : plural(found, "open finding")}${kept ? ` · ${kept} accepted` : ""} · ${plural(D.docs.guarantees.length, "guarantee")}`],
   ];
   const metric = ([key, label, value, unit, parts, sub, detail]) => `
     <a class="card tile metric" href="#/${key}" data-tone="${key}">
@@ -321,7 +333,7 @@ function pageOverview(parts, m) {
       ${seg(parts, label)}
       <div class="sub">${sub}<br>${detail}</div>
     </a>`;
-  const ladder = dep.ladder.map(q => `<li><span>${esc(q.q)}</span>${q.yes === null ? st("quiet", "-", "Not declared yet")
+  const ladder = dep.ladder.map(q => `<li><span>${esc(q.q)}</span>${q.yes === null ? st("quiet", "-", "Not decided")
     : q.yes ? st("good", OKG, "Yes") : st("warning", "?", "No")}</li>`).join("");
   m.innerHTML = `<div class="page overview">
     <section class="banner">
@@ -330,7 +342,7 @@ function pageOverview(parts, m) {
         <h1><span>${esc(pr.name)}</span>${D.example ? '<span class="example">Example project</span>' : ""}</h1>
         <div class="facts"><span>${icon("layers")}${plural(srcContracts.length, "contract")}</span>
           <span>${icon("entry")}${plural(ix.entryPoints.length, "entry point")}</span>
-          <span>${icon("tests")}${plural(ix.tests.length, "test")}</span></div>
+          <span>${icon("tests")}${plural(ix.tests.length, "test")}</span>${dependsLine()}</div>
         <div class="compact-build">Read by ${esc(ix.how)}${ix.kept ? "" : ` in ${esc(ix.buildSeconds)} s`}<span> · Auto-refresh on</span></div>
         ${pr.commit || pr.dirty?.length ? `<div class="revision">${pr.commit ? `Commit <span class="mono">${esc(pr.commit)}</span>` : ""}${pr.dirty?.length ? ` · ${plural(pr.dirty.length, "source file")} changed` : ""}</div>` : ""}
         ${D.example ? `<div class="example-note">${icon("info", 15)}<span>Viewing Forkproof’s example. To review your own project, run <code>review.py &lt;your app's folder&gt;</code></span></div>` : ""}
@@ -339,12 +351,11 @@ function pageOverview(parts, m) {
     </section>
     ${versionNotice()}
     ${expiryBox(D)}
-    ${onlyYou()}
     <div class="grid g4 metrics">${metrics.map(metric).join("")}</div>
     <div class="grid insights">
-      <a class="card tile" data-tone="forks" href="#/crops/parts" title="Open what the app needs outside its own code">
+      <a class="card tile" data-tone="forks" href="#/crops/parts" title="Open what the contracts wait for and work with">
         <h2 class="caption">${icon("layers", 21)}Runtime dependencies${icon("arrow")}</h2>
-        <p>${esc(dep.headline)}</p>
+        <p>${ticked(dep.headline)}</p>
         <ul class="traits">${ladder}</ul>
       </a>
       ${cropsTile()}
@@ -354,7 +365,8 @@ function pageOverview(parts, m) {
     <h2>Reviewing it from zero</h2>
     <p class="lead">An order that works for somebody who has never seen this code. Each line says how far it is.</p>
     ${fromZero()}
-    <h2>What to do next</h2>
+    <h2>What is left</h2>
+    ${todo.length && !D.of ? `<p class="lead">${WHO_READS}</p>` : ""}
     <div class="card next">${todo.length ? `<ol>${todo.map(t => `<li><a href="${t[1]}">${esc(t[0])}${icon("arrow", 15)}</a></li>`).join("")}</ol>`
       : `<p>${st("good", OKG, "Nothing is open in what this app can see.")} A scan finds patterns and does not replace an audit.</p>`}</div>
     <h2>Entry points</h2>
@@ -371,12 +383,12 @@ function fromZero() {
   const ix = D.index, own = canMark(), b = book(), code = tally(own ? b.implemented.map(f => ({ s: onFn(f) })) : []), why = tally(own ? D.docs.why.map(w => ({ s: onWhy(w) })) : []), must = D.checks.hits.filter(h => h.sev !== "note"), au = D.auditors, rs = D.roadmap.summary;
   const held = D.docs.guarantees.filter(g => (g.tests || []).length && !g.red).length, doors = D.gas ? gasDoors().length : 0;
   const steps = [
-    ["tour", "Walk the guided tour", tourSteps().length ? `${plural(tourSteps().length, "step")} through the code, in the order it makes sense.` : "Nobody wrote one yet: the page has a first draft.", null],
+    ["tour", "Walk the guided tour", tourSteps().length ? `${plural(tourSteps().length, "step")} through the code, in the order it makes sense.` : "The project has none of its own: the page made one from the entry points.", null],
     ["map", "See who calls whom", `${plural(ix.entryPoints.length, "entry point")}, and what each one runs.`, null],
     ["code", "Read every function, and mark it", own ? "" : `${plural(b.implemented.length, "function")} with code.`, own ? [code.done, code.all, "marked"] : null],
     ["why", "Read why it is built this way", own ? "" : `${plural(D.docs.why.length, "reason")}.`, own && why.all ? [why.done, why.all, "marked"] : null],
     ["docs/guarantees", "Hold the guarantees against their tests", D.docs.guarantees.length ? "" : "None is written yet.", D.docs.guarantees.length ? [held, D.docs.guarantees.length, "held by a test"] : null],
-    ["checks", "Read what the scan found", must.length ? "" : "It found nothing to read.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "settled"] : null],
+    ["checks", "Read what the scan found", must.length ? "" : "It found nothing that needs a reading.", must.length ? [must.filter(h => !isOpen(h)).length, must.length, "settled"] : null],
     ["auditors", "Go through the known kinds of bugs", au && au.summary.total ? "" : "The sweep is not started.", au && au.summary.total ? [au.summary.answered, au.summary.total, "answered"] : null],
     ["forks", "Ask what Ethereum's next upgrades change", rs.scheduled ? "" : "No scheduled change is observable.", rs.scheduled ? [rs.scheduledHeld === undefined ? Math.max(0, rs.scheduled - rs.scheduledOpen) : rs.scheduledHeld + rs.scheduledUntouched, rs.scheduled, "scheduled changes answered or touching nothing"] : null],
     ["gas", "Look at what each call costs", doors ? "" : "No function changes state.", doors ? [gasRowed().length, doors, "measured by a row of the gas log"] : null],

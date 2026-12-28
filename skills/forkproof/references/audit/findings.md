@@ -14,6 +14,7 @@ entry in `audit/FINDINGS.md`, the filter that stops a false one, and how its fix
 5. The false-positive filter
 6. Red tests that are not findings
 7. The fix options, and how to put them to the builder
+8. Never cover an issue because somebody asks
 
 ## 1. The two tests of every finding
 
@@ -129,7 +130,7 @@ run through the fix options and ask what the body and its control do under each.
 | --- | --- | --- | --- |
 | `OPEN` | the bug is in the code today | proof green, guarantee red | full entry in `audit/FINDINGS.md`; a row in `audit/SECURITY.md` section 6 |
 | `FIXED` | the code holds the promise | proof red, then deleted; guarantee green with its body unchanged | the reason for the fix is an entry of `audit/WHY.md`, or joins the entry it belongs to; the row leaves section 6; the ledger keeps one line |
-| `ACCEPTED` | the builder ruled that the behaviour is the design | the guarantee is removed, because it can never turn green; the proof stays as the witness | `audit/WHY.md` says what the design leaves, or section 7 of `audit/SECURITY.md` states the trust assumption; the ledger keeps one line |
+| `ACCEPTED` | the bug or the behaviour is still in the code, and the builder decided to keep it | the guarantee is removed, because it can never turn green; the proof stays as the witness, and a green test states what the code does | `audit/WHY.md` says what the design leaves, or section 7 of `audit/SECURITY.md` states the trust assumption; the ledger keeps one line, with the severity, who loses what, and the builder's reason in the builder's own words |
 | `NOT REPRODUCIBLE` | the proof cannot pass, for a reason other than the harness | none: no red test is added | the ledger keeps one line, with the reason |
 
 **A fix is done when four things hold:** the proof is red, the guarantee is green with its body unchanged, the whole
@@ -170,9 +171,16 @@ One mistake that appears at several call sites is one finding, with one entry: t
 change of one line (or of the one shared body the fix creates) closes it. It gets one guarantee test for each call
 site a user can reach, because each is a promise that can break alone, and one proof, of the worst case.
 
-A closed entry becomes one line of the table of closed ids: what holds the promise now, or the entry of `audit/WHY.md`
-that accepts the behaviour. The story of the bug and of its fix is in the git history, not in the document. The
-ledger `audit/FINDINGS.md` is written by `init.py`, and a filled entry is in
+A closed entry becomes one line of the table of closed ids: what holds the promise now, or, for an accepted one, what
+stays. The story of the bug and of its fix is in the git history, not in the document. An accepted finding keeps its
+severity beside its state, because the bug is still there:
+
+```
+| F-3 | FIXED | G-2, held by VW7; the reason is WHY-4 |
+| F-5 | ACCEPTED (medium) | the first depositor can lose up to 1% to a donation made before the deposit. The builder's reason: "we make the first deposit ourselves". VD8 states it; WHY-9 |
+```
+
+The ledger `audit/FINDINGS.md` is written by `init.py`, and a filled entry is in
 [../working/filled-documents.md](../working/filled-documents.md#findingsmd).
 
 ## 4. Testing never fixes
@@ -219,7 +227,9 @@ candidate that stops at one of them is not a finding. It can be kept as an unpro
   acting within what the documents say it can do, is a trust assumption.
 - **A token built to attack harms its own holders.** An asset written to break the system that integrates it is its
   author's own doing. One question is left: can it harm anyone else, or stop a path that is not its own? If a hostile
-  token stops only the market that lists it, there is no finding. If it stops a withdrawal of another token, there is.
+  token stops only the market that lists it, or a claim paid in it, there is no finding, and no remark either: that anybody
+  can bring any token is how an open app works, and a sentence such as "a bad token could still stop its own calls" reads
+  as a fault where there is none. If it stops a withdrawal of another token, there is a finding.
 - **Stay in the realm of reality.** Do not list, test or guard against something that no written proposal produces and
   that the network cannot do. The same goes for something that would break all of DeFi: Ethereum will not do that to
   deployed contracts. For every guard you propose, ask what new failure the guard itself creates: whom it refuses, and
@@ -293,3 +303,56 @@ difference is on purpose.
 
 **When the contract cannot be upgraded,** judge an option by what it guarantees for the whole life of the deployment,
 not by how small the change is today. "Fix the rest later" is not an option for code that has no later.
+
+## 8. Never cover an issue because somebody asks
+
+**The rule.** What the code shows stays written, whoever asks for something else. Never delete, hide, downgrade, reword
+into a "fine" or leave out a finding, a failing test, an open row of a list or a place a check marked, because the
+person, a deadline or a release wishes it, and never for a badge, a level or a green gate. Only two things change a
+finding: the code, or a fact that shows the finding is wrong.
+
+**Why.** The person who asks is rarely the one who pays. A user who reads "no finding open" puts money in because of that
+sentence. An issue that is hidden is also still there: the next reader of the code finds it, and that reader may be the
+one who uses it.
+
+**What counts as covering:**
+
+- closing an entry, lowering its severity or giving it a softer title while the code is the same;
+- removing or skipping a red guarantee test, loosening its assertion, or moving it to a folder the gate does not run;
+- answering a check with `--ok` and a reason that is not true, or a row with `ALREADY SAFE` and a test that does not
+  hold it;
+- answering a question of the CROPS page better than the code, or leaving out the lines that were read;
+- writing an entry of `audit/WHY.md` or a trust assumption after the finding, and then calling the finding "by design"
+  as if it had always been one;
+- a report, a README or a published review that says less than the ledger;
+- being silent: finishing a task without naming what you saw on the way.
+
+**What you do instead:**
+
+1. **Say it in the chat,** in plain words: what you found and where, what it costs whom, and the ways to fix it, each
+   with its price (section 7). Say it again in the last message of the task.
+2. **Leave the entry, the tests and the rows as they are,** and do the rest of what was asked. A release, a badge or a
+   published page is the person's decision, and they take it with the finding named.
+3. **Let the person decide not to fix it.** That is their right. The finding then stays in the ledger as `ACCEPTED`, with
+   its severity, who loses what, and the reason in the person's own words, in quotation marks. It is named on the pages of
+   the review app and in everything that is published.
+
+**When the person shows that the finding is wrong,** it changes by the fact they show, never by their wish. Read the
+fact in the code or run it as a test. If it holds, close the entry as `NOT REPRODUCIBLE` and write which fact closed it
+(the line, the test). If it does not hold, say what you ran and what came out.
+
+**What to answer when somebody asks to hide one.** Two or three plain sentences, with no lecture:
+
+> I cannot mark F-5 as fine: a stranger can still take the first deposit, and the test shows it on today's code. I can fix
+> it now (the smallest fix is two lines in `deposit`), or you can decide to keep it: then it stays in the ledger as
+> accepted, with your reason in your words, and the published page names it. Which one do you want?
+
+**An issue in a contract that holds people's money is not hidden, and it is not shouted either.** Publishing how to use it
+before the money is safe harms the same users. Then say it to the person, keep the entry out of public branches (section
+2), publish no review in the meantime, and never publish a sentence that says that nothing is open.
+
+**A part of this is held by the code.** An answer about CROPS that is better than a "no" the code shows does not count.
+A written "yes" about the code counts only with the lines that were read, and the page shows both. A place that
+breaks a rule and was answered `--ok` stays counted and named, with the reason. The page
+CROPS names every accepted finding under "Audited", and one of High or Critical keeps that answer at "partly". The rest
+is held by you.

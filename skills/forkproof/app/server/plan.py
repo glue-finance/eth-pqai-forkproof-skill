@@ -95,7 +95,7 @@ def run(index, project, depend=None, roadmap=None, docs=None):
             if did in expected:
                 return "held", ""
             if did in beside:
-                return "read", f": a test that calls it names `{name_of(did)}`, but not next to that call. Read the test: it may expect it from another call"
+                return "read", f": a test that calls it names `{name_of(did)}`, but not next to that call: it may expect it from another call"
             if did in named:
                 return "read", f": a test that reaches it through another call names `{name_of(did)}`. No test calls this entry point and expects it"
             return "owed", ""
@@ -581,7 +581,7 @@ def markdown(plan, index):
     L = ["# Test plan", "",
          "Generated from the entry points of the code. Each line is a test the app owes, with what the test tree shows",
          "today: `held` (a test calls the entry point itself and expects this error or this event from that call), `read`",
-         "(tests reach the entry point, or one names the error away from its call: read whether one covers the line) and",
+         "(tests reach the entry point, or one names the error away from its call: whether one covers the line is not decided) and",
          "`owed` (nothing covers it). `held, seen in a run` names the test that made the call and got that error or that event",
          "when the tests were last run by scripts/run_tests.py. A test of a refusal also shows that nothing changed and that the same call can be",
          "made again once the cause is gone. Generate the plan again after every change of the contracts.", ""]

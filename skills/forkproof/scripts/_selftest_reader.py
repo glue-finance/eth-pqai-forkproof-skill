@@ -194,7 +194,7 @@ def needs(r, want):
 def pages(r, want):
     a = r.answer
     want("Permissionless", a["C-ANYONE"]["answer"], "partly")
-    want("Permissionless says who", all(x in a["C-ANYONE"]["text"] for x in ("by anybody for the entry that is theirs", "only by another contract", "`banned`")), True)
+    want("Permissionless says who", all(x in a["C-ANYONE"]["text"] for x in ("belong to a key", "called by another contract of the app", "`banned`")), True)
     want("Not upgradeable", (a["C-UPGRADE"]["answer"], "Desk.fallback" in a["C-UPGRADE"]["text"], "Swappable.fallback" in a["C-UPGRADE"]["text"]), ("no", False, True))
     want("Unstoppable", (a["C-STOP"]["answer"], "`mode`" in a["C-STOP"]["text"], "emergency" in a["C-STOP"]["text"], "locked" in a["C-STOP"]["text"]),
          ("no", True, False, False))

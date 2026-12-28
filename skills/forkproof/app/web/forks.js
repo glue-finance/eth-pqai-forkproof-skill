@@ -5,7 +5,7 @@
 
 function rowState(r) { return st(...ROW[r.state]) + ((r.unheld || []).length ? ` ${st("warning", "?", "still open")}` : ""); }
 function forkParts(c) {
-  return [["good", (c.tied || 0) + (c.answered || 0), "answered"], ["serious", c.owed || 0, "touch this code, no answer"], ["warning", c.read || 0, "to read by hand"],
+  return [["good", (c.tied || 0) + (c.answered || 0), "answered"], ["serious", c.owed || 0, "touch this code, no answer"], ["warning", c.read || 0, "not read yet"],
     ["quiet", c.untouched || 0, "touch nothing found"], ["none", c.nothing || 0, "no answer needed: not observable, or declined"]];
 }
 const eipName = r => (r.eip ? (/^\d+$/.test(r.eip) ? `EIP-${r.eip}` : String(r.eip)) : "");
@@ -25,9 +25,9 @@ function rowBody(r) {
     ${r.limit ? `<dt>What the test shows, and its limit</dt><dd class="doc">${renderMarkdown(r.limit)}</dd>` : ""}
     ${others.map(k => `<dt>${esc(fieldLabel(k))}</dt><dd class="doc">${renderMarkdown(fieldValue(r[k]), LINKED)}</dd>`).join("")}
     ${r.feature ? `<dt>On the public shortlist</dt><dd>line ${esc(r.feature)} of <a href="#/ref/${enc("references/forks/shortlist.md")}">the features expected to change</a></dd>` : ""}
-    <dt>Touches in your code</dt><dd>${r.mech.length ? r.mech.map(id => { const mc = R.mechanisms.find(x => x.id === id); return `<a class="chip" href="#/forks/m/${enc(id)}">${esc(mc.title)} (${mc.entries.length})</a>`; }).join(" ") : '<span class="muted">no mechanism this app knows</span>'}</dd>
-    <dt>Your answer</dt><dd>${r.tests.length ? r.tests.map(t => { const to = opens(t); return to ? `<a class="chip mono" href="${esc(to[0])}"${tipOf(to[1])}>${esc(t)}</a>` : `<span class="chip mono">${esc(t)}</span>`; }).join(" ") : ""} ${lineOf(r.note || "")}${r.through ? ` <span class="muted small">(through the answer for ${esc(r.through)})</span>` : ""}
-      ${!r.tests.length && !r.note ? `<span class="muted">none. In <span class="mono">${esc(R.ties.file)}</span>, the key of this row is <span class="mono">${esc(r.key)}</span>.</span>` : ""}</dd>
+    <dt>Touches in this code</dt><dd>${r.mech.length ? r.mech.map(id => { const mc = R.mechanisms.find(x => x.id === id); return `<a class="chip" href="#/forks/m/${enc(id)}">${esc(mc.title)} (${mc.entries.length})</a>`; }).join(" ") : '<span class="muted">no mechanism this app knows</span>'}</dd>
+    <dt>The project's answer</dt><dd>${r.tests.length ? r.tests.map(t => { const to = opens(t); return to ? `<a class="chip mono" href="${esc(to[0])}"${tipOf(to[1])}>${esc(t)}</a>` : `<span class="chip mono">${esc(t)}</span>`; }).join(" ") : ""} ${lineOf(r.note || "")}${r.through ? ` <span class="muted small">(through the answer for ${esc(r.through)})</span>` : ""}
+      ${!r.tests.length && !r.note ? '<span class="muted">none yet</span>' : ""}</dd>
     ${(r.unheld || []).length ? `<dt>Still open</dt><dd>${r.unheld.map(x => `${lineOf(x[0].toUpperCase() + x.slice(1))}.`).join("<br>")}</dd>` : ""}</dl>`;
 }
 function rowsTable(rows, open) {
@@ -43,7 +43,7 @@ document.addEventListener("toggle", e => {                      // the fields of
 /* ── what the project wrote about it, and what no source says yet ── */
 function pointState(p) {
   const waits = p.state === "deploy" ? "to check before the deploy" : "to check";
-  return p.state === "fine" ? st("good", OKG, "fine") : p.state === "none" ? st("quiet", "-", p.unread ? "state not readable" : "no state written") : st("warning", "?", p.unanswered ? `not answered yet: ${waits}` : waits);
+  return p.state === "fine" ? st("good", OKG, "fine") : p.state === "none" ? st("quiet", "-", p.unread ? "state not readable" : "no state written") : st("warning", "?", p.unanswered ? `no answer yet: ${waits}` : waits);
 }
 const pointsRead = () => D.roadmap.points || D.docs.exposure.points;       // a review written by an older version has them in one place only
 function pointNames(p) {                                                    // one point, and every change of the registry it names
@@ -52,7 +52,7 @@ function pointNames(p) {                                                    // o
 }
 const pointItem = p => `<div class="item"><div class="head"><span class="title">${ticked(p.title)}</span>${pointState(p)}
     ${p.by ? `<span class="muted small">${esc(p.by)}</span>` : ""}<a class="small muted" href="#/doc/${enc(docName("forkExposure"))}/${p.line}">line ${p.line}</a></div><p class="small" style="margin:4px 0 0">${lineOf(p.why || p.text)}</p>${p.why && p.text.length > p.why.length + 40 ? `<details class="small"><summary class="muted">The whole entry</summary><p>${lineOf(p.text)}</p></details>` : ""}
-    ${p.state === "none" ? `<p class="small muted" style="margin:4px 0 0">${p.unread ? `This entry has a <span class="mono">STATE:</span> whose words this page cannot read, so it cannot tell whether the entry is settled. The words it reads are FINE, TO CHECK, and TO CHECK BEFORE THE DEPLOY.` : `This entry has no <span class="mono">STATE:</span> line, so this page cannot tell whether it is settled. Read it, and write one.`}</p>` : ""}${pointNames(p)}</div>`;
+    ${p.state === "none" ? `<p class="small muted" style="margin:4px 0 0">${p.unread ? `This entry has a <span class="mono">STATE:</span> whose words this page cannot read, so whether the entry is settled is not known here.` : `This entry has no <span class="mono">STATE:</span> line, so whether it is settled is not known here.`}</p>` : ""}${pointNames(p)}</div>`;
 function pointsOf(f) {
   const rows = f.rows.map(i => D.roadmap.rows[i]), eips = new Set(rows.map(r => +r.eip).filter(Boolean));
   return pointsRead().filter(p => p.eips.some(e => eips.has(e)));
@@ -99,8 +99,8 @@ function pageForks(parts, m) {
     <h2>What each upgrade can change</h2>
     <p class="lead">A row is one thing a fork can change, a column one upgrade. The number says how many of its changes touch that thing, and the colour of the square shows the one furthest from an answer.</p>
     <div class="card">${forkGrid()}</div>
-    <h2>By what it touches in your code</h2>
-    <p class="lead">Start here. Each line is one thing a fork can change; the bar is the share of your entry points and reads that reach it. What holds for every contract, whatever it does, is said on the page of the line and not counted here.</p>
+    <h2>By what it touches in this code</h2>
+    <p class="lead">Each line is one thing a fork can change; the bar is the share of the entry points and reads that reach it. What holds for every contract, whatever it does, is said on the page of the line and not counted here.</p>
     <div class="card tablecard mechanisms"><table><thead><tr><th>What can change</th><th style="width:190px">Entry points and reads that reach it</th><th class="num">Functions</th><th class="num">Rows</th><th class="num">Still to check</th><th class="num">Open checks</th></tr></thead><tbody>
       ${R.mechanisms.map(mc => { return `<tr class="click" data-href="#/forks/m/${enc(mc.id)}"><td><a href="#/forks/m/${enc(mc.id)}">${esc(mc.title)}</a></td>
         <td data-label="Entry points and reads"><div style="display:flex;gap:8px;align-items:center"><div class="meter" style="flex:1" data-tip="${mc.entries.length} of ${whole} entry points and reads"><span style="width:${Math.min(100, 100 * mc.entries.length / whole)}%"></span></div><span class="small" style="width:22px;text-align:right">${mc.entries.length}</span></div></td>
@@ -108,11 +108,11 @@ function pageForks(parts, m) {
     <h2>By upgrade</h2>
     <div class="grid g3">${R.forks.filter(f => f.rows.length).map(f => { const r = readyOf(f), weak = pointsOf(f).filter(p => p.state === "check").length; return `<a class="card tile" href="#/forks/f/${enc(f.key)}"><div style="font-weight:600">${esc(f.title)}</div>
       <div class="sub">${esc(f.blurb || "")}</div>${seg(forkParts(f.counts), f.title)}<div class="sub">${plural(f.counts.rows, "row")}; ${f.counts.owed} touch${f.counts.owed === 1 ? "es" : ""} this code without an answer. ${r.seen ? `${r.pct}% of what a contract can observe is answered or touches nothing here.` : "Nothing in it is observable from a contract."}${weak ? ` ${plural(weak, "point")} still to check.` : ""}</div></a>`; }).join("")}</div>
-    <div style="margin-top:10px">${legend([["good", "", "answered"], ["serious", "", "touches this code, no answer"], ["warning", "", "to read by hand"], ["quiet", "", "touches nothing found"], ["none", "", "no answer needed: not observable, or declined"]])}</div>
+    <div style="margin-top:10px">${legend([["good", "", "answered"], ["serious", "", "touches this code, no answer"], ["warning", "", "not read yet"], ["quiet", "", "touches nothing found"], ["none", "", "no answer needed: not observable, or declined"]])}</div>
     <h2>Where the project says it stands</h2>
     ${D.docs.exposure.exists ? `<div class="card">${pts.map(pointItem).join("") || '<span class="muted">The file has no point with a state line yet.</span>'}</div>
       <p class="small muted">Read from <a href="#/doc/${enc(docName("forkExposure"))}">${esc(docName("forkExposure"))}</a>; ${D.docs.exposure.rulesAnswered} of ${D.docs.exposure.rules.length} rules are answered there.</p>`
-      : `<div class="card">There is no <span class="mono">${esc(docName("forkExposure"))}</span> yet. It is the project's own answer, rule by rule; the skill's setup script writes its template.</div>`}
+      : `<div class="card">There is no <span class="mono">${esc(docName("forkExposure"))}</span> yet. It is where a project says, rule by rule, how it stands on Ethereum's coming changes.</div>`}
     <h2>What does not change</h2>
     <div class="card doc">${renderMarkdown(R.unchanged, { link: h => refLink("references/forks/roadmap.md", h) })}</div>
   </div>`;
@@ -127,7 +127,7 @@ function pageFork(parts, m) {
     <h1>${esc(f.title)}</h1><p class="lead">${esc(f.blurb || "")} <a href="#/ref/${enc(f.doc)}">Read its reference file.</a> Checked ${esc(R.checked)}.</p>
     <div class="grid g4">
       <div class="card tile" data-tone="forks"><div class="label">${icon("forks")}<span>When</span></div><div class="value when">${esc(f.when || "No date")}</div><div class="sub">${f.dated ? esc({ set: "The date is set.", drawn: "As Ethereum's roadmap draws it.", open: "No date is set." }[f.dated] || "") : ""}</div></div>
-      <div class="card tile" data-tone="docs"><div class="label">${icon("eye")}<span>Changes a contract can observe</span></div><div class="value">${r.seen} <span class="muted small">of ${f.counts.rows}</span></div><div class="sub">${f.counts.tied + f.counts.answered + f.counts.owed + f.counts.read} of them touch this code or are to read by hand</div></div>
+      <div class="card tile" data-tone="docs"><div class="label">${icon("eye")}<span>Changes a contract can observe</span></div><div class="value">${r.seen} <span class="muted small">of ${f.counts.rows}</span></div><div class="sub">${f.counts.tied + f.counts.answered + f.counts.owed + f.counts.read} of them touch this code or are not read yet</div></div>
       <div class="card tile" data-tone="checks"><div class="label">${icon("checks")}<span>Answered, or touches nothing here</span></div><div class="value">${r.pct}%</div><div class="sub">${f.counts.tied} by a test, ${f.counts.answered} in words, ${f.counts.untouched} touch nothing found</div></div>
       <div class="card tile" data-tone="${many("check") ? "fail" : "tests"}"><div class="label">${icon("alert")}<span>Points still to check</span></div><div class="value">${many("check")}</div><div class="sub">of ${plural(pts.length, "point")} the project wrote about its changes${many("deploy") ? `; ${many("deploy")} more to check before the deploy` : ""}${many("none") ? `; ${many("none")} with no state written` : ""}</div></div>
     </div>

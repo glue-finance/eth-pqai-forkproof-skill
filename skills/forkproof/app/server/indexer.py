@@ -19,9 +19,12 @@ import follow
 import keccak
 import kept
 import progress
+import purse
+import samekey
 import seen
 import settled
 import sides
+import whole
 
 # a library's multiply-then-divide, by its usual names; the last argument is what it divides by
 MUL_DIV = re.compile(r"^(full)?mul_?div|^md512|^mul(Wad|Ray|Down|Up)|^muldiv", re.I)
@@ -294,10 +297,20 @@ def _build(project, with_tests, say):
     const_sig = {}          # a constant whose value is the hash of a signature written as text -> that hash
     getters = {}            # a contract -> the selectors its public state variables answer
     fn_nodes, never_memo = {}, {}   # every function's declaration by its id; which of them is proved never to return
+    mod_nodes = {}                  # and every modifier's
     never = lambda did: flow.never_returns(fn_nodes, did, never_memo)
 
-    def where(path):
+    def stands_in(path):
         return "src" if project.in_src(path) else ("test" if project.in_test(path) else "lib")
+
+    # The base contracts a contract of the project inherits from a folder of libraries. Their code runs as the contract's own: a
+    # person calls `withdraw` of a vault built on a standard vault as they call any other function of it. While the index is made
+    # these files are read as the project's; at the end they go back to the libraries, and `whole` gives them back to whoever asks
+    # what the deployed contracts do
+    based = whole.based(sources_ast, stands_in)
+
+    def where(path):
+        return "src" if path in based else stands_in(path)
 
     # ───────────────────────────────────────────────────────────── pass 1: declarations ──
     def declare_members(f, owner, nodes, crec):
@@ -308,8 +321,7 @@ def _build(project, with_tests, say):
             if k in ("FunctionDefinition", "ModifierDefinition"):
                 decls[n["id"]] = dict(base, kind="function" if k == "FunctionDefinition" else "modifier",
                                       name=n.get("name") or n.get("kind"))
-                if k == "FunctionDefinition":
-                    fn_nodes[n["id"]] = n
+                (fn_nodes if k == "FunctionDefinition" else mod_nodes)[n["id"]] = n
             elif k == "VariableDeclaration":
                 kind = "constant" if n.get("constant") else ("immutable" if n.get("mutability") == "immutable" else "state")
                 decls[n["id"]] = dict(base, kind=kind, name=n["name"], type=_clean_type(_type(n)),
@@ -348,7 +360,9 @@ def _build(project, with_tests, say):
                     crec["structs"].append(n["id"])
                 for m in n.get("members", []):
                     if "id" in m:
+                        # `of`: the struct as every type names it. Two contracts can each have a `Pool`, and they are two
                         decls[m["id"]] = dict(base, kind="field", name=m.get("name", ""), struct=n["name"],
+                                              of=n["name"] if not crec or crec["kind"] == "file" else f"{crec['short']}.{n['name']}",
                                               line=f.line_of(m["src"]), type=_clean_type(_type(m)))
 
     def pow10(node):
@@ -362,6 +376,7 @@ def _build(project, with_tests, say):
     noted = []                      # every fact of the project's own code with the node it was read from (settled.py)
     points, hands_back = {}, {}         # storage pointer -> what it was set to; function -> what it can return
     first_value = {}                 # local variable -> the expression it was declared with
+    born = set()                     # the contracts the project's own code creates with `new`
     who = flow.Flow(variables)       # who the caller is, as a value (flow.py)
 
     def collect_vars(node, own=True):
@@ -372,6 +387,8 @@ def _build(project, with_tests, say):
             x = stack.pop()
             if isinstance(x, dict):
                 nt = x.get("nodeType")
+                if nt == "NewExpression" and own and (x.get("typeName") or {}).get("nodeType") == "UserDefinedTypeName":
+                    born.add(_clean_type(_type(x["typeName"])).split(".")[-1])
                 if nt == "VariableDeclarationStatement" and x.get("initialValue"):
                     ds = x.get("declarations") or []
                     if len(ds) == 1 and ds[0] and ds[0].get("storageLocation") == "storage":
@@ -404,7 +421,8 @@ def _build(project, with_tests, say):
         for top in ast.get("nodes", []):
             for n in (top.get("nodes", []) if top.get("nodeType") == "ContractDefinition" else [top]):
                 if n.get("nodeType") in ("FunctionDefinition", "ModifierDefinition") and "id" in n:
-                    who.declare(n)
+                    # a contract of the tests that overrides a function takes its place in no contract of the project
+                    who.declare(n, where(f.path) == "src")
                     if where(f.path) == "src":
                         who.read(n)
         pragma, lic = "", ast.get("license") or ""
@@ -516,38 +534,122 @@ def _build(project, with_tests, say):
                     return share, mark
         return None
 
-    def fixed_pick(e):
-        """Is this index, or this argument, the same at every call: a literal, a constant, an immutable, a member of an enum,
-        the hash of a literal?"""
+    def pick(e, depth=0):
+        """Who chooses this index, or this argument? "same": it is one value for whoever calls (a literal, a constant, a member of
+        an enum, a stored number such as the term that runs now, the time, the hash of those); "each": it changes with the call
+        (an argument, the caller, a value read from one row); "both": a parameter some calls hand the one and some the other."""
         e = flow.bare(e or {})
         nt = e.get("nodeType")
         if nt == "Literal":
-            return True
+            return "same"
+        if depth > 6:
+            return "each"
         if nt in ("Identifier", "MemberAccess"):
-            v = variables.get(e.get("referencedDeclaration"))
-            if v:
-                return bool(v.get("const"))
-            return nt == "MemberAccess" and _type(e).startswith("enum ")
-        if nt == "FunctionCall" and e.get("kind") == "functionCall" and (e.get("expression") or {}).get("name") in ("keccak256", "sha256"):
-            return all(fixed_pick(a) for a in e.get("arguments", []))
-        return False
+            ref = e.get("referencedDeclaration")
+            v = variables.get(ref)
+            if nt == "MemberAccess" and not (v and (v.get("const") or v.get("state"))):
+                x = flow.bare(e.get("expression") or {})
+                if x.get("nodeType") == "Identifier" and x.get("name") == "block" and x.get("referencedDeclaration", 0) < 0 or _type(e).startswith("enum ") and _type(x).startswith("type("):
+                    return "same"
+                m_ = re.match(r"struct ([\w.]+)", _type(x))
+                kept = variables.get(x.get("referencedDeclaration")) if x.get("nodeType") == "Identifier" else None
+                if m_ and kept and (kept["state"] or kept["loc"] == "storage"):
+                    return "each" if m_.group(1) in entry_structs else "same"
+                return pick(x, depth + 1) if m_ and x.get("nodeType") in ("Identifier", "MemberAccess") else "each"
+            if not v:
+                return "each"
+            if v.get("const") or v.get("state"):
+                return "same"
+            sites = who.args.get(ref) if ref in who._is_param and ref not in who.door_params else None if ref in who._is_param else who.given.get(ref)
+            got = {pick(a, depth + 1) for a in sites or []}
+            return next(iter(got)) if len(got) == 1 else "both" if got else "each"
+        parts = None
+        if nt == "FunctionCall" and e.get("kind") == "functionCall":
+            parts = list(e.get("arguments") or [])
+            if (e.get("expression") or {}).get("name") not in ("keccak256", "sha256") and _type(e.get("expression")).find("pure") < 0:
+                # `currentTerm()` answers everybody the same; an answer for an argument is an answer about that argument
+                return "same" if not parts and not who.is_caller(e) else "each"
+        elif nt == "BinaryOperation":
+            parts = [e.get("leftExpression"), e.get("rightExpression")]
+        elif nt == "UnaryOperation":
+            parts = [e.get("subExpression")]
+        elif nt == "TupleExpression":
+            parts = e.get("components") or []
+        if parts is None:
+            return "each"
+        got = {pick(a, depth + 1) for a in parts if a}
+        return "each" if "each" in got else "both" if "both" in got else "same"
+
+    def fixed_pick(e):
+        """Is this index, or this argument, the same at every call?"""
+        return pick(e) == "same"
 
     def own_entry(b):
         """Is this the person ONE ENTRY AMONG MANY belongs to: an address kept for each id (`holder[id]`), an address in a row
         (`positions[id].owner`), or what a standard call answers for an id (`ownerOf(id)`)? Whoever made the entry can be
         that person, so a comparison with them is no key: everybody may call, for what is theirs. It is read from the
         shape of the code, never from the name of the variable. An entry picked by a value that is the same at every call
-        (`roles[ADMIN]`, `signers[0]`) is one fixed address, and that is a key."""
+        (`roles[ADMIN]`, `signers[0]`, `chair[term]`) is one address, and that is a key."""
         nt = b.get("nodeType")
         if nt == "MemberAccess":
             m_ = re.match(r"struct ([\w.]+)", _type(b.get("expression")))
             return bool(m_ and m_.group(1) in entry_structs) and _type(b) in flow.ADDRESS
         if nt == "IndexAccess":
-            return _type(b) in flow.ADDRESS and not fixed_pick(b.get("indexExpression"))
+            return _type(b) in flow.ADDRESS and pick(b.get("indexExpression")) == "each"
         if nt == "FunctionCall" and b.get("kind") == "functionCall" and b.get("arguments"):
             x = b.get("expression") or {}
-            return bool(PERSON.search(x.get("memberName") or x.get("name") or "")) and not all(fixed_pick(a) for a in b["arguments"])
+            return bool(PERSON.search(x.get("memberName") or x.get("name") or "")) and "each" in {pick(a) for a in b["arguments"]}
         return False
+
+    in_place = {}           # a function that can be overridden -> everything of the project that overrides it
+    for i_, n_ in fn_nodes.items():
+        if where(decls[i_]["file"]) != "src":
+            continue
+        for b_ in n_.get("baseFunctions") or []:
+            in_place.setdefault(b_, []).append(i_)
+
+    def kept_for(e, given=None, depth=0):
+        """Is this the address kept for the ENTRY the call names, handed back by a function of the code (`_ownerOf(id)`, which
+        returns `_owners[id]`; `_getApproved(id)`)? Every answer the function can give must be such an address, picked by an
+        argument that changes with the call, and so must every answer of a function that overrides it: `keeperOf(ADMIN)` is one
+        address, and a function that hands back `chair` for any id is one too. `given`: how each parameter was picked."""
+        e = flow.bare(e) if isinstance(e, dict) else {}
+        nt, given = e.get("nodeType"), given or {}
+
+        def chosen_by(i):
+            i = flow.bare(i or {})
+            return given.get(i.get("referencedDeclaration")) if i.get("nodeType") == "Identifier" and i.get("referencedDeclaration") in given else pick(i)
+
+        if depth > 6 or not nt:
+            return False
+        if nt == "IndexAccess":
+            return _type(e) in flow.ADDRESS and chosen_by(e.get("indexExpression")) == "each"
+        if nt == "Conditional":
+            return all(kept_for(e.get(k) or {}, given, depth + 1) for k in ("trueExpression", "falseExpression"))
+        if nt == "Identifier":
+            v, had = variables.get(e.get("referencedDeclaration")), who.given.get(e.get("referencedDeclaration")) or []
+            return bool(v and not v["state"] and had and e["referencedDeclaration"] not in who._is_param) and all(kept_for(x, given, depth + 1) for x in had)
+        if nt != "FunctionCall" or e.get("kind") != "functionCall" or "external" in _type(e.get("expression")) or _type(e) not in flow.ADDRESS:
+            return False
+        did, todo, bodies_ = (e.get("expression") or {}).get("referencedDeclaration"), [], []
+        todo.append(did)
+        while todo:
+            i = todo.pop()
+            if i in fn_nodes and i not in bodies_:
+                bodies_.append(i)
+                todo += in_place.get(i, [])
+        how = [chosen_by(a) for a in e.get("arguments") or []]
+        for i in bodies_:
+            n_ = fn_nodes[i]
+            ps = (n_.get("parameters") or {}).get("parameters") or []
+            outs = (n_.get("returnParameters") or {}).get("parameters") or []
+            if not n_.get("body"):
+                continue                            # declared only: what takes its place is read beside it
+            answers = _returned(n_["body"]) + (who.given.get(outs[0].get("id")) or [] if outs else [])
+            if len(ps) != len(how) or len(outs) != 1 or not answers \
+                    or not all(kept_for(x, {q["id"]: h for q, h in zip(ps, how)}, depth + 1) for x in answers):
+                return False
+        return any(fn_nodes[i].get("body") for i in bodies_)
 
     # ───────────────────────────────────────────────────────────── pass 2: functions ──
     refs_by_file = {}
@@ -853,6 +955,31 @@ def _build(project, with_tests, say):
                     out.append([i, param_at[ab["referencedDeclaration"]]])
             return out
 
+        def needs(b):
+            """Which parameters of this function pick the entry whose holder this is (`_ownerOf(id)` -> [the number of `id`]): it is
+            the holder of one entry among many on the paths that hand in an `id` that changes with the call. None: no such holder."""
+            if not param_at or not kept_for(b, dict.fromkeys(param_at, "each")):
+                return None
+            return [i for q_, i in param_at.items() if not kept_for(b, {**dict.fromkeys(param_at, "each"), q_: "same"})]
+
+        def entries_of(callee, args, names, bound):
+            """What a call hands on about entries: `one`: the callee's parameters that are given a value which is the same at every
+            call; `mine`: those given the holder of an entry, each with the parameters of this function that must pick it."""
+            params = who._params.get(callee) or []
+            if names:
+                at = {(variables.get(p_) or {}).get("name"): i for i, p_ in enumerate(params)}
+                pairs = [(at[nm], a) for nm, a in zip(names, args) if nm in at]
+            else:
+                given = ([bound] if bound is not None and len(params) == len(args) + 1 else []) + list(args)
+                pairs = list(enumerate(given)) if len(given) == len(params) else []
+            one, mine = [], []
+            for i, a in pairs:
+                if as_param(a) is None and pick(a) != "each":
+                    one.append(i)
+                elif as_param(a) is None and _type(a) in flow.ADDRESS and needs(a) is not None:
+                    mine.append([i, needs(a)])
+            return {**({"one": one} if one else {}), **({"mine": mine} if mine else {})}
+
         def gives_to(callee, args, names, bound):
             """Whom each address a call passes stands for: [the callee's parameter, `dest` of the argument]."""
             params = who._params.get(callee) or []
@@ -894,7 +1021,7 @@ def _build(project, with_tests, say):
                         list_writes.setdefault(la["key"][0] if la else vid, []).append(site)
                     else:
                         d_ = decls.get(vid) or {}
-                        list_writes.setdefault(None, []).append(dict(site, **({"struct": d_.get("struct"), "member": d_.get("name")} if d_.get("kind") == "field"
+                        list_writes.setdefault(None, []).append(dict(site, **({"struct": d_.get("of"), "member": d_.get("name")} if d_.get("kind") == "field"
                                                                               else {"type": field})))
                 rhs = flow.bare(node.get("rightHandSide") or {}) if node.get("nodeType") == "Assignment" and node.get("operator") == "=" else {}
                 for _ in range(6):
@@ -993,6 +1120,8 @@ def _build(project, with_tests, say):
         uses, compared, to_uint, feeds = {}, set(), set(), []
         lowered, divided = {}, []
         refuses, lets_go, conds = _compares(n.get("body"), never)
+        early, bare = _skips(n, never)
+        lets_go |= bare
         in_src = where(f.path) == "src"
 
         def fixed_value(e):
@@ -1088,6 +1217,8 @@ def _build(project, with_tests, say):
                 out["how"] = "stored"
             elif nt_b == "IndexAccess":
                 out["how"] = "stored"
+                if pick(bb.get("indexExpression")) == "both":       # one check, for one fixed entry in some calls and any entry in others
+                    out["picked"] = True
             elif nt_b == "FunctionCall" and bb.get("kind") == "functionCall":
                 out["how"] = "call"
                 # what a call answers for arguments that change from call to call is no one address: who holds it is not known
@@ -1097,13 +1228,21 @@ def _build(project, with_tests, say):
                 out["how"] = "fixed"
             return out
 
+        def whose_it_is(b):
+            """`IOwned(vault).owner()`, with `vault` an address the outside caller chose: whom the contract the caller names calls
+            its owner. Anybody can deploy such a contract and name it, so this is the holder of one entry among many, and no key.
+            A stored or fixed contract in that place is the same for every call, and its owner is a key."""
+            x_ = b.get("expression") or {}
+            return b.get("nodeType") == "FunctionCall" and b.get("kind") == "functionCall" and not b.get("arguments") and x_.get("nodeType") == "MemberAccess" \
+                and _type(b) in flow.ADDRESS and "external" in _type(x_) and bool(PERSON.search(x_.get("memberName") or "")) and chosen(x_.get("expression") or {})
+
         def own_side(b, depth=0):
             """Is the caller compared with the person an entry belongs to (`rows[id].owner`, `ownerOf(id)`), written here,
             kept in a local variable, chosen between two such values, or passed in by every caller?"""
             bb = flow.bare(b)
-            if own_entry(bb):
+            if own_entry(bb) or whose_it_is(bb) or kept_for(bb):
                 return True
-            if depth > 4:
+            if depth > 6:
                 return False
             if bb.get("nodeType") == "Conditional":
                 return own_side(bb.get("trueExpression") or {}, depth + 1) and own_side(bb.get("falseExpression") or {}, depth + 1)
@@ -1115,6 +1254,25 @@ def _build(project, with_tests, say):
                 return False
             given = who.args[ref] if ref in who.args else (who.given.get(ref) or ([first_value[ref]] if ref in first_value else []))
             return bool(given) and all(own_side(g, depth + 1) for g in given)
+
+        def held_by(b):
+            """Where only the path a call takes says whether this is the holder of an entry: {"holds": the parameter that must hold
+            one} or {"needs": the parameters that must pick the entry}."""
+            i = as_param(b)
+            if i is not None:
+                return {"holds": i}
+            got = needs(b)
+            return {"needs": got} if got else {}
+
+        def for_itself(i, depth=0):
+            """Whoever this index of a list stands for: the holder of an entry, or a value the caller chose; an inner function's
+            parameter that some calls fill with the one and some with the other is as good."""
+            if own_side(i) or chosen(i):
+                return True
+            bb = flow.bare(i) if isinstance(i, dict) else {}
+            ref = bb.get("referencedDeclaration") if bb.get("nodeType") == "Identifier" else None
+            return depth < 6 and ref in who._is_param and ref not in who.door_params and not who.given.get(ref) \
+                and bool(who.args.get(ref)) and all(for_itself(g, depth + 1) for g in who.args[ref])
 
         def keyed(e):
             """Is this stored value one entry among many (`claimed[who]`, `rows[id].minted`, `r.minted` with `r` one row)?"""
@@ -1153,7 +1311,11 @@ def _build(project, with_tests, say):
             """False when a comparison with the caller names nobody who may call: it refuses no one (a branch that only does
             something else for that caller), it refuses only the address it names, or the contract asks whether it calls
             itself and does not refuse the answer no."""
-            if x.get("id") in lets_go:
+            if x.get("id") in lets_go or _zero(b):          # nobody calls from the zero address: such a comparison names no one
+                return False
+            # `if (msg.sender == address(hook)) return …;` with a hook the caller of the call chose: that one leaves early,
+            # everybody else goes on, and whichever of the two a caller wants to be is its own choice
+            if x.get("id") in early and chosen(b):
                 return False
             return other.replace(" ", "") != "address(this)" or x.get("id") in refuses
 
@@ -1370,9 +1532,9 @@ def _build(project, with_tests, say):
                 if is_sender(i):
                     at_.append({"k": "c"})
                 elif as_param(i) is not None and _type(i) in flow.ADDRESS:
-                    at_.append({"k": "p", "n": as_param(i), "own": bool(own_side(i) or chosen(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
+                    at_.append({"k": "p", "n": as_param(i), "own": bool(for_itself(i)), **({} if for_itself(i) else held_by(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
                 else:
-                    at_.append({"k": "o", "own": bool(own_side(i) or chosen(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
+                    at_.append({"k": "o", "own": bool(for_itself(i)), **({} if for_itself(i) else held_by(i)), "text": f.slice(i.get("src", "0:0:0"))[:40], "_of": other_side(i)})
             fact("cmpList", row, to=la["name"], list=list(la["key"]), at=at_, role=bool(lets or handed), text=f.slice(row.get("src", "0:0:0"))[:70],
                  **({"handed": "==" if lets else "!="} if handed else {}))
 
@@ -1670,13 +1832,14 @@ def _build(project, with_tests, say):
                         bound_ = e.get("expression") if nt_e == "MemberAccess" and ck in ("library", "internal") else None
                         gives = passes(tgt, x.get("arguments") or [], x.get("names") or [], bound_)
                         handed = gives_to(tgt, x.get("arguments") or [], x.get("names") or [], bound_)
+                        told_of = entries_of(tgt, x.get("arguments") or [], x.get("names") or [], bound_) if ck in ("internal", "library", "free", "inherited") else {}
                         on = flow.contract_type(e.get("expression")) if nt_e == "MemberAccess" and ck == "external" else ""
                         if seq is not None and not ctx["expect"]:
                             seq.append(["c", tgt])
                         if (tgt, ln) not in seen_calls:
                             seen_calls.add((tgt, ln))
                             r["calls"].append(dict({"to": tgt, "kind": ck, "line": ln}, **({"dropped": True} if dropped else {}),
-                                                   **({"pass": gives} if gives else {}), **({"give": handed} if handed else {}),
+                                                   **({"pass": gives} if gives else {}), **({"give": handed} if handed else {}), **told_of,
                                                    **({"on": on} if on else {}),
                                                    **({"toCaller": True} if on and is_sender(e.get("expression")) else {}),
                                                    **({"refuses": asked[x["id"]]} if x.get("id") in asked else {})))
@@ -1689,6 +1852,11 @@ def _build(project, with_tests, say):
                                     by_line[(tgt, ln)].pop(key_, None)
                                     if both:
                                         by_line[(tgt, ln)][key_] = both
+                            was_ = by_line[(tgt, ln)]
+                            if told_of.get("one") or was_.get("one"):
+                                was_["one"] = sorted(set(was_.get("one", [])) | set(told_of.get("one", [])))
+                            if was_.get("mine"):
+                                was_["mine"] = [g for g in was_["mine"] if g in told_of.get("mine", [])]
                     if nt_e == "MemberAccess" and e.get("memberName") == "encodeCall" and x.get("arguments"):
                         t2 = _unwrap(x["arguments"][0]).get("referencedDeclaration")
                         if t2 in decls:
@@ -1832,7 +2000,7 @@ def _build(project, with_tests, say):
                             other = f.slice(b.get("src", "0:0:0"))[:60]
                             ov = variables.get(b.get("referencedDeclaration")) if b.get("nodeType") == "Identifier" else None
                             fact("cmpSender", x, to=other, state=bool(ov and (ov["state"] or ov["const"])), role=names_role(x, b, other),
-                                 _of=other_side(b), **({"own": True} if own_side(b) or names_itself(x, b) else {}),
+                                 _of=other_side(b), **({"own": True} if own_side(b) or names_itself(x, b) else held_by(b)),
                                  **({"names": surely(x, b)} if surely(x, b) is not None else {}),
                                  **({"why": not_followed(x, b, other)} if not_followed(x, b, other) else {}),
                                  **({"handed": op} if x.get("id") not in refuses and x.get("id") not in lets_go else {}))
@@ -1847,7 +2015,7 @@ def _build(project, with_tests, say):
                                 ov = variables.get(b.get("referencedDeclaration")) if b.get("nodeType") == "Identifier" else None
                                 fact("cmpArg", x, param=param_at[ab["referencedDeclaration"]], to=other,
                                      state=bool(ov and (ov["state"] or ov["const"])), role=names_role(x, b, other),
-                                     _of=other_side(b), **({"own": True} if own_side(b) else {}),
+                                     _of=other_side(b), **({"own": True} if own_side(b) else held_by(b)),
                                      **({"handed": op} if x.get("id") not in refuses and x.get("id") not in lets_go else {}))
                                 break
                     for a, b in ((l, rr), (rr, l)):
@@ -1923,7 +2091,8 @@ def _build(project, with_tests, say):
                 t = x.get("modifierName", {}).get("referencedDeclaration")
                 if t in decls and decls[t]["kind"] == "modifier":
                     gives = passes(t, x.get("arguments") or [], [], None)
-                    r["calls"].append(dict({"to": t, "kind": "modifier", "line": f.line_of(x["src"])}, **({"pass": gives} if gives else {})))
+                    r["calls"].append(dict({"to": t, "kind": "modifier", "line": f.line_of(x["src"])}, **({"pass": gives} if gives else {}),
+                                           **entries_of(t, x.get("arguments") or [], [], None)))
             elif nt in ("ForStatement", "WhileStatement", "DoWhileStatement"):
                 cond = x.get("condition") or {}
                 grows = None
@@ -2105,6 +2274,12 @@ def _build(project, with_tests, say):
         for base in c.get("linear", []):
             got |= own_sels.get(by_cid.get(base, ""), set()) | getters.get(by_cid.get(base, ""), set())
         all_sels[k] = got
+    asks_it = {}                    # an interface -> the contracts whose code calls something through it
+    for r in functions.values():
+        for c in r["calls"]:
+            if c["kind"] == "external" and c.get("to") in functions:
+                asks_it.setdefault(functions[c["to"]]["contract"], set()).add(r["contract"])
+    line_of = lambda k: {k} | {by_cid.get(b) for b in contracts.get(k, {}).get("linear", [])}
     for fid_, r in functions.items():
         if r["selector"] and (r["contractKind"] == "interface" or not r["implemented"]):
             cands = [c for c in by_sel.get(r["selector"], []) if functions[c]["contract"] != r["contract"]]
@@ -2112,8 +2287,11 @@ def _build(project, with_tests, say):
             mine = contracts.get(r["contract"], {}).get("id")
             heirs = [c for c in cands if mine in contracts[functions[c]["contract"]].get("linear", [])]
             if not heirs:
-                need = own_sels.get(r["contract"], set())
-                heirs = [c for c in cands if need <= all_sels.get(functions[c]["contract"], set())]
+                need, asks = own_sels.get(r["contract"], set()), asks_it.get(r["contract"], set())
+                # a contract that asks through the interface is not the one that answers it: `price()` of a contract that reads
+                # `feed.price()` has the same name by accident, and the feed is somebody else's
+                heirs = [c for c in cands if need <= all_sels.get(functions[c]["contract"], set())
+                         and not any(functions[c]["contract"] in line_of(a) or a in line_of(functions[c]["contract"]) for a in asks)]
             if heirs:
                 impls[fid_] = heirs
                 r["implementedBy"] = heirs
@@ -2283,6 +2461,13 @@ def _build(project, with_tests, say):
         in the contract that called them."""
         return functions[x]["contract"] if functions[x]["contractKind"] == "contract" else ""
 
+    # a contract that is created as it is, and that no other contract of the project inherits: a call inside it runs its own code
+    # and its bases', and never what a sister contract with the same base writes in its place
+    alone = {n: {n} | set(c.get("linearNames") or ()) for n, c in contracts.items() if c["kind"] == "contract" and c["where"] == "src" and not c.get("abstract")
+             and not any(o["where"] != "test" and m != n and n in (o.get("linearNames") or ()) for m, o in contracts.items())}
+
+    over = whole.replaced(functions)
+
     def runs_in(ctx, cname):
         return bool(ctx) and (ctx == cname or cname in contracts.get(ctx, {}).get("linearNames", ()))
 
@@ -2329,7 +2514,9 @@ def _build(project, with_tests, say):
                 elif k == "self-external":
                     stack.append((t, ctx, ctx))
                 else:
-                    stack.append((t, ctx, prev))
+                    # in a contract nothing inherits, only its own bodies and its bases' run; in any other, whatever may take the place
+                    its = [t] + [o for o in over.get(t, ()) if o != x and "test" not in (functions[o]["where"], functions[x]["where"])]
+                    stack.extend((o, ctx, prev) for o in its if ctx not in alone or functions[o]["contractKind"] != "contract" or functions[o]["contract"] in alone[ctx])
             if follow_impl:
                 for e in functions[x]["encodes"]:
                     for i in [e["to"]] + impls.get(e["to"], []):
@@ -2387,14 +2574,15 @@ def _build(project, with_tests, say):
                 and (any(nm in STANDARD_CORE for nm in named_) or all(nm in ("name", "symbol", "decimals") for nm in named_)):
             c["standard"] = True
     for name, c in contracts.items():
-        if c["where"] != "src":
+        if c["where"] != "src" or c["file"] in based:
             continue
         if c["kind"] in ("contract", "library"):
             own_types.add(name)
         elif c["kind"] == "interface":
-            fns = [i for k in lineage(name) for i in contracts.get(k, {}).get("functions", [])]
-            if fns and not c.get("standard") \
-                    and any(functions[t]["where"] == "src" for i in fns for t in impls.get(i, [])):
+            # what it takes from a standard says nothing: a vault of the app answers `deposit` as every vault does
+            fns = [i for k in lineage(name) if not contracts.get(k, {}).get("standard") for i in contracts.get(k, {}).get("functions", [])]
+            if not c.get("standard") and (any(functions[t]["where"] == "src" for i in fns for t in impls.get(i, []))
+                                          or any(k["where"] == "src" and k["file"] not in based and k["kind"] == "contract" and c.get("id") in k.get("linear", []) for k in contracts.values())):
                 own_types.add(name)
     for r in functions.values():
         for c in r["calls"]:
@@ -2431,9 +2619,11 @@ def _build(project, with_tests, say):
 
     # ── entry points: who may call, and what guards them ──
     entry = []
+    inherited = whole.inherited(contracts, functions, based, stands_in)
     for fid_, r in functions.items():
         r["entry"] = r["where"] == "src" and r["contractKind"] == "contract" and r["implemented"] \
-            and r["kind"] not in ("constructor", "modifier") and r["visibility"] in ("external", "public")
+            and r["kind"] not in ("constructor", "modifier") and r["visibility"] in ("external", "public") \
+            and (r["file"] not in based or fid_ in inherited)
 
     def pk(q, name):
         """One key for a place in storage, however a function came to it (`settings.fee`, `$.fee`, `main().settings.fee`)."""
@@ -2460,6 +2650,18 @@ def _build(project, with_tests, say):
         """The entry points that can write a stored address again: no constructor, no step that works once."""
         return [x for x in wrote.get(ref, []) if functions[x]["entry"] and not once_of.get(x)]
 
+    # the contracts this code creates by itself with `new` (`born`): whoever created such a contract is a contract too. One
+    # that a deploy script also creates directly was created by the person who ran it, and so was one no code here creates
+    by_hand = project.by_hand()
+
+    def creator(ref):
+        """Was this place, written once with whoever creates the contract, always written with another contract of the project?"""
+        home_ = decls.get(ref, {}).get("contract", "")
+        made = [n_ for n_, c_ in contracts.items() if c_["where"] == "src" and c_["kind"] == "contract" and not c_.get("abstract")
+                and (n_ == home_ or home_ in c_.get("linearNames", ()))]
+        return bool(made) and all(n_ in born and n_ not in by_hand for n_ in made) and not movers(ref) \
+            and all(x == "decl" or functions.get(x, {}).get("kind") == "constructor" for x in from_caller.get(ref, ()))
+
     def guard_kind(of):
         """What a caller is compared with, as one of: `self` (the contract calling itself), `app` (another contract of the
         project), `outside` (a fixed contract that is no part of the project, calling back), `key` (an address somebody
@@ -2474,7 +2676,7 @@ def _build(project, with_tests, say):
         if ref is not None and ((variables.get(ref) or {}).get("state") or decls.get(ref, {}).get("kind") == "field"):
             if movers(ref):
                 return "key"
-            return "app" if "app" in homes else "outside" if "outside" in homes else "key" if ref in from_caller else "unknown"
+            return "app" if "app" in homes else "outside" if "outside" in homes else "app" if ref in from_caller and creator(ref) else "key" if ref in from_caller else "unknown"
         return "app" if "app" in homes else "outside" if "outside" in homes else "key" if how in ("call", "stored") and not of.get("picked") else "unknown"
 
     # the parameters a function proves equal to the caller, by a comparison that stops everybody else: in its own body, or
@@ -2497,33 +2699,46 @@ def _build(project, with_tests, say):
         """The comparisons with the caller, and the stored lists read at the caller, a call of this entry point passes
         through: [the fact, the function it is in, the place of the caller among a list's indexes]. The caller is followed
         as a value: a function that compares an address it was given is a guard only on the paths that give it the caller."""
-        found, seen, stack = [], set(), [(fid_, frozenset(), None)]
+        found, seen, stack = [], set(), [(fid_, frozenset(), None, frozenset(), frozenset())]
         while stack and len(seen) < 8000:
             st = stack.pop()
-            x, held, refuses_on = st
+            x, held, refuses_on, one, mine = st
             if st in seen or x not in functions:
                 continue
             seen.add(st)
             fx = functions[x]
             held = held | frozenset(names_of.get(x, ()))
+            # on this path: `one`, the parameters that hold a value which is the same at every call; `mine`, those that hold the
+            # holder of an entry. A comparison with such a holder is no key
+            def holds(q, one=one, mine=mine):
+                if q.get("own"):
+                    return q
+                if q.get("holds") in mine or "needs" in q and not one & set(q["needs"]):
+                    return {**q, "own": True}
+                if (q.get("_of") or {}).get("picked") and set(q.get("needs") or ()) and set(q["needs"]) <= one:
+                    return {**q, "_of": {k_: v_ for k_, v_ in q["_of"].items() if k_ != "picked"}}     # here it is one fixed entry: one address
+                return q
             for q in fx["facts"]:
                 if q["k"] == "cmpList" and q.get("role", True):
                     at = next((i for i, a in enumerate(q["at"]) if a["k"] == "c" or (a["k"] == "p" and a["n"] in held)), None)
                     # a yes or no the function hands back names the listed people only when whoever asked goes on with a yes
                     lets = q.get("handed", "==") == "=="
                     if at is not None and ("handed" not in q or (lets if refuses_on is None else refuses_on != lets)):
-                        found.append((q, fx, at))
+                        found.append(({**q, "at": [holds(a) for a in q["at"]]}, fx, at))
                 elif (q["k"] == "cmpSender" or (q["k"] == "cmpArg" and q["param"] in held)) and q.get("role", True):
                     # a comparison the function hands back (`return who == blocked`): when the function that asked refuses
                     # on the answer "equal", it shuts that one address out and names nobody who may call
                     if "handed" in q and refuses_on is not None and refuses_on == (q["handed"] == "=="):
                         continue
-                    found.append((q, fx, None))
+                    found.append((holds(q), fx, None))
             for c in fx["calls"]:
                 if c["kind"] in inner and not c.get("back") and not (c.get("route") and x != fid_) and "seen" not in c:
                     # a contract that calls itself is the caller there, and so is whoever a runtime edge stands for
                     plain = c["kind"] not in ("self-external", "runtime")
-                    stack.append((c["to"], frozenset(i for i, src in c.get("pass", ()) if plain and (src == "c" or src in held)), c.get("refuses")))
+                    on = c.get("pass", ())
+                    stack.append((c["to"], frozenset(i for i, src in on if plain and (src == "c" or src in held)), c.get("refuses"),
+                                  frozenset(c.get("one", ())) | frozenset(i for i, src in on if src in one),
+                                  frozenset(i for i, ps in c.get("mine", ()) if not one & set(ps)) | frozenset(i for i, src in on if src in mine)))
         return found
 
     def audience(g):
@@ -2683,10 +2898,10 @@ def _build(project, with_tests, say):
                     quiet.append(proof)
                 else:
                     mods.append(m_)
-        seen_g, uniq = set(), []
-        for g in guards:
+        seen_g, uniq = {}, []
+        for g in sorted(guards, key=lambda g: g["own"]):          # a key on one path is a key, whoever it is on another
             if g["to"] not in seen_g:
-                seen_g.add(g["to"])
+                seen_g[g["to"]] = g
                 uniq.append(g)
         # the person an entry belongs to is no role: everybody may call, each for what is theirs
         own = [g["to"] for g in uniq if g["own"]]
@@ -2727,26 +2942,47 @@ def _build(project, with_tests, say):
     # ── an entry point that is not declared `view` and only reads: the proof, or the one step that could not be followed ──
     effects.only_reads(functions, contracts, impls, entry)
 
+    # ── a mark ("this market was opened") that an entry point only ever writes where it already stands ──
+    for x, marks in samekey.run({**mod_nodes, **fn_nodes}, functions, contracts, decls, variables).items():
+        functions[x]["keeps"] = marks
+
     # ── where each stored value goes: who writes it, within which limits, and every place that reads it ──
     # the bodies followed: the project's own, and those its contracts inherit from a folder of libraries (a base contract's
     # code runs as the contract's own); a library's functions and another protocol's contracts stay closed
     taken = {decls[i]["name"] for c in contracts.values() if c.get("where") == "src" for i in c.get("linear") or [] if i in decls}
     bodies = {i: b for i, b in bodies.items() if functions[i]["where"] == "src"
               or (functions[i]["contract"] in taken and functions[i]["contractKind"] != "library")}
+    checked = lambda path: _checks_arithmetic(project.solc_version, (file_meta.get(path) or {}).get("pragma", ""))
     try:
         fw = follow.Follow(functions, variables, decls, bodies, place, who.is_caller, own_entry, impls, MUL_DIV, entry_structs,
                            [sources_ast[p]["ast"] for p in sources_ast if where(p) != "test"], points, who.args, hands_back)
-        fw.never = never
+        fw.never, fw.alone = never, alone
         doors = [i for i, r in functions.items() if r.get("entry") and r["where"] == "src" and i in bodies]
         births = [i for i, r in functions.items() if r["kind"] == "constructor" and r["where"] == "src" and i in bodies]
         followed = fw.finish(doors, births, lambda i: depend.audience_of(functions[i].get("guard") or {}))
+        # ── a payment only a key can make, taken out of one counter: it sends no more than that counts ──
+        sending = {}
+        for s_ in followed["sinks"].values():
+            for e_ in s_.get("entries") or [] if s_["k"] == "pay" else []:
+                if followed["who"].get(e_) in ("key", "unknown"):
+                    sending.setdefault(e_, set()).add(s_["fn"])
+        for e_, got in purse.run(fn_nodes, functions, decls, variables, sending, checked).items():
+            got["line"] = by_path[got["file"]].line_of(got.pop("src"))
+            got["name"] = fw.name_of_key(got["key"])
+            # the calls that can stand in one contract with this one: a base two contracts share is a counter in each of them
+            kin = {n for c in contracts.values() if functions[e_]["contract"] in [c["name"]] + list(c.get("linearNames") or [])
+                    for n in [c["name"]] + list(c.get("linearNames") or [])}
+            apart = (decls.get(got["key"]) or {}).get("kind") != "field"
+            got["writes"] = [dict(w, entries=near) for w in fw.grown(got["key"])
+                             for near in [[x for x in w["entries"] if not apart or functions[x]["contract"] in kin]] if near]
+            functions[e_]["purse"] = got
     except RecursionError:
         followed = {"ok": False, "values": {}, "sinks": {}, "bases": {}, "names": {}, "lost": [], "who": {}, "writtenBy": {}, "count": {},
                     "why": "the calls of this project nest too deep for this reader"}
     # ── the places the audit checks mark, and which of them the code settles by itself ──
     say.say("which marked places the code settles by itself")
     settled.run(noted, [(sources_ast[f.path]["ast"], f, where(f.path)) for f in files.values() if where(f.path) != "test"],
-                functions, contracts, lambda path: _checks_arithmetic(project.solc_version, (file_meta.get(path) or {}).get("pragma", "")))
+                functions, contracts, checked)
 
     # ── what an entry point pays, to whom, and what it takes from its caller: read path by path ──
     def money(fid_):
@@ -2968,6 +3204,14 @@ def _build(project, with_tests, say):
         used_decl.update(v["named"])
     decl_out = {str(k): v for k, v in decls.items() if where(v.get("file", "")) in keep or k in used_decl or str(k) in fn_out}
 
+    side = sides.read(sources_ast, files, decls, functions, contracts, impls, who, where, lambda body: _compares(body, never), runtime, entry)
+    # the files of the libraries are the libraries' again
+    for x in [v for v in list(functions.values()) + list(contracts.values()) if v["file"] in based]:
+        x["where"], x["base"] = "lib", "entry" if x.pop("entry", False) else "code"
+    for path in based:
+        file_meta[path]["where"] = "lib"
+    through = [i for i in entry if functions[i]["file"] in based]
+
     return {
         "ok": True, "how": how, "builtAt": time.time(), "buildSeconds": round(time.time() - t0, 2),
         "project": {"root": project.root, "name": project.name, "kind": project.kind, "src": project.src,
@@ -2977,8 +3221,10 @@ def _build(project, with_tests, say):
         "contracts": {k: v for k, v in contracts.items() if v["where"] in keep or any(str(i) in fn_out for i in v["functions"])},
         "functions": fn_out, "decls": decl_out,
         "files": {p: m for p, m in file_meta.items() if m["where"] in keep},
+        # the libraries' files whose contracts a contract of the project inherits, and the entry points it has from them (`whole`)
+        "based": {p: file_meta[p] for p in sorted(based)}, "inherited": through,
         "refs": {p: v for p, v in refs_by_file.items()},
-        "entryPoints": entry, "tests": tests, "testsOk": tests_ok, "testErrors": test_errors[:5],
+        "entryPoints": [i for i in entry if functions[i]["file"] not in based], "tests": tests, "testsOk": tests_ok, "testErrors": test_errors[:5],
         "runtime": runtime, "runtimeMissing": [f"{e['fromRef']} -> {e['toRef']}" for e in runtime if not e["ok"] and e.get("origin") != "run"],
         "ownTypes": sorted(own_types),
         # the folders of the source folder read as test code, each with what was read to say so, and the ones that only
@@ -2989,7 +3235,7 @@ def _build(project, with_tests, say):
         "imports": {p: sorted({n["absolutePath"] for n in s["ast"].get("nodes", []) if n.get("nodeType") == "ImportDirective" and n.get("absolutePath")})
                     for p, s in sources_ast.items()},
         # sides: what direct.py, loss.py and publishes.py read of the values of the whole code (one call, nothing else here)
-        "sides": sides.read(sources_ast, files, decls, functions, contracts, impls, who, where, lambda body: _compares(body, never), runtime, entry),
+        "sides": side,
     }, list(sources_ast)
 
 
@@ -3169,6 +3415,65 @@ def _compares(body, never=None):
                 conds.append((x["arguments"][0], False))
             stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
     return refuses, lets_go, conds
+
+
+def _skips(n, never=None):
+    """The comparisons of `if (a == b) return …;`, where the function ends early when both sides are equal and goes on for
+    everybody else: (all of them, those that name nobody by themselves). The second set asks for more, because a function
+    can hand the answer to somebody who refuses on it, or refuse everybody it did not let out: the `return` hands nothing
+    back and stands alone in its branch, the `if` is a statement of the function's own body, and nothing after it refuses
+    whoever comes that far."""
+    early, bare = set(), set()
+
+    def equal(e, when, into):
+        e = _unwrap(e) if isinstance(e, dict) else {}
+        nt, op = e.get("nodeType"), e.get("operator")
+        if nt == "UnaryOperation" and op == "!":
+            equal(e.get("subExpression"), not when, into)
+        elif nt == "BinaryOperation" and op in ("||", "&&"):
+            equal(e.get("leftExpression"), when, into)
+            equal(e.get("rightExpression"), when, into)
+        elif nt == "BinaryOperation" and op in ("==", "!=") and (op == "==") == when:
+            into.add(e.get("id"))
+
+    def leaves(st):
+        """The `return` a branch ends with, or None."""
+        if (st or {}).get("nodeType") == "Return":
+            return st
+        ss = (st or {}).get("statements") or []
+        return leaves(ss[-1]) if (st or {}).get("nodeType") == "Block" and ss else None
+
+    def shuts(st):
+        """Does this statement refuse whoever reaches it, with no condition this reader can see?"""
+        nt, e = st.get("nodeType"), st.get("expression") or {}
+        if nt in ("RevertStatement", "InlineAssembly"):
+            return True
+        if nt in ("Block", "UncheckedBlock"):
+            return any(shuts(s) for s in st.get("statements") or [])
+        if nt != "ExpressionStatement" or e.get("nodeType") != "FunctionCall":
+            return False
+        to = e.get("expression") or {}
+        name = to.get("name") or to.get("memberName") or ""
+        return bool(re.search(r"revert|throw|unauthori|refuse|deny|check|only", name, re.I)) or bool(
+            never and e.get("kind") == "functionCall" and to.get("referencedDeclaration") is not None and never(to["referencedDeclaration"]))
+
+    stack = [n.get("body") or {}]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, list):
+            stack.extend(x)
+        elif isinstance(x, dict):
+            if x.get("nodeType") == "IfStatement" and not x.get("falseBody") and leaves(x.get("trueBody")):
+                equal(x.get("condition"), True, early)
+            stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+    if n.get("nodeType") == "FunctionDefinition" and not ((n.get("returnParameters") or {}).get("parameters")):
+        ss = (n.get("body") or {}).get("statements") or []
+        for i, st in enumerate(ss):
+            t = st.get("trueBody") or {}
+            alone = t.get("nodeType") == "Return" or t.get("nodeType") == "Block" and len(t.get("statements") or []) == 1 and t["statements"][0].get("nodeType") == "Return"
+            if st.get("nodeType") == "IfStatement" and not st.get("falseBody") and alone and not any(shuts(s) for s in ss[i + 1:]):
+                equal(st.get("condition"), True, bare)
+    return early, bare
 
 
 def _lib_facts(n, f, never=None):

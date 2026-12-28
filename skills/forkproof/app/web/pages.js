@@ -32,7 +32,7 @@ function pageMap(parts, m) {
   const own = Object.values(ix.contracts).filter(c => c.where === "src" && (c.kind === "contract") && !c.abstract);
   const ownNames = new Set(own.map(c => c.name));
   const edges = [];   // [from, to, kind, count]
-  const others = new Map();
+  const others = new Map(), theirs = new Map();      // what each one is, and the project it belongs to when that is known
   for (const c of own) {
     for (const [k, n] of Object.entries(c.out || {})) {
       const [to, kind] = k.split("|");
@@ -42,6 +42,7 @@ function pageMap(parts, m) {
       if (!ownNames.has(to)) {
         const t = ix.contracts[to];
         if (t && t.where === "test") continue;
+        theirs.set(to, projectSays((t || {}).name || to.replace(/@\S+\.sol$/, "")));
         others.set(to, t ? (t.where === "lib" ? "a dependency in lib/" : t.kind === "interface" ? "interface of another contract" : t.kind === "library" ? "library, compiled in" : "contract") : "outside the project");
       }
     }
@@ -77,7 +78,7 @@ function pageMap(parts, m) {
   }
   const cols = [[...actors.keys()].filter(a => !inOne.has("@" + a)).map(a => ({ id: "@" + a, name: a, sub: "a caller" })).concat(callers),
     own.map(c => ({ id: c.name, name: c.name, sub: (() => { const e = c.functions.map(F).filter(f => f && f.entry); const w = e.filter(f => f.mutating).length; return `${w} entry point${w === 1 ? "" : "s"}, ${e.length - w} read${e.length - w === 1 ? "" : "s"}`; })(), href: codeHref(c.file, c.line) })),
-    [...others].filter(([n]) => !inOne.has(n)).map(([n, k]) => ({ id: n, name: (ix.contracts[n] || {}).short || bare(n), sub: k, href: ix.contracts[n] && ix.files[ix.contracts[n].file] ? codeHref(ix.contracts[n].file, ix.contracts[n].line) : null })).concat(boxes)];
+    [...others].filter(([n]) => !inOne.has(n)).map(([n, k]) => ({ id: n, name: (ix.contracts[n] || {}).short || bare(n), sub: theirs.get(n) || k, href: ix.contracts[n] && ix.files[ix.contracts[n].file] ? codeHref(ix.contracts[n].file, ix.contracts[n].line) : null })).concat(boxes)];
   const label = id => (boxes.concat(callers).find(b => b.id === id) || { name: bare(id) }).name;
   const W = 250, H = 58, GAPY = 14, GAPX = 125, TOP = 43;
   const rowsMax = Math.max(1, ...cols.map(c => c.length));
@@ -123,6 +124,7 @@ function pageMap(parts, m) {
     <details class="small" style="margin:8px 2px"><summary class="muted">The same as a table</summary>
       <div class="card tablecard" style="margin-top:8px"><table><thead><tr><th>From</th><th>To</th><th>Kind</th><th class="num">Calls</th></tr></thead><tbody>
       ${edges.map(e => `<tr><td>${esc(e[0].replace(/^@/, ""))}</td><td>${esc(e[1])}</td><td>${esc(e[2] === "calls" ? "calls an entry point" : e[2])}</td><td class="num">${e[3]}</td></tr>`).join("")}</tbody></table></div></details>
+    ${dependsOn()}
     <h2>What one call does</h2>
     <p class="lead">Pick an entry point. The box says what one call of it can do, in numbers and as a picture, and names every function on request, down to the calls that leave the contract. Under it, the steps in the order they run, and which contract each one runs in.</p>
     ${homes.length > 1 ? `<div class="toolbar homes"><span class="muted small">Contract</span>${homes.map(c => `<a class="btn ${sel && sel.contract === c ? "on" : ""}" href="#/map/${entries.find(f => f.contract === c).id}">${esc((ix.contracts[c] || {}).short || c)}</a>`).join("")}</div>` : ""}
@@ -157,33 +159,33 @@ function pageChecks(parts, m) {
   const byRule = new Map();
   for (const h of hits) (byRule.get(h.rule) || byRule.set(h.rule, []).get(h.rule)).push(h);
   const clean = c.rules.filter(r => !c.perRule[r.id]);
-  const filters = [["open", `Open (${open.length})`], ["fail", "Breaks a rule"], ["look", "To read"], ["proved", `Proved by the code (${c.hits.filter(h => h.proof).length})`],
-    ...(asksOf(c).length ? [["asks", `One question for several (${asksOf(c).length})`]] : []), ["note", "Notes"], ["answered", "Answered"], ["all", "All"]];
+  const filters = [["open", `Open (${open.length})`], ["fail", "Breaks a rule"], ["look", "Need a reading"], ["proved", `Proved by the code (${c.hits.filter(h => h.proof).length})`],
+    ...(asksOf(c).length ? [["asks", `One reading for several (${asksOf(c).length})`]] : []), ["note", "Notes"], ["answered", "Answered"], ["all", "All"]];
   let body = asks.map(askBlock).join("");
   for (const r of c.rules) {
     const hs = byRule.get(r.id);
     if (!hs) continue;
     body += `<div class="card" style="margin-bottom:12px" id="rule-${esc(r.id)}">
-      <div class="item" style="padding-top:2px"><div class="head"><span class="rule-id">${esc(r.id)}</span><span class="title">${esc(r.title)}</span>${st(...SEV[r.sev])}<span class="chip">${esc((groups[r.group] || {}).title || r.group)}</span></div>
+      <div class="item" style="padding-top:2px"><div class="head"><span class="rule-id">${esc(r.id)}</span><span class="title">${esc(r.title)}</span>${st(...RULE_SEV[r.sev])}<span class="chip">${esc((groups[r.group] || {}).title || r.group)}</span></div>
       <p style="margin:6px 0 4px">${esc(r.rule)}</p><p class="muted small" style="margin:0 0 4px">${esc(r.why)}</p>
-      ${r.ask ? `<p class="small" style="margin:0 0 4px"><b>The question to answer:</b> ${esc(r.ask)}</p>` : ""}
       <p class="small" style="margin:0"><a href="#/ref/${enc(r.ref)}">${esc(r.refNote || "Read the reference")}</a></p></div>
       ${hs.map(h => hitBlock(h)).join("")}</div>`;
   }
   m.innerHTML = `<div class="page">
     ${sectionTitle("checks", "Audit checks")}
     <p class="lead">Each check looks for one pattern in the code the compiler read. A place it marks may be perfectly right. Where the code
-      itself proves that, the place is settled and shows the lines that prove it; the others wait until somebody reads them and writes the answer down.
+      itself proves that, the place is settled and shows the lines that prove it. The others need a reading, and each shows what was written after it, and by whom.
       A clean scan does not prove that no bug exists.</p>
+    ${D.of ? "" : `<p class="small muted" style="margin:-14px 0 20px">${WHO_READS}</p>`}
     <div class="grid g4">
-      <div class="card tile" data-tone="fail"><div class="label">${icon("alert")}<span>Break a rule</span></div><div class="value">${c.summary.fail}</div><div class="sub">to fix, or to justify in writing</div></div>
-      <div class="card tile" data-tone="forks"><div class="label">${icon("note")}<span>To read and answer</span></div><div class="value">${c.summary.look}</div><div class="sub">${whoSettled(c.summary)}</div></div>
-      <div class="card tile" data-tone="docs"><div class="label">${icon("info")}<span>Notes</span></div><div class="value">${c.summary.note}</div><div class="sub">nothing to answer</div></div>
+      <div class="card tile" data-tone="fail"><div class="label">${icon("alert")}<span>Break a rule</span></div><div class="value">${c.summary.fail}</div><div class="sub">${!c.summary.fail ? "no place found" : reasoned(c) ? `${reasoned(c)} with a written reason: the rule stays broken there` : "none has a written reason"}</div></div>
+      <div class="card tile" data-tone="forks"><div class="label">${icon("note")}<span>Need a reading</span></div><div class="value">${c.summary.look}</div><div class="sub">${whoSettled(c.summary)}</div></div>
+      <div class="card tile" data-tone="docs"><div class="label">${icon("info")}<span>Notes</span></div><div class="value">${c.summary.note}</div><div class="sub">for information</div></div>
       <div class="card tile" data-tone="checks"><div class="label">${icon("checks")}<span>Rules that found nothing</span></div><div class="value">${c.summary.rulesClean} of ${c.summary.rulesRun}</div><div class="sub">listed at the end of this page</div></div>
     </div>
     <div class="grid checks-charts charts">${chartCard("Every rule, one square each", `${c.summary.rulesRun} rules by subject. Click a square to read its rule.`, rulesWall())}
       ${chartCard("Where the marks are", "The functions with the most marks", whereMarks())}</div>
-    <div class="toolbar">${only ? `<a class="btn" href="#/checks">Show every rule</a><span class="muted small">Showing ${["LOCK", "HELPER"].includes(only) ? "the questions several places wait for together" : esc(only)} only.</span>`
+    <div class="toolbar">${only ? `<a class="btn" href="#/checks">Show every rule</a><span class="muted small">Showing ${["LOCK", "HELPER"].includes(only) ? "the readings that settle several places together" : esc(only)} only.</span>`
       : filters.map(f => `<button type="button" data-filter="${f[0]}" class="${CHECK_FILTER === f[0] ? "on" : ""}">${esc(f[1])}</button>`).join("")}</div>
     ${body || `<div class="card">${st("good", OKG, "Nothing in this view.")}</div>`}
     <h2>Rules that found nothing</h2>
@@ -193,28 +195,13 @@ function pageChecks(parts, m) {
       <p class="small muted">24,576 bytes is today's limit (EIP-170). 65,536 is the limit of EIP-7954, scheduled for Glamsterdam. The state gas is (bytes + 120) x 1,530, the price of EIP-8037.</p>` : ""}
   </div>`;
   m.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => { CHECK_FILTER = b.dataset.filter; pageChecks(parts, m); }));
-  m.querySelectorAll("[data-answer]").forEach(b => b.addEventListener("click", () => sendAnswer(b)));
   if (only && $(`#rule-${CSS.escape(only)}`)) requestAnimationFrame(() => $(`#rule-${CSS.escape(only)}`)?.scrollIntoView());
 }
 
 function hitBlock(h) {
   const where = h.fn != null ? fnLink(h.fn) : `<span class="mono">${esc(h.contract || h.file || "the project")}</span>`;
-  return `<div class="item" data-key="${esc(h.key)}" data-hash="${esc(h.hash)}"><div class="head">${where}${h.file && h.line ? `<a class="small muted" href="${codeHref(h.file, h.line)}">${esc(h.file)}:${h.lines.length > 1 ? h.lines.join(", ") : h.line}</a>` : ""}${hitState(h)}${whoWrote(h)}</div>
+  return `<div class="item"><div class="head">${where}${h.file && h.line ? `<a class="small muted" href="${codeHref(h.file, h.line)}">${esc(h.file)}:${h.lines.length > 1 ? h.lines.join(", ") : h.line}</a>` : ""}${hitState(h)}${whoWrote(h)}</div>
     ${h.text ? `<a class="codeline" href="${codeHref(h.file, h.line)}">${highlightSol(h.text)}</a>` : ""}
-    ${h.msgs.length ? `<div class="small muted">${esc(h.msgs.join("; "))}</div>` : ""}
-    ${howSettled(h)}${h.sev !== "note" || (h.answer && h.answer.state) ? answerBox(h, h.proof || h.wait) : ""}</div>`;
-}
-
-async function sendAnswer(btn) {
-  const item = btn.closest("[data-key]");
-  const state = btn.dataset.answer;
-  const note = state === "" ? "" : $("textarea", item).value.trim();
-  if (state === "ok" && !note) { $("textarea", item).focus(); $("textarea", item).placeholder = "Write the reason first: an answer without one says nothing to the next reader."; return; }
-  const r = await fetch("/api/answer", { method: "POST", headers: { "Content-Type": "application/json", "X-Review-Token": D.token },
-    body: JSON.stringify({ key: item.dataset.key, state, note, hash: item.dataset.hash }) });
-  const j = await r.json();
-  if (!j.ok) { alert(j.error || "The answer was not saved."); return; }
-  const y = main().scrollTop;
-  await load();
-  main().scrollTop = y;
+    ${h.msgs.length ? `<div class="small muted">${ticked(h.msgs.join("; "))}</div>` : ""}
+    ${howSettled(h)}${writtenAnswer(h)}</div>`;
 }

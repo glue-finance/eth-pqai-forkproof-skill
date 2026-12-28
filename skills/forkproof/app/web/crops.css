@@ -51,8 +51,8 @@
 .crops-share .good { background: var(--good); } .crops-share .warning { background: var(--warning); } .crops-share .critical { background: var(--critical); }
 .crops-cols { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 34px; } .crops-cols h4, .orbit-list h4 { margin: 0 0 8px; font-size: 13px; font-weight: 640; } .crops-cols .aside { margin-top: 18px; color: var(--ink2); font-weight: 560; }
 .look { font-size: 13.5px; line-height: 1.5; margin: 0 -8px; border-radius: 9px; } .look[open] { background: var(--wash); }
-.look summary { list-style: none; display: flex; gap: 11px; padding: 6px 8px; border-radius: 9px; } .look summary::-webkit-details-marker { display: none; } .look summary:hover { background: var(--wash); }
-.look i { flex: none; width: 17px; text-align: center; font: 700 13px/1.55 var(--sans); color: var(--quiet); } .look.ok i { color: var(--good); } .look.minus i { color: var(--warning); } .look.bad i { color: var(--critical); }
+.look > summary { list-style: none; display: flex; gap: 11px; padding: 6px 8px; border-radius: 9px; } .look > summary::-webkit-details-marker { display: none; } .look > summary:hover { background: var(--wash); }
+.look > summary > i { flex: none; width: 17px; text-align: center; font: 700 13px/1.55 var(--sans); color: var(--quiet); } .look.ok > summary > i { color: var(--good); } .look.minus > summary > i { color: var(--warning); } .look.bad > summary > i { color: var(--critical); }
 .look b { font-weight: 620; } .look .kv { margin: 4px 10px 0 36px; padding-bottom: 12px; grid-template-columns: 110px minmax(0, 1fr); gap: 7px 12px; }
 
 /* what the app needs outside its own code */

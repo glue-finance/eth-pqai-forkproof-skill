@@ -298,12 +298,9 @@ details.fold .body:has(> table) { overflow-x: auto; }
 .toolbar button, .btn { background: var(--surface); color: var(--ink2); border: 1px solid var(--line); border-radius: 8px; line-height: 1.4; padding: 8px 13px; cursor: pointer; font-size: 13px; font-weight: 520; transition: color .15s, border-color .15s, background-color .15s; }
 .toolbar button:hover, .btn:hover { border-color: var(--axis); color: var(--ink); text-decoration: none; }
 .toolbar button.on, .btn.on { background: var(--blue); color: light-dark(#fff, #0b0d0f); border-color: transparent; }
-.btn[data-answer="issue"].on { background: var(--critical); color: var(--surface); border-color: var(--critical); }
 button:active, .btn:active { transform: scale(.98); }
 textarea { font: inherit; color: inherit; background: var(--rail); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-height: 86px; resize: vertical; font-size: 13px; }
 textarea::placeholder { color: var(--subtle); }
-.answer { margin-top: 12px; display: grid; gap: 10px; }
-.answer .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .notice { --color: var(--blue); border: 1px solid color-mix(in srgb, var(--color) 27%, transparent); padding: 14px 16px; background: color-mix(in srgb, var(--color) 7%, transparent); border-radius: 10px; margin: 15px 0; }
 .notice.bad { --color: var(--critical); }
 

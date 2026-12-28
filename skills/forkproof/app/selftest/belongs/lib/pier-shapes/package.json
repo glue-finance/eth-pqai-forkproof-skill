@@ -1,0 +1,5 @@
+{
+  "name": "@shapes/pier-shapes",
+  "version": "1.0.0",
+  "repository": { "type": "git", "url": "git+https://git.example.org/shapes/pier-shapes.git" }
+}

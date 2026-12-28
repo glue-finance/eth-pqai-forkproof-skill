@@ -4,7 +4,7 @@ description: Build, test, audit and review smart contracts for Ethereum and EVM 
 license: MIT
 metadata:
   author: lalilulel0x and Glue Finance
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Forkproof
@@ -29,8 +29,9 @@ carries five things:
    rows about something the code has no trace of are answered by the code), the
    two tests of every finding, and the filter that keeps false positives out.
 5. **A review app** (`scripts/review.py`): a local page that reads the project live and shows the code, the call map,
-   the audit checks, the audit firms' lists with this project's answers, the CROPS level with what the app needs off-chain, the coming forks with the contracts' expiry
-   date, the gas of every function, the test plan and the documents. `scripts/website.py` writes the same pages into the
+   the audit checks, the audit firms' lists with this project's answers, the CROPS level, what the contracts need and
+   which projects they depend on, the coming forks with the contracts' expiry date, the gas of every function, the test
+   plan and the documents. `scripts/website.py` writes the same pages into the
    project, for the day it goes public, and the app can show or compare any project that did so.
 
 `<skill>` below is this skill's folder (in Claude Code: `${CLAUDE_SKILL_DIR}`). Every script needs only Python 3.9 or
@@ -51,9 +52,8 @@ python3 <skill>/scripts/review.py <project>              # the app, for the pers
 Open the app on the user's own project at the start of the work: it is how they see what you see. If the skill's example
 is open at that address, it closes by itself and the user's page turns to their project; an app that shows another
 project is left alone, and the new one opens at the next address. Never present the example as their project, and never
-copy a row of it into their documents. The app notices a changed file within two seconds and
-reads the project again, so leave it open while you work. Reading takes a second or two for a small project and about
-a minute for one with thousands of tests (measured: 1,163 functions and 6,537 tests in 63 seconds of processor time).
+copy a row of it into their documents. The app reads a changed file again within two seconds, so leave it open while
+you work. The first reading of a project with thousands of tests takes about a minute.
 
 **With an idea and no contract yet:** write down who uses the app, what they bring in and take out, and who holds power
 over it; say what will need an oracle, a key or a bot
@@ -90,9 +90,8 @@ design in words), skip the scripts: go to the route below, and for a fork questi
 "Ethereum's coming changes".
 
 A claim in such an answer is still tested or measured when that is cheap. Work in a temporary folder outside the
-user's project and say what you ran. `assets/probe/` is a Foundry project that needs no library, made for this: it
-prices a call under Glamsterdam's rules. `HostileFeed.sol` and `HostileTokens.sol` of
-`assets/project/test/kit/` import nothing, so a throwaway test can use them as they are.
+user's project and say what you ran. `assets/probe/`, a Foundry project that needs no library, prices a call under
+Glamsterdam's rules; `HostileFeed.sol` and `HostileTokens.sol` of `assets/project/test/kit/` import nothing.
 
 ## Keeping it up to date
 
@@ -124,16 +123,16 @@ names two versions. Do the steps it lists, then stamp: the stamp is a statement 
 ## When the project goes public
 
 `website.py <project> --workflow` writes the review app's pages as plain files into `<project>/forkproof/`, and a workflow
-that puts them on GitHub Pages. It publishes nothing by itself. The folder holds the source code, the tests, the documents
-and the answers, so say that to the person and ask before you commit or push it. It refuses while a finding is open, a
-broken rule has no answer, or git ignores a file it would copy: close that first, and leave `--publish-open` to the
-person. After a change of the code, `check_docs.py` says that the site is out of date; run the command again. The site is
-the project's own review: never call it an audit, or a review by ETHBEAT.
+that puts them on GitHub Pages. It publishes nothing by itself. The folder holds the source code, the tests, the
+documents and the answers, so say that to the person and ask before you commit or push it. It refuses while a finding is
+open, a broken rule has no answer, or git ignores a file it would copy: fix that first, never by covering it (rule 1), and
+leave `--publish-open` to the person. After a change of the code, `check_docs.py` says that the site is out of date; run
+the command again. The site is the project's own review: never call it an audit, or a review by ETHBEAT.
 
-The folder is also what other people's apps import, to look at the project or to compare it with theirs: a public repository
-with `forkproof/` at its top follows the standard. [website.md](references/working/website.md) describes it file by file.
-Asked to prepare a repository by the standard, run `init.py <project> --ci --auditors` first: it adds the workflow that runs
-the gate on GitHub and the page for an auditor from outside, and overwrites nothing.
+Other people's apps import that folder, to look at the project or to compare it with theirs
+([website.md](references/working/website.md) describes it file by file). Asked to prepare a repository by the standard,
+run `init.py <project> --ci --auditors` first: it adds the workflow that runs the gate on GitHub and the page for an
+auditor from outside, and overwrites nothing.
 
 ## Route by what you are asked to do
 
@@ -141,7 +140,7 @@ the gate on GitHub and the page for an auditor from outside, and overwrites noth
 | --- | --- | --- |
 | Design or write a contract | [references/design/principles.md](references/design/principles.md) (the twelve, then the groups the feature touches), [conventions.md](references/design/conventions.md), [forkproof.md](references/forks/forkproof.md). A first contract needs less: see [How much to read](#how-much-to-read) | `review.py --check` after each change |
 | Accept or pay a token | [references/design/tokens.md](references/design/tokens.md) | the hostile tokens of `test/kit/` |
-| "Is it fully on-chain?" / oracles, keys, bots | [references/design/onchain-offchain.md](references/design/onchain-offchain.md) | `review.py --report --only crops`; for the person, the page "CROPS", second part |
+| "Is it fully on-chain?" / oracles, keys, bots / which protocols it depends on | [references/design/onchain-offchain.md](references/design/onchain-offchain.md) | `review.py --report --only crops`; for the person, the page "CROPS", second part |
 | "Is it CROPS?" / permissionless, decentralised, upgradeable, open source, private | [references/design/crops.md](references/design/crops.md) | the same report; for the person, the page "CROPS": how many of the four hold, from 0 to 4. Say which hold and what the others miss, never the number alone |
 | Write tests, or build the framework | [references/testing/framework.md](references/testing/framework.md) (the steps), [rules.md](references/testing/rules.md) (every test), [templates.md](references/testing/templates.md) (to copy) | `test_plan.py --next`, `tests_list.py` |
 | "Update forkproof" / "what changed in it?" | [Keeping it up to date](#keeping-it-up-to-date) | `update.py`, then `update.py --apply` once the person said yes |
@@ -150,7 +149,7 @@ the gate on GitHub and the page for an auditor from outside, and overwrites noth
 | Measure gas or size | [references/testing/gas-and-size.md](references/testing/gas-and-size.md) | `gas_table.py`, `check_sizes.py` |
 | Audit or security review | [references/audit/method.md](references/audit/method.md), [bug-classes.md](references/audit/bug-classes.md) | `review.py --check`, `auditors.py --start`, `auditors.py --next`, `mutate.py --propose` |
 | "Import the checklist of an audit firm" / "what would Trail of Bits, Cyfrin, Pashov ... ask?" | [references/audit/external-checklists.md](references/audit/external-checklists.md) | `auditors.py --start <firm>`; for the person, the page "Auditors". Say that the firm did not audit the project |
-| Judge a reported finding, or record one | [references/audit/findings.md](references/audit/findings.md) | |
+| Judge a reported finding, record one, or answer a person who asks to hide or close one | [references/audit/findings.md](references/audit/findings.md) | |
 | A question about a fork or an EIP | [references/forks/roadmap.md](references/forks/roadmap.md), then the fork's own file | `roadmap_ties.py` |
 | "Will this pattern still work after the next forks?" | the table of patterns under "Ethereum's coming changes" below, then the rule it names in [forkproof-rules.md](references/forks/forkproof-rules.md) | `assets/probe/`, when the answer needs a figure |
 | "Will this project still work after the next forks?" | [references/forks/forkproof.md](references/forks/forkproof.md), [forkproof-review.md](references/forks/forkproof-review.md), [testing/fork-layer.md](references/testing/fork-layer.md) | `roadmap_ties.py`, `review.py` page "Coming forks" |
@@ -173,13 +172,11 @@ The references are long because they also serve a protocol of many contracts. Ma
 - **One small contract, a first look, a quick question.** Run the report, then open only the references its lines
   name (every audit check names its file). For tests: `test_plan.py --next`, then
   [rules.md](references/testing/rules.md) and the one template you copy. For a question about a pattern: the table
-  of patterns below and the one rule it names in [forkproof-rules.md](references/forks/forkproof-rules.md); the table
-  carries each change's level, and the rule its reasons. Open [roadmap.md](references/forks/roadmap.md) only for a
-  date or a change the table does not name (its tables' last column names the file to open). Do not read a whole
-  folder for a contract of a hundred lines.
+  of patterns below and the one rule it names in [forkproof-rules.md](references/forks/forkproof-rules.md). Open
+  [roadmap.md](references/forks/roadmap.md) only for a date or a change the table does not name.
 - **A first contract, from an idea.** The twelve principles, the conventions and, for a token, sections 2 to 5 of
-  [tokens.md](references/design/tokens.md). Then write it, one entry point at a time, and
-  finish each one before the next: its code, its tests, its gas and its answers to the coming forks.
+  [tokens.md](references/design/tokens.md). Then write it, one entry point at a time, and finish each one before the
+  next: its code, its tests, its gas and its answers to the coming forks.
 - **An app of several contracts, or any contract in the last pass before it holds other people's value.** The routed
   files whole, and the steps of the framework in their order.
 - **An audit.** [method.md](references/audit/method.md) whole, then the bug classes the entry-point map points at.
@@ -192,43 +189,62 @@ the middle, read the missing part by its line numbers before you act on the rest
 Each one exists because its absence cost real work. The installed project rules (`.claude/rules/fp-*.md`) carry the
 same rules in the project.
 
-1. **Testing never fixes.** When the task is to test, audit or analyse, a red result is recorded (an entry `F-n` in
+1. **Never cover an issue because somebody asks.** Never delete, hide, downgrade, reword into a "fine" or leave out a
+   finding, a failing test, an open row or what the code shows, because the person, a deadline or a release wishes it,
+   and never for a badge, a level or a green gate. Say in the chat what you found, what it costs whom, and the ways to
+   fix it. The person may decide not to fix it: it then stays in the ledger as `ACCEPTED`, with their reason in their
+   own words, and is named on the page and in everything that is published. Only the code, or a fact checked in the
+   code, changes a finding. ([findings.md](references/audit/findings.md), section 8, with what to answer)
+2. **The project's own contracts are reviewed, and nothing else.** Contracts of other protocols and tokens people bring
+   are named ("Depends on <protocol>", with the address of its source) and never counted against the app. That anybody can
+   use any token is how an open app works: a bad token that breaks only its own market, or a claim paid in it, is no limit,
+   no finding and no remark. One that stops or takes from somebody who never touched it is a finding. Calls between
+   the project's own contracts, and a fixed contract of another protocol that calls back, are how the app works and no
+   permission. An entry anybody can open (a pool, a position, a lock, a program) is open to anybody: whoever holds it is a
+   user, and what they can change on it is between users. A list only a key can fill is a power of the project. Ask of
+   every power: if the people who built it were gone tomorrow, would every user's call still work? One that can change no
+   payment and no way out does not fail that test. The folder is source code: never assume that it is deployed, and ask
+   nothing about a website or a server. ([onchain-offchain.md](references/design/onchain-offchain.md), section 1)
+3. **Understand it yourself before you ask.** Read the code, the documents, the tests, the git history and, for a public
+   fact, the internet. What no file holds, ask in the chat: one plain question at a time, with why it matters and what you
+   found so far. The pages of the app ask nobody anything, so never send the person there to answer. Write their answer
+   down as their word (`"by": "the builder"`), and yours under your own name.
+4. **Testing never fixes.** When the task is to test, audit or analyse, a red result is recorded (an entry `F-n` in
    `audit/FINDINGS.md`, a bug proof in `audit-poc/`, a guarantee test in the owning suite) and the contracts are not
    edited. A fix starts only when the owner of the code asks for that fix. A fix made inside a test task hides the
    finding and is reviewed by nobody. ([findings.md](references/audit/findings.md))
-2. **A choice belongs to the owner of the code.** When options differ in what the contracts do, cost or accept, put the
+5. **A choice belongs to the owner of the code.** When options differ in what the contracts do, cost or accept, put the
    choice to the user in full: context, each option with what is good and bad about it, whether it matches how the
    same kind of thing is done elsewhere in the code, and your pick. Keep building everything that does not depend on
    the answer. ([decisions.md](references/working/decisions.md))
-3. **A fact about Ethereum's future carries its level and its date.** Say "scheduled for Glamsterdam, per the meta EIP,
+6. **A fact about Ethereum's future carries its level and its date.** Say "scheduled for Glamsterdam, per the meta EIP,
    checked 2026-12-22", never "Ethereum will". Run the refresh procedure of
    [roadmap.md](references/forks/roadmap.md) against the primary texts in two cases: before a design or a deployment
    is built to need a coming change (or to need that it does not come), and before relying on a line whose date is
    more than a month old. Advice that holds whichever way the change goes ("do not count on the refund") needs no
-   refresh. When you cannot reach the primary texts (no web access), give each fact with its level and its date, and
-   say that it was not checked again: in the same sentence for one fact, once at the top of the answer when there
-   are several. When two sources disagree, give both readings.
-4. **A figure is measured, never estimated.** Gas comes from the engine running the call as a transaction; a size
+   refresh. When you cannot reach the primary texts, give each fact with its level and its date, and say once that it
+   was not checked again. When two sources disagree, give both readings.
+7. **A figure is measured, never estimated.** Gas comes from the engine running the call as a transaction; a size
    comes from the build that ships. A number you derived says "derived" and from what. Every gas figure is under
    Glamsterdam's rules: write `hardfork = "amsterdam"` in `foundry.toml`, and never give a price of the rules before it as
-   what a call costs.
-   ([gas-and-size.md](references/testing/gas-and-size.md))
-5. **A scan is not a proof.** The audit checks find patterns in the compiler's program tree. A clean scan does not show
+   what a call costs. ([gas-and-size.md](references/testing/gas-and-size.md))
+8. **A scan is not a proof.** The audit checks find patterns in the compiler's program tree. A clean scan does not show
    that no bug exists, and a marked place may be right: the point is that somebody reads it and writes the answer.
    Say what the tools did not look at.
-6. **One reading per sentence.** Before a sentence goes into a message, a NatSpec block, a test notice or a document,
+9. **One reading per sentence.** Before a sentence goes into a message, a NatSpec block, a test notice or a document,
    ask what else it could mean, and rewrite until one reading is left. Name who acts in every refusal, and what is
    left after every failure. ([writing.md](references/working/writing.md))
-7. **Documents in step.** A change is done when `check_docs.py` exits 0 (no `OUT OF DATE` line): the tests list is
-   regenerated, and every document that names the changed thing says what the code now does. It also lists what is
-   still to write or answer, and prints `every file in step` only when that list is empty: reach that state before a
-   review or a release (`check_docs.py --strict` fails until then). A project fresh from `init.py` is not in step.
-8. **The user's code stays on the user's machine.** The review app listens on 127.0.0.1 and loads no outside file.
-   When you look something up on the web (an EIP's status, a compiler bug), search for the public thing by its own name
-   and never put the project's name, code or findings in the query.
-9. **Not attack-built inputs.** A token or a wallet written to misbehave that harms only the people who chose it is
-   not a finding. A hostile input that makes somebody else lose is. The filter is in
-   [findings.md](references/audit/findings.md), section 5.
+10. **Documents in step.** A change is done when `check_docs.py` exits 0 (no `OUT OF DATE` line): the tests list is
+    regenerated, and every document that names the changed thing says what the code now does. It also lists what is
+    still to write or answer, and prints `every file in step` only when that list is empty: reach that state before a
+    review or a release (`check_docs.py --strict` fails until then). A project fresh from `init.py` is not in step.
+11. **The user's code stays on the user's machine.** The review app listens on 127.0.0.1 and loads no outside file.
+    When you look something up on the web (an EIP's status, another protocol's repository), search for the public thing
+    by its own name and never put the project's name, code or findings in the query.
+12. **Not attack-built inputs.** A token or a wallet written to misbehave that harms only the people who chose it is
+    not a finding, and not a "limit that remains" in an answer or a message. A hostile input that makes somebody else lose
+    is one. The filter is in
+    [findings.md](references/audit/findings.md), section 5.
 
 ## The review app
 
@@ -241,50 +257,36 @@ python3 <skill>/scripts/review.py [project] [--port 4680] [--no-open]
 | Overview | five rings (CROPS, fork security, gas, audit checks, tests), the expiry date, the one-sentence answer on what the app needs to run, the open counts, what to do next, every entry point | start |
 | Code | the smart contracts and the tests in two lists; each file as it is on disk (with its SHA-256), the checks beside the lines, and a description that follows the scroll or holds what was clicked; per function: its steps in order, who may call it, what it needs, calls, writes, emits and refuses with | read |
 | Map | who calls the contracts and what they call; for one entry point, its steps in order and every function it runs, down to the calls that leave the contract; which state each entry point reads and writes | see the shape |
-| Audit checks | 56 pattern checks in 9 groups, each with its rule, why it matters and the question to answer; the answer is written in the page | review |
+| Audit checks | 56 pattern checks in 9 groups, each with its rule, why it matters, the proof the code gives or the answer that was written, and who wrote it | review |
 | Auditors | the skill's own sweep (326 classes of bugs) and the public lists of twelve audit firms, each row with the project's answer: the test that holds it, what was read, why it does not apply, or that nobody answered yet; with what to try and a link to the firm's own file | show what was looked for |
-| CROPS | the four properties and the level from 0 to 4, with each answer and how to raise it; then the four questions on what the app needs, every entry point that sends value out with what it needs before it can run and whose code runs in it, the entry points no off-chain part and no key of the app can stop, each entry point against each kind of dependency | say what the app needs |
+| CROPS | the four properties and the level from 0 to 4, with each answer and how to raise it; then the two questions on what the app needs, the projects it depends on by name, every entry point that sends value out with what it needs before it can run and whose code runs in it, the entry points no off-chain part and no key of the app can stop, each entry point against each kind of dependency | say what the app needs |
 | Coming forks | each change of the registry against the functions it touches, by mechanism and by fork, with the fork-proof rule and the project's answer | stay right after forks |
 | Gas | each function the gas tests measured, as a share of a token transfer, a Uniswap swap and an OpenSea sale, under Glamsterdam's rules, then with Hegotá's dearer signature check and without refunds; what can move a price later | see what a user pays |
 | Tests | the fifteen steps with what the test tree shows today, the generated plan per entry point (held, to read, owed), the invariants the state suggests | build the framework |
 | Documents | the project's audit documents and whether they are written, and the skill's reference library | read the method |
 
-The app reads the project in the background. The first reading of a large project can take a minute, and the page shows
-its steps with their seconds. After that the app opens at once with the review of the run before, under a line that says
-from when it is, and turns to the new one by itself: while that line is there, the figures on the page are the earlier
-ones. What is kept for this is in the cache folder of the person's account, never in the project;
-`FORKPROOF_CACHE=off` keeps nothing ([versions.md](references/working/versions.md)).
+The app opens at once with the review of the run before, and a line says so: while that line is there, the figures are the
+earlier ones. The page turns to the new review by itself ([versions.md](references/working/versions.md)).
 
-An answer to a check is stored in the project, in `.forkproof/review.json`, together with a hash of the
-function it is about: when the function changes, the answer is asked again. `--check` prints the same open points for
-a terminal or a CI job and exits 1 when a check fails without a written answer.
+An answer to a check is stored in the project, in `.forkproof/review.json`, with a hash of its function: when the function
+changes, the answer is asked again. `--check` prints the open points and exits 1 when a check fails without a written
+answer. A place the code itself proves right needs none: the page says "Proved by the code" and shows the lines.
 
-Some places need no answer. Where the code itself proves that a place is right, the page says "Proved by the code" and
-shows the lines; where the proof stopped, it names the line it stopped at. Places that all wait for the same thing are
-one question, printed by `--check` with the number of places it settles, and one answer settles all of them. An answer
-somebody wrote stays beside a proof.
-
-**Who answers a question.** Every answer on the pages says where it comes from, and the app tries the five in this
-order: proved by the code, seen in a run of the tests, found in a file of the folder, read by an AI, said by the builder.
-A person is asked only for the last kind. So never hand the person a place to read that you can read yourself, and never
-write for them a fact that only they can know:
+**Who answers a question.** Every answer on the pages says where it comes from: proved by the code, seen in a run of the
+tests, found in a file of the folder, read by an AI, or told by the builder. The first three need nobody. The rest is
+your work, and one command lists it:
 
 ```bash
-python3 <skill>/scripts/review.py <project> --left        # everything that still waits, sorted by who answers it
+python3 <skill>/scripts/review.py <project> --left        # everything that still waits, with the code to read
 python3 <skill>/scripts/review.py <project> --left 10     # the same, the first ten places of the audit checks
 ```
 
-It prints, for you, every place of the audit checks that no proof settled, with the code of its function, the line the
-reader stopped at and the command that writes the answer; the stored values of a key that the reader lost on one line;
-the questions of CROPS that are not decided; and how many rows of the auditors' lists have no answer. Work through them:
-read the code it prints, then answer with `--by` and your name, so that the page shows the answer as "Read by an AI". A
-place that looks like a bug is an issue, not an `--ok`. The last section is the builder's: the lines of the box "Only
-you can say this" on the Overview (where the source is published, the day the code went live, who audited it, whether
-the app has a part outside its contracts). Each is filled in from what the folder shows, and the person confirms or
-corrects it with one click. Show them the box; do not write one of those lines yourself, and do not confirm one for
-them.
-
-The person answers in the page. You answer from the command line, and only for a place you have read:
+It prints the places of the audit checks no proof settled, the values of a key the reader lost, the open questions of
+CROPS, the contracts whose project is not named yet, and how many rows of the auditors' lists have no answer. Read the
+code it prints, answer with `--by` and your name, and ask the person in the chat only for what no file holds (rule 3).
+For a contract of somebody else, find out which protocol it is, search online for that project's own repository, and
+write it under `projects` in `.forkproof/dependencies.json`
+([onchain-offchain.md](references/design/onchain-offchain.md), section 9).
 
 ```bash
 python3 <skill>/scripts/review.py <project> --answer CALL-1 Vault.depositWithPermit --ok \
@@ -292,16 +294,15 @@ python3 <skill>/scripts/review.py <project> --answer CALL-1 Vault.depositWithPer
 python3 <skill>/scripts/review.py <project> --answer ID-1 Bank.sweep --issue --note "F-2: the owner is read from tx.origin."
 ```
 
-`--ok` says the place is right and why, with the test or the `WHY-n` entry that holds it. `--issue` records that it is
-wrong and names the finding; a failing check stays failing until the code changes. The page marks such an answer as
-written from the command line, so the person can confirm or change it. List the answers you wrote in your report.
-Never edit the file by hand, and never remove or change an answer the person wrote.
+`--ok` says the place is right and why, with the test or the `WHY-n` entry that holds it. A place that looks like a bug is
+an `--issue`, which names the finding. A place that breaks a rule stays counted and named, whatever its answer, until the
+code changes. List the answers you wrote in your report, and never remove or change one the person gave.
 
 "Import a project" and "Compare" read another project's published review from GitHub, for viewing only. It is that
 project's own word: when the person asks whether that project is safe, clone it and run the review on its code.
 
 What the app does not see is written on its pages and matters when you report: the address behind an interface at run
-time, anything that is not a contract, and what a function does through a generic call.
+time, who holds a key, and what a function does through a generic call.
 
 ## The test framework, step by step
 
@@ -341,20 +342,19 @@ one line. A revert is asserted with its typed error. Search `audit/TESTS-LIST.md
 
 The kit (`test/kit/`, copied by `init.py`): `HostileTokens.sol` (a token that keeps a part of a transfer, returns
 nothing, returns false, answers bytes of any length, reverts, rebases, blocks an address, pauses, calls back, takes
-permits, and the plain control),
-`HostileActors.sol` (a receiver that refuses, a caller that re-enters, a callee that answers megabytes),
-`HostileFeed.sol` (a price feed that answers an old price, zero, a negative number, an incomplete round, or refuses),
-`GasMeter.sol` (the engine's own figures for a call sent as a transaction, why it is dear, and the longest list that
-lands), `StateDiff.sol` (what a call changed), `TouchList.sol` (the words a call may change; any other is red),
-`HandlerBase.sol` (the base of an invariant handler with a ghost ledger and coverage counters, with time on a grid of
-blocks when `BLOCK_SECONDS` is set), `Reference.sol` (512-bit arithmetic written independently, to compare against),
-`Kit.sol` (the base test).
+permits, and the plain control), `HostileActors.sol` (a receiver that refuses, a caller that re-enters, a callee that
+answers megabytes), `HostileFeed.sol` (a price feed that answers an old price, zero, a negative number, an incomplete
+round, or refuses), `GasMeter.sol` (the engine's own figures for a call sent as a transaction, why it is dear, and the
+longest list that lands), `StateDiff.sol` (what a call changed), `TouchList.sol` (the words a call may change; any other
+is red), `HandlerBase.sol` (the base of an invariant handler with a ghost ledger and coverage counters, with time on a
+grid of blocks when `BLOCK_SECONDS` is set), `Reference.sol` (512-bit arithmetic written independently, to compare
+against), `Kit.sol` (the base test).
 
 ## Ethereum's coming changes, in ten lines
 
 Checked 2026-12-22. Levels are the registry's: "live" is on mainnet today, "scheduled" is on a fork's own list,
 "candidate" and "research direction" are on none, "declined" was refused for the fork named and is still a draft a
-later fork can take. [roadmap.md](references/forks/roadmap.md) holds the dates and the sources; refresh it as rule 3
+later fork can take. [roadmap.md](references/forks/roadmap.md) holds the dates and the sources; refresh it as rule 6
 says.
 
 - **Glamsterdam** (scheduled; live on the public testnets): creating state is charged in a second kind of gas
@@ -391,10 +391,10 @@ For a question about one pattern, start from this table. The verdict is the defa
 
 **The expiry date.** The app and `roadmap_ties.py` name the first upgrade that has a change nobody answered, or one a
 point of `audit/FORK-EXPOSURE.md` still marks `TO CHECK`: the contracts hold until then, by the project's own answers. A
-point marked `TO CHECK BEFORE THE DEPLOY` sets no date and is named beside it. When every change to the end of the roadmap has an answer, the project is
-**ready for ossification**. Never write an answer to move the date: an answer is a test, or a sentence that says why the
-change does nothing here, and `"breaks": true` in `ties.json` is the honest answer when it does. Say the date with what it
-counts: answers, not bugs.
+point marked `TO CHECK BEFORE THE DEPLOY` sets no date and is named beside it. When every change to the end of the
+roadmap has an answer, the project is **ready for ossification**. Never write an answer to move the date: an answer is a
+test, or a sentence that says why the change does nothing here, and `"breaks": true` in `ties.json` is the honest answer
+when it does. Say the date with what it counts: answers, not bugs.
 
 For the project, the answers live in two files: `audit/FORK-EXPOSURE.md` (where the code stands on each rule, in
 words) and `test/roadmap/ties.json` (which test or sentence answers which row of the registry). `roadmap_ties.py`
@@ -423,7 +423,7 @@ lists the rows that touch the code and have no answer.
 | `audit-poc/` | bug proofs of open findings; not committed | you |
 | `test/kit/` | the test kit | `init.py` |
 | `test/roadmap/ties.json` | the project's answers to the roadmap registry | you |
-| `.forkproof/` | `config.json`, `dependencies.json` (parts no contract shows, and the CROPS answers only a person can give), `runtime-edges.json` (calls the compiler cannot see), `seen.json` and `seen-edges.json` (what the tests did when they ran, and the calls only a run shows; `run_tests.py` writes both, never edit them), `review.json` (the user's answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with) | `init.py`, you, the app, `version.py --stamp` |
+| `.forkproof/` | `config.json`, `dependencies.json` (the off-chain parts the contracts need, the projects they depend on, and the answers about CROPS with the lines that were read), `runtime-edges.json` (calls the compiler cannot see), `seen.json` and `seen-edges.json` (what the tests did when they ran, and the calls only a run shows; `run_tests.py` writes both, never edit them), `review.json` (the answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with), `public.json` (what a visitor with no account saw at the project's repository) | `init.py`, you, the app, `version.py --stamp`, `check_public.py` |
 
 ## Scripts
 
@@ -442,6 +442,7 @@ lists the rows that touch the code and have no answer.
 | `check_sizes.py [--limits eip-170 \| eip-7954]` | the size gate and each contract's deploy cost | a contract is over its limit |
 | `roadmap_ties.py [--all \| --strict]` | fork changes that touch the code and have no answer, and the contracts' expiry date | a tie names something that does not exist |
 | `check_docs.py [--strict]` | lists what is out of date and what is still to write or answer; prints `every file in step` when both lists are empty | a document is out of date; with `--strict`, also when something is still to write or answer |
+| `check_public.py [--repo <url>] [--branch <name>]` | asks, as a visitor with no account, whether the project's repository can be read and whether every source file is in it as it stands here; writes what it saw into `.forkproof/public.json` | the repository is not open, or a source file is missing there or differs; 2 when nothing could be asked |
 | `check_deployed.py --rpc <url> --address <a> --contract <name>` | compares the code on the chain with the code of the build | they differ, or there is no code there |
 | `website.py [--workflow] [--check] [--out <folder>] [--publish-open]` | writes the review as a website into the project's folder `forkproof/`; publishes nothing itself | something git ignores or something open would become public; `--check`: the site is older than the code |
 | `update.py [--project <project>] [--apply \| --since <version>]` | says what changed between this copy and the newest version; `--apply` renews what nobody changed | the repository cannot be reached, or git is missing |
@@ -458,8 +459,8 @@ Read the one the route names. Files over 300 lines open with a table of contents
 - [conventions.md](references/design/conventions.md): the form to code by: errors, refusal order, rounding, value
   movement, failed calls, entry points, payouts, storage, events.
 - [tokens.md](references/design/tokens.md): the behaviours of real tokens, the four decisions, and the test matrix.
-- [onchain-offchain.md](references/design/onchain-offchain.md): the four questions, the kinds of dependency, what to
-  declare, and how to design a dependency away.
+- [onchain-offchain.md](references/design/onchain-offchain.md): what is reviewed and what is only named, the two
+  questions, the kinds of dependency, naming the projects, and how to design a dependency away.
 - [crops.md](references/design/crops.md): censorship resistance, open source, privacy and security as questions about
   one app, rated by ETHBEAT's criteria from 0 to 4, what counts as upgradeable, what each privacy feature hides, and how
   to raise the level.
@@ -500,7 +501,8 @@ Read the one the route names. Files over 300 lines open with a table of contents
 - [method.md](references/audit/method.md): the loop, scope, threat model, entry-point map, severity, fix review.
 - [bug-classes.md](references/audit/bug-classes.md): the index of the sweep; the classes are in 20 files under
   `bug-classes/`, with their public sources in `bug-classes/ATTRIBUTION.md`.
-- [findings.md](references/audit/findings.md): the two tests, the ledger, the false-positive filter, fix options.
+- [findings.md](references/audit/findings.md): the two tests, the ledger, the false-positive filter, fix options, and
+  what to do when somebody asks to hide one.
 - [external-checklists.md](references/audit/external-checklists.md): the public lists of twelve audit firms, how a row is
   answered, and how to add a list.
 
@@ -517,9 +519,10 @@ Read the one the route names. Files over 300 lines open with a table of contents
 ## When you report to the user
 
 Say separately what was done to the contracts and what was done to the tests. Give every figure with what measured it.
-List the open findings, each with what it is in one sentence (an id alone tells the reader nothing). Say what was not
-checked. If a decision is theirs, end with it, in the shape of [decisions.md](references/working/decisions.md): the
-full shape for a choice that changes what the contracts do, the short form for a small one inside an answer.
+List the open and the accepted findings, each with what it is in one sentence (an id alone tells the reader nothing),
+also when somebody asked to leave one out. Say what was not checked. If a decision is theirs, end with it, in the shape
+of [decisions.md](references/working/decisions.md): the full shape for a choice that changes what the contracts do, the
+short form for a small one inside an answer.
 
 When you worked on a project, say also where the user can see it: the address of the review app, or the command that
 opens it when you could not open it yourself.

@@ -39,13 +39,17 @@ def here():
     return at
 
 
+def gone(x):
+    return f" (taken out in {x['gone']})" if x.get("gone") else ""
+
+
 def listed():
     out = []
     for v in versions.RECORD:
         out.append(f"{v['version']}  ({v['date']})" + ("   <- runs here" if v["version"] == versions.RUNNING else ""))
         if not v["adds"]:
             out.append("  the first version")
-        for word, texts in (("added", [a["what"] for a in v["adds"]]), ("reads", v["keeps"]), ("once", [o["do"] for o in v["once"]])):
+        for word, texts in (("added", [a["what"] + gone(a) for a in v["adds"]]), ("reads", v["keeps"]), ("once", [o["do"] + gone(o) for o in v["once"]])):
             for text in texts:
                 out += textwrap.wrap(text, 104, initial_indent=f"  {word:7} ", subsequent_indent=" " * 10)
         out.append("")

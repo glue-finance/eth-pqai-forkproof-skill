@@ -14,7 +14,7 @@ Each fact has one home. Another file that needs the fact points to it.
 | `audit/SECURITY.md` | scope, actors, entry points, guarantees (`G-n`) with their tests, invariants, open findings, trust assumptions | started from the code by `init.py`, finished by hand |
 | `audit/WHY.md` | each choice of the design (`WHY-n`): what the code does, what goes wrong without it, what it leaves on purpose, the tests that hold it | by hand |
 | `audit/FINDINGS.md` | the ledger of findings (`F-n`) | by hand |
-| `audit/DEPENDENCIES.md` | what runs on the chain, and what the app needs from outside it (an oracle, a keeper, a server) | started from the code by `init.py`, finished by hand |
+| `audit/DEPENDENCIES.md` | what the contracts need in order to run (an oracle, somebody who presses a step, a key), and which projects they depend on, by name | started from the code by `init.py`, finished by hand |
 | `audit/FORK-EXPOSURE.md` | where the project stands on each fork-proof rule | started from the code by `init.py`, finished by hand |
 | `audit/ARCHITECTURE.md` | what each contract is for, who calls whom, what is stored and who writes it, where value rests, the path of each call | started from the code by `init.py`, finished by hand |
 | `audit/ATTACK-MAP.md` | one row per attack tried: what the attacker does, the tests that do it, one outcome of five; and where to push next | by hand, its test ids checked |
@@ -55,7 +55,7 @@ left for the end is missing from every page and every document until then.
 | a choice of the design | the entry of `WHY.md`: the text of what the code does today, or a new entry after the last |
 | a test | its notice, the suite's header; then run the generator |
 | a finding's state | `FINDINGS.md`, the row in section 6 of `SECURITY.md`, `WHY.md` when it is fixed or accepted |
-| what the app needs from outside the chain | `DEPENDENCIES.md` |
+| what the contracts need from outside the chain, or which project's contracts they call | `DEPENDENCIES.md`, and `.forkproof/dependencies.json` for what no contract shows |
 | a call whose failure the contract tolerates | `FORK-EXPOSURE.md` and the `WHY.md` entry that allows it |
 | any other code on a path users run, or the size of a contract | measure again, then regenerate `GAS-COSTS.md` |
 
@@ -202,7 +202,8 @@ profile of their own, and no third-party text is committed. The procedure is in
    nobody answered is red here), the depth runs of the invariant campaigns, and the record of the planted bugs. Then run
    what only your project has: the layers on a profile of their own, and a dry run of the deploy.
 3. **Read the reds.** The only red allowed is the guarantee of a finding that section 6 of `audit/SECURITY.md` lists.
-   A release with an open finding is a decision of the builder, written down as one.
+   A release with an open finding is a decision of the builder, written down as one. The finding keeps its severity, its
+   red test and its place in what is published ([`../audit/findings.md`](../audit/findings.md), section 8).
 4. **Copy the counts** into the documents that quote them.
 5. **Check the date of the roadmap snapshot.** If it is older than your previous release, refresh it before you ship
    ([`../forks/roadmap.md`](../forks/roadmap.md), "The refresh procedure").
@@ -227,3 +228,6 @@ profile of their own, and no third-party text is committed. The procedure is in
 2. Read `audit/ATTACK-MAP.md` as a stranger does. "Where to push next" says what nobody has tried: a reviewer whose time is
    short begins there.
 3. Read what git would publish (`git ls-files`) once more against the right column of section 6.
+4. After the push, and once the person made the repository public: `python3 <skill>/scripts/check_public.py`. It asks as a
+   visitor with no account whether the repository can be read and whether every source file is in it, and the page CROPS
+   shows the answer. A source file that changes afterwards is named there until it is pushed and the script ran again.

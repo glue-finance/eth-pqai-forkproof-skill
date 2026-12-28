@@ -231,6 +231,59 @@ class Project:
         aside = self._aside()
         return path.startswith(self.test + "/") or bool(aside and path.startswith(aside))
 
+    # ── what deploys the app ──
+    def _deploy_files(self):
+        """Every file that can hold the command that deploys: the deploy folders whole, and the files that sit at the
+        project's root or among its workflows (a Makefile, a package.json, a shell script). (folder, path, text)."""
+        if "_deploy" not in self.__dict__:
+            found = []
+            for folder in dict.fromkeys(list(DEPLOY_DIRS) + [x for x in (self.profile.get("script"),) if x] + ["", ".github/workflows"]):
+                top = os.path.join(self.root, folder) if folder else self.root
+                if not os.path.isdir(top) or folder == self.src or folder.startswith(self.src + "/") or folder == self.test:
+                    continue
+                for dirpath, dirnames, filenames in os.walk(top):
+                    dirnames[:] = [] if folder in ("", ".github/workflows") else [x for x in dirnames if x not in SKIP_DIRS and not x.startswith(".")]
+                    for f in sorted(filenames):
+                        full = os.path.join(dirpath, f)
+                        try:
+                            if not (f.endswith(DEPLOY_EXTS) or f.lower() in DEPLOY_FILES) or f.lower() in LOCK_FILES or f.startswith(".") \
+                                    or len(found) >= 4000 or os.path.getsize(full) > 2000000:
+                                continue
+                        except OSError:
+                            continue
+                        found.append((folder, os.path.relpath(full, self.root).replace(os.sep, "/"), self._read(full) or ""))
+            self._deploy = found
+        return self._deploy
+
+    def by_hand(self):
+        """The contracts of the source folder a deploy file creates directly: {name: "file:line"}. Whoever runs that file is
+        the creator such a contract sees. A script that only talks to a contract already there does not create it."""
+        if "_hand" not in self.__dict__:
+            names, out = set(), {}
+            for path in self.sources(self.src):
+                names |= {m.group(1) for m in _DECLARES.finditer(_no_comments(self._read(os.path.join(self.root, path)) or ""))}
+            for folder, rel, raw in self._deploy_files() if names else ():
+                text = _no_comments(raw) if rel.endswith((".sol", ".js", ".ts", ".mjs", ".cjs")) else raw
+                lines = None
+                for m in re.finditer(r"(?<![\w$])[A-Za-z_$][\w$]*(?![\w$])", text):
+                    n = m.group(0)
+                    if n not in names or n in out:
+                        continue
+                    before, after = text[max(0, m.start() - 60):m.start()], text[m.end():m.end() + 24]
+                    if rel.endswith(".sol"):
+                        made = re.search(r"\bnew\s+$", before) or (re.search(r"\btype\s*\(\s*$", before) and re.match(r"\s*\)\s*\.\s*creationCode", after)) \
+                            or re.search(r"\"[^\"\n]*$", before) and "import" not in before
+                    else:
+                        made = not re.search(r"(?:\bgetContractAt|\battach|\bimport\b[^\n]*|\brequire)\s*\(?\s*[\"'{][^\"'\n]*$", before)
+                        if made and folder in ("", ".github/workflows"):
+                            lines = lines or text.split("\n")
+                            at = text.count("\n", 0, m.start())
+                            made = _DEPLOYS.search("\n".join(lines[max(0, at - 3):at + 4]))
+                    if made:
+                        out[n] = f"{rel}:{text.count(chr(10), 0, m.start()) + 1}"
+            self._hand = out
+        return self._hand
+
     # ── test code kept inside the source folder ──
     def _aside(self):
         """The folders set aside, each as a prefix that ends with `/`: a tuple `str.startswith` takes."""
@@ -314,42 +367,26 @@ class Project:
                 for m in _DECLARES.finditer(_no_comments(self._read(os.path.join(self.root, f)) or "")):
                     declared.setdefault(d, set()).add(m.group(1))
         scripts = 0
-        # the deploy folders whole, and the files that sit at the project's root or among its workflows (a Makefile, a
-        # package.json, a shell script: each can hold the command that deploys)
-        for folder in dict.fromkeys(list(DEPLOY_DIRS) + [x for x in (self.profile.get("script"),) if x] + ["", ".github/workflows"]):
-            top = os.path.join(self.root, folder) if folder else self.root
-            if not os.path.isdir(top) or folder == self.src or folder.startswith(base) or folder == self.test:
-                continue
-            for dirpath, dirnames, filenames in os.walk(top):
-                dirnames[:] = [] if folder in ("", ".github/workflows") else [x for x in dirnames if x not in SKIP_DIRS and not x.startswith(".")]
-                for f in sorted(filenames):
-                    full = os.path.join(dirpath, f)
-                    try:
-                        if not (f.endswith(DEPLOY_EXTS) or f.lower() in DEPLOY_FILES) or f.lower() in LOCK_FILES or f.startswith(".") \
-                                or scripts >= 4000 or os.path.getsize(full) > 2000000:
-                            continue
-                    except OSError:
-                        continue
-                    scripts += 1
-                    rel = os.path.relpath(full, self.root).replace(os.sep, "/")
-                    text = read_sol(rel, "a deploy script imports it", "an import of a deploy script that this reader could not place carries the name of one of its files") \
-                        if f.endswith(".sol") else (self._read(full) or "")
-                    lines = text.split("\n")
-                    for d in folders:
-                        if d in kept:
-                            continue
-                        hits = [m for n in sorted(declared.get(d, ())) for m in re.finditer(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])", text)] \
-                            + [m for p in folders[d] for m in re.finditer(re.escape(p), text)]
-                        for hit in sorted(hits, key=lambda m: m.start()):
-                            line = text.count("\n", 0, hit.start()) + 1
-                            # a file of a deploy folder deploys what it names; a file at the root or a workflow runs the tests and
-                            # the analysers too, so there a name counts beside a word about deploying (three lines each way)
-                            if folder not in ("", ".github/workflows"):
-                                keep(d, rel, line, lines[line - 1], "a deploy script names it")
-                            elif _DEPLOYS.search("\n".join(lines[max(0, line - 4):line + 3])):
-                                keep(d, rel, line, lines[line - 1], "a line about deploying names it")
-                            if d in kept:
-                                break
+        for folder, rel, raw in self._deploy_files():
+            scripts += 1
+            text = read_sol(rel, "a deploy script imports it", "an import of a deploy script that this reader could not place carries the name of one of its files") \
+                if rel.endswith(".sol") else raw
+            lines = text.split("\n")
+            for d in folders:
+                if d in kept:
+                    continue
+                hits = [m for n in sorted(declared.get(d, ())) for m in re.finditer(r"(?<![\w$])" + re.escape(n) + r"(?![\w$])", text)] \
+                    + [m for p in folders[d] for m in re.finditer(re.escape(p), text)]
+                for hit in sorted(hits, key=lambda m: m.start()):
+                    line = text.count("\n", 0, hit.start()) + 1
+                    # a file of a deploy folder deploys what it names; a file at the root or a workflow runs the tests and
+                    # the analysers too, so there a name counts beside a word about deploying (three lines each way)
+                    if folder not in ("", ".github/workflows"):
+                        keep(d, rel, line, lines[line - 1], "a deploy script names it")
+                    elif _DEPLOYS.search("\n".join(lines[max(0, line - 4):line + 3])):
+                        keep(d, rel, line, lines[line - 1], "a line about deploying names it")
+                    if d in kept:
+                        break
         # a candidate that a KEPT candidate imports is used by the app too: until nothing changes
         again = True
         while again:

@@ -34,12 +34,15 @@ It reads the compiler's tree only. It runs nothing and knows no project by name.
 """
 import re
 
+import alike
 import flow
+import samekey
 
 CALLER, OWN, THIS, EXT, UNPLACED, TRANSIENT = ("caller",), ("own",), ("this",), ("ext",), ("u",), ("t",)
 PERSONS = (CALLER, OWN)
 MOVES = {"safeTransfer": ("pay", 1, 2), "safeTransferFrom": ("pull", 1, 3), "safeTransferETH": ("coin", 0, 1),
          "forceSafeTransferETH": ("coin", 0, 1), "sendValue": ("coin", 0, 1), "safeMint": ("pay", 1, 2)}
+TOKEN_NAME = re.compile(r"^_?(token|currency|asset|coin)\d?_?$", re.I)      # what an interface calls the address of a token
 YUL_READS, YUL_WRITES = {"sload"}, {"sstore"}
 LIMIT = 250000          # contexts walked; past it the result says so and decides nothing
 
@@ -87,6 +90,11 @@ def join(*taints):
 def weak(t):
     """The same origins, the value now worked out from them."""
     return {a: (f if f in ("c", "z") else "~") for a, f in (t or {}).items()}
+
+
+def answered(to):
+    """Whether a call to this address was refused, as an origin of its own: `y` and the place the address came from."""
+    return {("y",) + a: "~" for a, f in (to or {}).items() if a[0] in ("s", "p") and f in ("=", "~")}
 
 
 def ctrl(t):
@@ -151,7 +159,7 @@ def _scalar(t):
 def _struct_name(t):
     t = _plain(t)
     m = re.match(r"^struct ([\w.]+)$", t)
-    return m.group(1).split(".")[-1] if m else None
+    return m.group(1) if m else None
 
 
 def _fits(a, b):
@@ -210,6 +218,120 @@ class Given(frozenset):
         return not self.__eq__(other)
 
 
+def when_refused(fn, call):
+    """What the function does when this low-level call (`to.call{value: x}("")`, `to.send(x)`) is refused. "on": it goes on, because
+    every place that reads its yes or no does so without a refusal (an `if` with no refusal in either branch, an event, a line that
+    only names it), or nothing keeps it. "stops": the yes or no is asked in a `require`, or in an `if` that refuses. "back": it is only
+    given back, or kept in a name: this function goes on, and the reader follows the yes or no itself (an atom `y`) to each line that
+    refuses on it. "": it is handed to another function or read any other way, and what is done with it is not known here."""
+    def inside(x, test):
+        stack = [x]
+        while stack:
+            y = stack.pop()
+            if isinstance(y, list):
+                stack.extend(y)
+            elif isinstance(y, dict):
+                if test(y):
+                    return True
+                stack.extend(v for v in y.values() if isinstance(v, (dict, list)))
+        return False
+
+    me = lambda y: y.get("id") == call.get("id") and y.get("nodeType") == "FunctionCall"
+    refuses = lambda y: y.get("nodeType") == "RevertStatement" or y.get("nodeType") == "FunctionCall" and (_unwrap(y.get("expression")) or {}).get("name") in ("require", "assert", "revert") \
+        or y.get("nodeType") == "InlineAssembly"
+    flag, kept, todo = None, False, [fn.get("body") or {}]
+    while todo:                                        # the statement the call stands in
+        y = todo.pop()
+        if isinstance(y, list):
+            todo.extend(y)
+        elif isinstance(y, dict):
+            k = y.get("nodeType")
+            if k == "ExpressionStatement" and me(_unwrap(y.get("expression"))):
+                return "on"
+            if k == "FunctionCall" and (_unwrap(y.get("expression")) or {}).get("name") in ("require", "assert") and me(_unwrap((y.get("arguments") or [{}])[0])):
+                return "stops"
+            if k == "VariableDeclarationStatement" and me(_unwrap(y.get("initialValue"))):
+                d = (y.get("declarations") or [None])[0]
+                flag, kept = (d or {}).get("id"), True
+            if k == "ExpressionStatement" and _unwrap(y.get("expression")).get("nodeType") == "Assignment" and me(_unwrap(y["expression"].get("rightHandSide"))):
+                left = y["expression"].get("leftHandSide") or {}         # `(done, ) = to.call(data);`: kept in a name of the function
+                d = _unwrap((left.get("components") or [None])[0] or {}) if left.get("nodeType") == "TupleExpression" else _unwrap(left)
+                if d and d.get("nodeType") != "Identifier":
+                    return ""
+                flag, kept = (d or {}).get("referencedDeclaration"), True
+            todo.extend(v for v in y.values() if isinstance(v, (dict, list)))
+    if not kept:
+        return ""
+    if flag is None:
+        return "on"
+
+    names = lambda x: inside(x, lambda y: y.get("nodeType") in ("Identifier", "YulIdentifier") and y.get("referencedDeclaration") == flag)
+
+    def alone(e, op):
+        """Does the name decide this condition by itself: `ok`, `!ok`, `ok == false`, or one side of `op`?"""
+        e = _unwrap(e) or {}
+        if e.get("nodeType") == "BinaryOperation" and e.get("operator") == op:
+            return alone(e.get("leftExpression"), op) or alone(e.get("rightExpression"), op)
+        while e.get("nodeType") == "UnaryOperation" and e.get("operator") == "!":
+            e = _unwrap(e.get("subExpression")) or {}
+        if e.get("nodeType") == "BinaryOperation" and e.get("operator") in ("==", "!=") and any((_unwrap(e.get(k)) or {}).get("nodeType") == "Literal" for k in ("leftExpression", "rightExpression")):
+            return alone(e.get("leftExpression"), "") or alone(e.get("rightExpression"), "")
+        return e.get("nodeType") == "Identifier" and e.get("referencedDeclaration") == flag
+
+    def asked(y):
+        """Does every run that made the call come to a refusal on this name alone? One that stands under another question is not
+        said to: `if (strict) require(ok)`."""
+        for z in (y or {}).get("statements") or []:
+            k, x = z.get("nodeType"), _unwrap(z.get("expression")) or {}
+            if k == "ExpressionStatement" and x.get("nodeType") == "FunctionCall" and (_unwrap(x.get("expression")) or {}).get("name") in ("require", "assert") and alone((x.get("arguments") or [{}])[0], "&&") \
+                    or k == "IfStatement" and alone(z.get("condition"), "||") and inside([z.get("trueBody"), z.get("falseBody")], refuses) \
+                    or k in ("Block", "UncheckedBlock") and asked(z):
+                return True
+            if k in ("IfStatement", "ForStatement", "WhileStatement", "DoWhileStatement"):
+                if any(inside(w, me) and asked(w if "statements" in w else {"statements": [w]}) for w in (z.get("trueBody"), z.get("falseBody"), z.get("body")) if w):
+                    return True
+        return False
+
+    def held(y):
+        """Is the name read below here in a way that may refuse?"""
+        if isinstance(y, list):
+            return any(held(z) for z in y)
+        if not isinstance(y, dict):
+            return False
+        k = y.get("nodeType")
+        if k == "IfStatement" and names(y.get("condition")):
+            return inside([y.get("trueBody"), y.get("falseBody")], refuses) or inside([y.get("trueBody"), y.get("falseBody")], lambda z: z.get("nodeType") == "Return" and z.get("expression")) \
+                or held(y.get("trueBody")) or held(y.get("falseBody"))
+        if k == "EmitStatement" or k == "ExpressionStatement" and _unwrap(y.get("expression")).get("nodeType") == "Identifier":
+            return False
+        if k == "Identifier" and y.get("referencedDeclaration") == flag or k == "InlineAssembly" and names(y.get("externalReferences") or []):
+            return True
+        return any(held(v) for v in y.values() if isinstance(v, (dict, list)))
+    def passed(y):
+        """Is the name read here in any way but as a part of what is given back, or of what another name of this function takes?"""
+        if isinstance(y, list):
+            return any(passed(z) for z in y)
+        if not isinstance(y, dict):
+            return False
+        k, x = y.get("nodeType"), _unwrap(y.get("expression")) or {}
+        plain = lambda e: not inside(e, lambda z: z.get("nodeType") == "FunctionCall" and z.get("kind") != "typeConversion" and names(z.get("arguments") or []))
+        if k == "Return" and names(x):
+            return not plain(x)
+        if k == "ExpressionStatement" and x.get("nodeType") == "Assignment" and names(x.get("rightHandSide") or {}):
+            return (_unwrap(x.get("leftHandSide")) or {}).get("nodeType") != "Identifier" or not plain(x["rightHandSide"])
+        if k == "EmitStatement" or k == "ExpressionStatement" and x.get("nodeType") == "Identifier":
+            return False
+        if k == "ExpressionStatement" and x.get("nodeType") == "Assignment" and me(_unwrap(x.get("rightHandSide"))):
+            return False                                                 # where the call itself puts it
+        if k == "Identifier" and y.get("referencedDeclaration") == flag or k == "InlineAssembly" and names(y.get("externalReferences") or []):
+            return True
+        return any(passed(v) for v in y.values() if isinstance(v, (dict, list)))
+
+    body = fn.get("body") or {}
+    given = flag in [p.get("id") for p in (fn.get("returnParameters") or {}).get("parameters") or []]
+    return "stops" if asked(body) else "back" if (given or held(body)) and not passed(body) else "" if held(body) else "on"
+
+
 def _walk_yul(node, out):
     if isinstance(node, dict):
         if node.get("nodeType") == "YulFunctionCall":
@@ -261,14 +383,35 @@ def _refuses(st):
     return False
 
 
+def _still(E, fresh):
+    """Of the stored places known to equal something else where a function was called, the ones that still do at one of its lines
+    (`fresh`: the places its body wrote before that line, None when any place may have changed)."""
+    return tuple(x for x in E if x[0] not in fresh) if E and fresh is not None else ()
+
+
+def _leaves(st):
+    """Does this statement always leave the lines under it: a `return`, a refusal, the next turn of a loop?"""
+    if not isinstance(st, dict):
+        return False
+    k = st.get("nodeType")
+    if k == "Block":
+        return any(_leaves(x) for x in st.get("statements") or [])
+    if k == "IfStatement":
+        return _leaves(st.get("trueBody")) and _leaves(st.get("falseBody"))
+    return k in ("Return", "Continue", "Break") or _refuses(st)
+
+
 class Summary:
     """What one function does, in terms of its own parameters."""
-    __slots__ = ("fid", "params", "ret", "retf", "sinks", "calls", "lost", "busy", "proved")
+    __slots__ = ("fid", "params", "ret", "retf", "sinks", "calls", "lost", "busy", "proved", "outs", "puts", "mixed")
 
     def __init__(self, fid):
         self.fid, self.params, self.ret, self.sinks, self.calls, self.lost, self.busy = fid, [], [], [], [], [], True
         self.proved = []                # the limits on its own parameters that hold whenever the function hands back
         self.retf = []                  # for each value handed back: what each field of a struct built in memory holds
+        self.outs = False               # it makes a call that can write, to code outside: any stored place may have changed after it
+        self.puts = set()               # the stored places it writes, the ones written by the functions it runs included
+        self.mixed = False              # it reads a stored value of this project at another address, which may be a second copy of it
 
 
 class Follow:
@@ -282,25 +425,30 @@ class Follow:
         self._ptypes = {}
         self.bases = []                 # a base of a part, as its function names it: {"key", "text", "taint", "scale", "param", "fn", "line"}
         self.never = lambda did: False  # is this function proved never to return (flow.never_returns)? The indexer hands its own proof
+        self.alone = {}                 # a contract no other contract of the project inherits -> itself and its bases
         self.rbases, self._rbase = [], {}   # the same once the caller's values are known
         self.lost = []                  # the lines this module could not follow
+        self._holders = self._built = None
+        self.picks = {}                 # a line -> the stored values that picked for which address it runs
+        self.fresh = {}                 # a line -> the stored places its body wrote before it; None: any of them may hold something else
         self.fields, self.entry_fields = {}, set()
         for i, d in decls.items():
             if d.get("kind") == "field":
-                self.fields.setdefault(d.get("struct"), []).append(i)
-                if d.get("struct") in entry_structs:
+                self.fields.setdefault(d.get("of"), []).append(i)
+                if d.get("of") in entry_structs:
                     self.entry_fields.add(i)
         self.over = {}                  # a function -> the functions that replace it
         for i, r in functions.items():
-            for b in r.get("overrides") or []:
+            for b in (r.get("overrides") or []) if r.get("where") != "test" else []:       # a stand-in of the tests is deployed nowhere
                 self.over.setdefault(b, set()).add(i)
         self.consts = {}                # a constant -> the tree of its value
         for ast in asts:
             self._constants(ast)
         self._const_seen = {}
         # walking
-        self.ctx, self.ctx_sinks, self.ctx_kids = {}, [], []
+        self.ctx, self.ctx_sinks, self.ctx_kids, self.reach = {}, [], [], {}
         self.resolved, self._resolved = [], {}
+        self.alike = {}                 # a call only a key can make -> what it does that anybody can do as well
         self.overflow = False
 
     # ───────────────────────────────────────────────────────────── constants ──
@@ -411,7 +559,7 @@ class Follow:
         if not m or depth > 6:
             return []
         out = []
-        for i in self.fields.get(m.group(1).split(".")[-1], []) or self.fields.get(m.group(1), []):
+        for i in self.fields.get(m.group(1), []):
             out.append(i)
             t = self.decls[i].get("type", "")
             if "struct " in t and not t.startswith("mapping"):
@@ -441,9 +589,42 @@ class Follow:
             got = by[atom[2]]
             return list(got.items()) if isinstance(got, dict) else list(got)
         d = self.decls.get(atom[2]) or {}
-        sib = set(self.fields.get(d.get("struct"), []))
+        sib = set(self.fields.get(d.get("of"), []))
         keep = {atom[2]} | set(self.all_fields(d.get("type", "")) if "struct " in d.get("type", "") else [])
         return [(a, f) for a, f in items if not (a[0] == "s" and a[1] in sib and a[1] not in keep)]
+
+    def lone(self, key):
+        """Does this stored value stand once in a contract? A value of its own, or a field of a struct that is kept in one place.
+        An entry of a mapping or of a list, and a field of a struct kept in two places, share one name between several values."""
+        if self._holders is None:
+            self._holders, self._built = {}, {}
+            for i, t in [(i, v.get("type", "")) for i, v in self.variables.items() if v.get("state")] \
+                    + [(i, d.get("type", "")) for i, d in self.decls.items() if d.get("kind") == "field"]:
+                for name in re.findall(r"struct ([\w.]+)", t):
+                    self._holders.setdefault(name, []).append((i, _struct_name(t) == name))
+            for fid, (node, _) in self.nodes.items():       # a pointer placed in assembly: which struct, and in how many functions
+                for a in samekey._all(node, ("InlineAssembly",)):
+                    for r in a.get("externalReferences") or []:
+                        name = _struct_name((self.variables.get(r.get("declaration")) or {}).get("type", "")) if r.get("isSlot") else None
+                        if name:
+                            asked = bool((node.get("parameters") or {}).get("parameters"))
+                            self._built.setdefault(name, set()).add((fid, asked))
+        seen = set()
+        while key not in seen:
+            seen.add(key)
+            if (self.variables.get(key) or {}).get("state"):
+                t = self.variables[key].get("type", "")
+                return not t.startswith("mapping") and "[" not in t
+            of = (self.decls.get(key) or {}).get("of")
+            if of is None:
+                return False
+            holds, built = self._holders.get(of, []), self._built.get(of, set())
+            if not holds:
+                return len(built) == 1 and not next(iter(built))[1]
+            if len(holds) > 1 or not holds[0][1] or built:
+                return False
+            key = holds[0][0]
+        return False
 
     # ───────────────────────────────────────────────────────────── one function ──
     def summary(self, fid):
@@ -471,11 +652,32 @@ class Follow:
             todo += [i for i in self.impls.get(x, []) if i in self.nodes]
         return out
 
+    def stand_ins(self, ref):
+        """The bodies a call inside one contract can run: the one it names, and every one a contract that inherits writes in its place."""
+        out, todo = [], [ref]
+        while todo:
+            x = todo.pop()
+            if x in self.nodes and x not in out:
+                out.append(x)
+                todo += sorted(self.over.get(x, ()))
+        return out
+
     # ───────────────────────────────────────────────────────────── every entry point ──
-    def subst(self, taint, P, far, own_bases=True):
+    def subst(self, taint, P, far, E=()):
+        """What a line holds, said with what the caller gave. `E`: the stored places that are known to equal something else where
+        this call was made (`if (asset == feeToken) _burn(x);`, with `_burn` reading `feeToken` itself)."""
         out = {}
         for a, f in taint.items():
-            if a[0] == "p":
+            same = next((t for k, t in E if a == ("s", k)), None)
+            if same is not None:
+                for a2, f2 in same:
+                    g = compose(f2, f, a2)
+                    _add(out, a2, self._res_form(g, P, far) if g is f else g)
+            elif a[0] == "y":
+                for a2, f2 in self.subst({a[1:]: "="}, P, far, E).items():
+                    if f2 not in ("c", "z"):
+                        _add(out, ("y",) + a2, f)
+            elif a[0] == "p":
                 src = self.narrowed(P[a[1]] if a[1] < len(P) else (), a)
                 for a2, f2 in src:
                     g = compose(f2, f, a2)
@@ -535,6 +737,11 @@ class Follow:
             return None
         return data[0][0]
 
+    def _handed(self, e, a):
+        """The type of what an entry point is handed: one parameter, or one field of a struct it is given."""
+        types = self.ptypes(e)
+        return str((self.decls.get(a[2]) or {}).get("type") or "") if len(a) > 2 else types[a[1]] if a[1] < len(types) else ""
+
     def _value_origin(self, fid, sk, O, far):
         """Where the value a line stores comes from, when it is exactly one place."""
         atom = self._one(sk["roles"].get("value"))
@@ -547,14 +754,17 @@ class Follow:
             # a struct handed whole to the same struct kept in storage: each field stored is that field of what was given
             types = self.ptypes(fid)
             mine = _struct_name(types[atom[1]]) if atom[1] < len(types) else None
-            if mine is not None and str(d.get("struct") or "").split(".")[-1] == mine:
+            if mine is not None and d.get("of") == mine:
                 return O[atom[1]] + (key,)
         return got
 
-    def _ctx(self, fid, P, C, far, B, O=None):
+    def _ctx(self, fid, P, C, far, B, O=None, Z=(), H="", E=(), K=()):
+        """`Z`: for each parameter, 0 when the call hands a zero in, 1 when what it hands in is not zero, None when that is not known.
+        `H`: the contract whose code runs, when it is one nothing inherits (`alone`): no sister contract's code runs in it."""
         if O is None:
             O = tuple(None for _ in P)
-        key = (fid, P, C, far, B, O)
+        runs = lambda when: all(i >= len(Z) or Z[i] is None or (Z[i] == 0) == zero for i, zero in when or ())
+        key = (fid, P, C, far, B, O, Z, H, E, K)
         n = self.ctx.get(key)
         if n is not None:
             return n
@@ -567,35 +777,57 @@ class Follow:
         s = self.summary(fid)
         Cd = dict(C)
         for sk in s.sinks:
+            if not runs(sk.get("when")):
+                continue                               # what this call hands in never takes the branch this line stands in
             roles, explicit = {}, set()
             for name, t in sk["roles"].items():
-                r = self.subst(t, P, far)
+                r = self.subst(t, P, far, _still(E, self.fresh.get(sk["id"])))
                 roles[name] = r
                 explicit |= set(r)
             extra = {a: f for a, f in Cd.items() if a not in explicit}
             if extra:
                 roles["ctrl"] = join(roles.get("ctrl"), extra)
+            told = {a[1:]: "=" for a in roles.pop("asked", None) or {} if a[0] == "y"}
+            if any(a[0] == "s" for a in told):
+                roles["refused"] = {a: f for a, f in told.items() if a[0] == "s"}
+            about = join(roles.get("cond" if sk["k"] == "gate" else "target"), told) if sk["k"] in ("extcall", "pay", "pull", "delegate", "gate") else None
+            if about:                                  # the address this line asks something of is the one a stored value picked
+                own = {k: "=" for k, t in K + self._picks(self.picks.get(sk["id"]), P, far) if any(f == "=" and about.get(a) in ("=", "~") for a, f in t)}
+                if own:
+                    roles["picks"] = {("s", k): "=" for k in own}
             bounds = B | frozenset(self._bounds(fid, sk.get("checks"), P, far, O))
             vo = self._value_origin(fid, sk, O, far) if sk["k"] == "write" else None
-            direct = None
+            direct, low = None, frozenset()
             if sk["k"] == "gate" and sk.get("direct") is not None:
-                got = [a if a[0] == "s" else self.origin(fid, tuple(a), O, "", far) for a in sk["direct"]]
-                direct = frozenset(a[1] for a in got if a is not None and a[0] == "s" and len(a) == 2)
-            rk = (sk["id"], tuple(sorted((k, freeze(v)) for k, v in roles.items() if v)), bounds if sk["k"] == "write" else frozenset(), vo, direct)
+                placed = lambda atoms: frozenset(a[1] for a in (a if a[0] == "s" else self.origin(fid, tuple(a), O, "", far) for a in atoms)
+                                                 if a is not None and a[0] == "s" and len(a) == 2)
+                direct = placed(sk["direct"])
+                low = placed(sk["sides"][0]) - placed(sk["sides"][1])
+            rk = (sk["id"], tuple(sorted((k, freeze(v)) for k, v in roles.items() if v)), bounds if sk["k"] == "write" else frozenset(), vo, direct, low)
             i = self._resolved.get(rk)
             if i is None:
                 i = self._resolved[rk] = len(self.resolved)
-                self.resolved.append({"site": sk, "roles": roles, "bounds": bounds, "entries": set(), "vo": vo, "direct": direct})
+                self.resolved.append({"site": sk, "roles": roles, "bounds": bounds, "entries": set(), "vo": vo, "direct": direct, "low": low, "in": set()})
             self.ctx_sinks[n].append(i)
+            self.resolved[i]["in"].add(n)
         for c in s.calls:
-            args = [self.subst(a, P, far) for a in c["args"]]
+            if not runs(c.get("when")):
+                continue
+            here = _still(E, c.get("fresh"))
+            args = [self.subst(a, P, far, here) for a in c["args"]]
+            down = () if c["far"] else tuple(sorted(dict(list(here) + [(k, freeze(self.subst(dict(t), P, far, here))) for k, t in c.get("same") or ()]).items(), key=lambda x: x[0]))
+            ks = tuple(sorted(set(K + self._picks(c.get("picks"), P, far)), key=repr))
             explicit = set()
             for a in args:
                 explicit |= set(a)
             cc = join(ctrl(self.subst(c["ctrl"], P, far)), Cd)
             cc = {a: f for a, f in cc.items() if a not in explicit}
             b2 = B | frozenset(self._bounds(fid, c.get("checks"), P, far, O))
+            zs = tuple(z if not isinstance(z, tuple) else 1 if z[1] else Z[z[0]] if z[0] < len(Z) else None for z in c.get("zero") or ())
             for t in c["to"]:
+                f = self.functions.get(t) or {}
+                if H and not c["far"] and f.get("contractKind") == "contract" and f.get("contract") not in self.alone[H]:
+                    continue
                 want = len(self.summary(t).params)
                 fl = c.get("fields") or ()
                 pa = tuple((self._given(args[i], fl[i] if i < len(fl) else None, P, far) if i < len(args) else frozenset()) for i in range(want))
@@ -604,8 +836,11 @@ class Follow:
                 for i in range(want):
                     atom = self._one(c["args"][i]) if i < len(c["args"]) else None
                     oa.append(None if atom is None or i >= len(tt) else self.origin(fid, atom, O, tt[i], far))
-                self.ctx_kids[n].append(self._ctx(t, pa, freeze(cc), far or c["far"], b2, tuple(oa)))
+                self.ctx_kids[n].append(self._ctx(t, pa, freeze(cc), far or c["far"], b2, tuple(oa), zs if len(zs) == want else (), "" if c["far"] else H, down, ks))
         return n
+
+    def _picks(self, picks, P, far):
+        return tuple((k, freeze(self.subst(dict(t), P, far))) for k, t in picks or ())
 
     def _given(self, arg, fields, P, far):
         """One argument as its function receives it: the whole and, of a struct built in memory, each field."""
@@ -657,7 +892,8 @@ class Follow:
         """Walk one entry point with what its caller gives. Returns the lines its call can reach."""
         s = self.summary(fid)
         P = tuple(frozenset({(("arg", i), "=")}) for i in range(len(s.params)))
-        root = self._ctx(fid, P, frozenset(), False, frozenset(), tuple(("arg", i) for i in range(len(s.params))))
+        root = self._ctx(fid, P, frozenset(), False, frozenset(), tuple(("arg", i) for i in range(len(s.params))),
+                         H=(self.functions.get(fid) or {}).get("contract") if (self.functions.get(fid) or {}).get("contract") in self.alone else "")
         seen, todo, out = set(), [root], set()
         while todo:
             x = todo.pop()
@@ -668,6 +904,7 @@ class Follow:
             todo += self.ctx_kids[x]
         for i in out:
             self.resolved[i]["entries"].add(fid)
+        self.reach[fid] = seen
         return out
 
 
@@ -704,6 +941,44 @@ class Follow:
         v = self.variables.get(i) or {}
         return (d.get("struct") + "." if d.get("struct") else "") + (d.get("name") or v.get("name") or "?")
 
+    def grown(self, key):
+        """Every place that writes one stored value: the calls that reach it, and how the amount written comes from what they
+        are given. Asked after `finish`, for a counter a key-only call is paid out of."""
+        out = []
+        others = [r for r in self.resolved if r["site"]["k"] == "write" and r["site"]["how"] == "add" and r["site"]["key"] != key and r["entries"]]
+        for r in self.resolved:
+            sk = r["site"]
+            if sk["k"] == "write" and sk["key"] == key and r["entries"]:
+                shared = {a for a, f in (r["roles"].get("value") or {}).items() if isinstance(f, tuple) and a[0] != "s"}
+                # the same call adds the whole of that amount somewhere else: a share put here was then not taken out of it
+                twice = sorted({o["site"]["key"] for o in others if o["entries"] & r["entries"]
+                                for a, f in (o["roles"].get("value") or {}).items() if a in shared and f == "="})
+                out.append({"entries": sorted(e for e in r["entries"] if sk["fn"] not in self.alike.get(e, ())), "op": sk["how"], "const": sk.get("const", ""), "file": sk["file"], "line": sk["line"], "text": sk["text"], "twice": twice,
+                            "value": [[list(a), list(f) if isinstance(f, tuple) else f] for a, f in sorted((r["roles"].get("value") or {}).items(), key=lambda x: str(x[0]))]})
+        return out
+
+    def sums(self, writes):
+        """Does this call, at this line, only make the number larger? `kept += amount` does where the compiler checks it. Inside
+        `unchecked` a sum can wrap to a small number: it cannot when the same run of the same function also adds the same amount,
+        checked, to ONE counter that is only ever added to and taken from, and is taken from only where the same number is written as
+        well. That counter then holds at least as much as every entry it counts, and it refuses first."""
+        wrote = {k: set().union(*(self.resolved[i]["entries"] for i in ws)) for k, ws in writes.items()}
+
+        def counter(k, key):
+            ws = [self.resolved[i] for i in writes.get(k, ()) if self.resolved[i]["entries"]]
+            return k != key and all(w["site"]["how"] in ("add", "sub") and not w["roles"].get("keys") and (w["site"]["how"] == "add" or w["entries"] <= wrote[key]) for w in ws)
+
+        def beside(n, sk):
+            return any(o["k"] == "write" and o["how"] == "add" and not o.get("wraps") and o.get("puts") == sk["puts"] and counter(o["key"], sk["key"])
+                       for o in (self.resolved[j]["site"] for j in self.ctx_sinks[n]))
+
+        def raises(i, e):
+            r = self.resolved[i]
+            sk = r["site"]
+            runs = r["in"] & self.reach.get(e, set())
+            return sk["how"] == "add" and (not sk.get("wraps") or sk.get("puts") is not None and bool(runs) and all(beside(n, sk) for n in runs))
+        return raises
+
     def finish(self, entries, ctors, audience):
         """Walk every entry point and every constructor, then say, for each stored value an entry point that is not open
         to everybody can write: who writes it, within which limits, and every place that reads it or a value made from
@@ -737,6 +1012,11 @@ class Follow:
                         if sk["how"] == "set" and role == "value" and f == "=":
                             same.setdefault(a[1], set()).add(sk["key"])   # the place takes the value itself, unchanged
         who = {fid: ("deploy" if fid in ctor else audience(fid)) for fid in list(entries) + list(ctors)}
+        # what a key's call does that anybody can do as well (`alike.py`) is nobody's power: neither what it writes there nor what it calls
+        self.alike = alike.run(self.nodes, who, self.targets, self._callees)
+        anybody = lambda e, r: r["site"]["fn"] in self.alike.get(e, ())
+        adds = self.sums(writes)
+        everybody = {(r["site"]["fn"], r["site"]["line"]) for ws in writes.values() for r in (self.resolved[i] for i in ws) if any(who.get(x, "anyone") in ("anyone", "own") for x in r["entries"])}
         # the values an entry point that is not open to everybody can write
         sources = {}
         for key, ws in writes.items():
@@ -746,7 +1026,7 @@ class Follow:
                 given = [a for a, f in val.items() if a[0] == "arg" and f in ("=", "~")]
                 for e in r["entries"]:
                     kind = who.get(e, "anyone")
-                    if kind not in ("key", "unknown", "own"):
+                    if kind not in ("key", "unknown", "own") or anybody(e, r):
                         continue                       # open to everybody, the deployment, another contract: nobody's key
                     if kind == "own" and not (r["site"]["how"] in ("set", "mix") and (given or (not val and r["site"].get("const") in ("true", "false")))):
                         continue                       # the holder of one entry: what the holder sets, not the bookkeeping of amounts
@@ -762,8 +1042,13 @@ class Follow:
                         todo.append(y)
             return seen
 
-        by_atom = {}
+        by_atom, asked = {}, {}
         for i, r in live:
+            if r["site"]["k"] == "empty":               # a question about a value, and no use of it
+                for a in r["roles"].get("a") or {}:
+                    if a[0] == "s":
+                        asked.setdefault(a[1], []).append({"file": r["site"]["file"], "line": r["site"]["line"], "text": r["site"]["text"], "entries": sorted(r["entries"])})
+                continue
             for role, t in r["roles"].items():
                 for a in t:
                     if a[0] == "s":
@@ -811,11 +1096,15 @@ class Follow:
                 args = [a[1] for a, f in val.items() if a[0] == "arg" and f == "="]
                 data = [a for a, f in val.items() if f not in ("c", "z")]
                 how = "const" if not data else ("arg" if len(data) == 1 and args else ("caller" if data == [CALLER] else "worked"))
-                writers.append({"entry": e, "who": kind, "fn": sk["fn"], "file": sk["file"], "line": sk["line"], "text": sk["text"], "op": sk["how"],
+                writers.append({"entry": e, "who": kind, "fn": sk["fn"], "file": sk["file"], "line": sk["line"], "text": sk["text"], "op": sk["how"], "raises": adds(i, e),
+                                # the same line runs in calls open to everybody too
+                                "shared": (sk["fn"], sk["line"]) in everybody,
                                 "exact": bool(sk.get("exact", sk["how"] == "set")),
                                 "how": how, "arg": args[0] if how == "arg" else None, "const": sk.get("const", "") if how == "const" else "",
                                 "from": sorted({a[1] for a in data if a[0] == "s"}),
                                 "args": sorted({a[1] for a in data if a[0] == "arg"}),
+                                # does the call hand in a number of its own, or only the contract or the record the code then asks about
+                                "number": any(not re.match(r"struct |contract |address", self._handed(e, a)) for a in data if a[0] == "arg"),
                                 "bounds": [list(b[1:]) for b in self._held(r, args) if how == "arg"],
                                 # a value WORKED OUT from what the caller gives (a packed word, a sum): a check that keeps one of those
                                 # arguments under something limits it in a way this reader does not turn into a number for the stored
@@ -830,6 +1119,7 @@ class Follow:
             values[key] = {"name": self.resolved[next(iter(ws))[0]]["site"].get("name") or v.get("name", "?"), "soft": key < 0,
                            "type": d.get("type") or v.get("type", ""), "writers": writers, "uses": uses, "cut": cut,
                            "public": d.get("visibility") == "public" or d.get("kind") == "field" or key < 0,
+                           "asked": asked.get(key) or [],      # the lines that ask whether it is there at all
                            "reach": sorted(near), "turns": {y: i for y, i in first.items()}, "far": sorted(far),
                            "left": [{"sink": i, "to": y} for i, y in sorted(left.items())],
                            "deploy": sorted({self.resolved[i]["site"]["line"] for i in writes.get(key, []) if self.resolved[i]["entries"] & ctor})}
@@ -862,14 +1152,28 @@ class Follow:
             if sk["k"] == "write" and sk["how"] in ("add", "set") and (r["roles"].get("keys") or {}).get(CALLER) == "=" \
                     and any(a[0] == "arg" and f in ("=", "~") for a, f in (r["roles"].get("value") or {}).items()):
                 credits.setdefault(sk["key"], set()).update(r["entries"])
+        # what a call does for a person: it writes an entry kept under the caller's own address, or takes value from the
+        # caller and books what came in for the account the caller names. `open_to.py` asks this of a call only the people
+        # on a list can make: a member's own deposit, or the staff at work?
+        given, pulls = {}, {e for i, r in live if r["site"]["k"] == "pull" and (r["roles"].get("from") or {}).get(CALLER) == "=" for e in r["entries"]}
+        for i, r in live:
+            sk = r["site"]
+            if sk["k"] != "write":
+                continue
+            keys, d = r["roles"].get("keys") or {}, self.decls.get(sk["key"]) or {}
+            mine = keys.get(CALLER) == "="
+            named = sk["how"] == "add" and "address =>" in (d.get("type") or "") and not d.get("keyThing") and any(a[0] == "arg" and f == "=" for a, f in keys.items())
+            for e in r["entries"] if mine or named else ():
+                if mine or e in pulls:
+                    given.setdefault(e, []).append({"key": sk["key"], "name": self.name_of_key(sk["key"]), "file": sk["file"], "line": sk["line"], "text": sk["text"], "mine": mine})
         # the books kept per person: a place the code reads or writes for the caller or for the holder of an entry, or
         # whose stored amount itself is paid to somebody
         books, why_book = set(), {}
-        owned = {(self.decls.get(o) or {}).get("struct") for o in held} - {None}
+        owned = {(self.decls.get(o) or {}).get("of") for o in held} - {None}
         for i, r in live:
             sk = r["site"]
             if sk["k"] == "write" and ((r["roles"].get("keys") or {}).get(CALLER) == "="
-                                       or (sk.get("entry") and (self.decls.get(sk["key"]) or {}).get("struct") in owned)):
+                                       or (sk.get("entry") and (self.decls.get(sk["key"]) or {}).get("of") in owned)):
                 books.add(sk["key"])
                 why_book.setdefault(sk["key"], f'{sk["file"]}:{sk["line"]}')
             elif sk["k"] in ("pay", "pull"):
@@ -887,17 +1191,18 @@ class Follow:
                 and any(a[0] == "arg" and f == "=" for a, f in (r["roles"].get("value") or {}).items())
             if sk["k"] in ("pay", "pull", "delegate", "create", "lost") or credit or (sk["k"] == "extcall" and not sk.get("view")):
                 for e in r["entries"]:
-                    if who.get(e) not in ("anyone", "deploy", "self", "own"):
+                    if who.get(e) not in ("anyone", "deploy", "self", "own") and not anybody(e, r):
                         direct.setdefault(e, []).append(i)
                         keep.add(i)
         for i in keep:
             r = self.resolved[i]
             sk = r["site"]
-            o = {k: v for k, v in sk.items() if k not in ("roles", "checks", "id")}
+            o = {k: v for k, v in sk.items() if k not in ("roles", "checks", "id", "when", "sides")}
             o["roles"] = {role: [[list(a), list(f) if isinstance(f, tuple) else f] for a, f in sorted(t.items(), key=lambda x: str(x[0]))] for role, t in r["roles"].items()}
             o["entries"] = sorted(r["entries"])
             if "direct" in o:
                 o["direct"] = sorted(r["direct"]) if r.get("direct") is not None else None
+                o["low"] = sorted(r["low"])
             out_sinks[i] = o
         used_bases = set()
         for o in out_sinks.values():
@@ -929,7 +1234,7 @@ class Follow:
                 seen_lost.add(k)
                 lost.append(rec)
         return {"ok": not self.overflow, "values": values, "sinks": out_sinks, "bases": bases, "names": names, "lost": lost[:400],
-                "who": who, "direct": direct, "owners": owners, "credits": {k: sorted(v) for k, v in credits.items()}, "books": sorted(books), "bookedAt": why_book, "writtenBy": {k: sorted({e for i in ws for e in self.resolved[i]["entries"]}) for k, ws in writes.items() if k in names or k in values},
+                "who": who, "direct": direct, "given": given, "owners": owners, "credits": {k: sorted(v) for k, v in credits.items()}, "books": sorted(books), "bookedAt": why_book, "writtenBy": {k: sorted({e for i in ws for e in self.resolved[i]["entries"]}) for k, ws in writes.items() if k in names or k in values},
                 "count": {"functions": len(self.summaries), "contexts": len(self.ctx_sinks), "lines": len(self.resolved)}}
 
 
@@ -940,6 +1245,8 @@ class _Walk:
         self.fw, self.s, self.node, self.f = fw, s, node, f
         self.env = {}                    # a local, or (a local, a field of it) -> what it holds
         self.ctrls = []                  # the conditions the line being read stands under
+        self.when = []                   # what those conditions ask of a parameter alone: (its number, True: it is zero, False: it is not)
+        self.moved = None                # the names this body gives another value to
         self.sticky = {}                 # conditions that ended the function early for some calls
         self.checks = []                 # the limits proved so far, each list one block
         self.assigned = set()            # the parameters and locals that are given a value after their first
@@ -956,6 +1263,8 @@ class _Walk:
         self.unchecked = 0               # inside `unchecked { }`: a subtraction below zero wraps, and refuses nothing
         self.sure = set()                # the calls that are a statement of their own: they ran whenever the next line runs
         self.early = False               # a `return` inside a branch was met: a later refusal no longer holds at every return
+        self.same = {}                   # under `if (asset == stored)`: ("v", a local) or ("s", a stored place) -> what the other side holds; ("k", the stored place) -> the same, for the whole branch
+        self.ran = 0                     # the calls met so far that can write: what a stored place held before one may have changed
 
     # ── helpers ──
     def line(self, n):
@@ -986,8 +1295,53 @@ class _Walk:
             a, b = c.get("leftExpression"), c.get("rightExpression")
             for x, zero in ((a, b), (b, a)):
                 if self.fw.number(zero) == 0 and not (c["operator"] == ">" and x is b) and not (c["operator"] == "<" and x is a):
-                    return zero_ctrl(self.ev(x))
+                    t = self.ev(x)
+                    if _type(x) in flow.ADDRESS or _type(x).startswith("contract "):
+                        self.empty(c, t)
+                    return zero_ctrl(t)
         return ctrl(self.ev(cond))
+
+    def asks(self, cond):
+        """`p == 0` or `p != address(0)`, asked of a parameter that keeps the value it was given: (its number, True when the
+        condition holds for zero). A call that hands a zero in, or a value that was refused when it is zero, runs one side only."""
+        c = _unwrap(cond)
+        if c.get("nodeType") == "UnaryOperation" and c.get("operator") == "!":      # a yes or no handed in: `if (strict)`, `if (!strict)`
+            got = self.asks(c.get("subExpression"))
+            return got and (got[0], not got[1])
+        if c.get("nodeType") == "Identifier" and _type(c) == "bool" and self.param(c) is not None:
+            return self.param(c), False
+        if c.get("nodeType") != "BinaryOperation" or c.get("operator") not in ("==", "!="):
+            return None
+        for x, y in ((c.get("leftExpression"), c.get("rightExpression")), (c.get("rightExpression"), c.get("leftExpression"))):
+            i = self.param(x)
+            if i is not None and self.fw.number(y) == 0:
+                return i, c["operator"] == "=="
+        return None
+
+    def param(self, e):
+        """The number of the parameter this expression is, when no line of the body gives it another value."""
+        return self.params.get(self.kept(e))
+
+    def kept(self, e):
+        """The parameter or the local this expression is, when no line of the body gives it another value."""
+        b = flow.bare(e or {})
+        d = b.get("referencedDeclaration") if b.get("nodeType") == "Identifier" else None
+        if d is None or (self.fw.variables.get(d) or {}).get("state") or d not in self.params and d not in self.env:
+            return None
+        if self.moved is None:
+            self.moved = {t.get("referencedDeclaration") for t in samekey._targets(self.node)} \
+                | {r.get("declaration") for a in samekey._all(self.node, ("InlineAssembly",)) for r in a.get("externalReferences") or []}
+        return None if d in self.moved else d
+
+    def handed(self, e):
+        """What a call hands in, as far as zero goes: 0, 1 (a number that is not zero), a parameter of this function with
+        whether a line above refused it when it is zero, or None."""
+        b = flow.bare(e or {})
+        n = int(b.get("value") == "true") if b.get("nodeType") == "Literal" and b.get("kind") == "bool" else self.fw.number(e) if e else None
+        if n is not None:
+            return min(abs(n), 1)
+        i = self.param(e)
+        return None if i is None else (i, any(b["atom"] == ("p", i) and b.get("n") == 0 and b["op"] in ("!=", ">") for b in self.active()))
 
     def active(self):
         return [c for block in self.checks for c in block]
@@ -995,7 +1349,9 @@ class _Walk:
     def sink(self, kind, node, roles, **extra):
         sk = {"id": _next_id(self.fw), "k": kind, "fn": self.s.fid, "file": self.f.path, "line": self.line(node),
               "text": self.text(node), "roles": {k: v for k, v in roles.items() if v}, "checks": self.active(),
-              "try": self.in_try}
+              "try": self.in_try, "when": tuple(self.when)}
+        self.fw.fresh[sk["id"]] = self.fresh()
+        self.fw.picks[sk["id"]] = self.picked()
         c = self.ctrl()
         if c:
             explicit = set()
@@ -1008,10 +1364,104 @@ class _Walk:
         self.s.sinks.append(sk)
         return sk
 
-    def lose(self, node, why, taint=None):
+    def other_side(self, cond, yes):
+        """`if (asset == feeToken) feeToken.burn(x);`: under that line the two are one address. Whoever writes `feeToken` decides
+        whether the branch runs, and not which contract runs in it: that is `asset`, which the call was about already. So inside the
+        branch the stored value is read as the other side of the comparison. Two addresses only, and only while no call that can
+        write came between the comparison and the use (a local nobody gives another value to keeps what it held).
+        What its writer does decide is for WHICH address the branch runs, and a call in it that this one address refuses stops
+        the calls about it: that stays marked for the whole branch (`k`)."""
+        c = _unwrap(cond)
+        k, op = c.get("nodeType"), c.get("operator")
+        if k == "UnaryOperation" and op == "!":
+            return self.other_side(c.get("subExpression"), not yes)
+        if k == "BinaryOperation" and op == ("&&" if yes else "||"):
+            return {**self.other_side(c.get("leftExpression"), yes), **self.other_side(c.get("rightExpression"), yes)}
+        if k != "BinaryOperation" or op != ("==" if yes else "!="):
+            return {}
+        a, b = c.get("leftExpression"), c.get("rightExpression")
+        if not all(_type(x) in flow.ADDRESS or _type(x).startswith("contract ") for x in (a, b)) or _has(c, ("Assignment", "NewExpression")):
+            return {}
+        ta, tb = self.quiet(a), self.quiet(b)
+        for x, tx, y, ty in ((a, ta, b, tb), (b, tb, a, ta)):
+            mine = [q[1] for q, f in tx.items() if q[0] == "s" and f == "="]
+            if len(mine) != 1 or any(f not in ("c", "z") for q, f in tx.items() if q != ("s", mine[0])):
+                continue                                   # not one stored value itself
+            if ("s", mine[0]) in ty or any(q in (UNPLACED, TRANSIENT) for q in ty):
+                continue                                   # where the other side comes from is not known, or it is the same value
+            if not ty and not (self.fw.variables.get(flow.bare(y).get("referencedDeclaration")) or {}).get("const"):
+                continue
+            d = self.kept(x)
+            if d is not None:
+                return {("v", d): ty, ("k", mine[0]): ty}
+            if flow.bare(x).get("nodeType") == "Identifier" and not (self.fw.variables.get(flow.bare(x).get("referencedDeclaration")) or {}).get("state"):
+                continue                                   # a local that is given another value on some line
+            if self.fw.lone(mine[0]) and not self.asks_outside(x):
+                return {("s", mine[0]): ty, ("k", mine[0]): ty}
+        return {}
+
+    def asks_outside(self, e):
+        """Does this expression ask another address for a value (`vault.asset()`)? A second copy of a contract keeps its own."""
+        return any(_tid(_unwrap(c.get("expression") or {})).startswith(("t_function_external", "t_function_bare")) for c in samekey._all(e, ("FunctionCall",)))
+
+    def fresh(self):
+        """The stored places written so far in this body; None once any of them may hold something else (a call to code outside
+        that can write), or once a value of the same name was read at another address."""
+        return None if self.ran or self.s.mixed else frozenset(self.s.puts)
+
+    def picked(self):
+        """The stored values that decided, by a comparison with an address, that this line runs for that address."""
+        return tuple((k[1], freeze(t)) for k, t in self.same.items() if k[0] == "k" and t)
+
+    def under(self, cond, yes, ran):
+        """What holds from here on because `cond` was met (or was not). A comparison followed by a call that can write, in the same
+        condition, says nothing about a stored place any more."""
+        got = self.other_side(cond, yes)
+        return got if self.ran == ran else {k: t for k, t in got.items() if k[0] != "s"}
+
+    def back(self, was, ran):
+        """At the end of a branch: what held before it, less what it may have changed."""
+        self.same = {k: t for k, t in was.items() if k[0] != "s" or self.ran == ran and k[1] not in self.s.puts}
+
+    def quiet(self, e):
+        """What an expression holds, with nothing written down: it was read once already."""
+        marks, ran, same = [len(x) for x in (self.s.sinks, self.s.calls, self.fw.lost)], self.ran, self.same
+        t = self.ev(e)
+        for x, n in zip((self.s.sinks, self.s.calls, self.fw.lost), marks):
+            del x[n:]
+        self.ran, self.same = ran, same
+        return t
+
+    def wrote(self, targets=None):
+        """A call that can write was met. Code outside may change any stored place before it hands back; a function of the
+        contract itself that calls nobody changes the places it writes, and no other."""
+        own = [self.fw.summary(t) for t in targets or ()]
+        if own and not any(s.busy or s.outs for s in own):
+            for s in own:
+                self.s.puts |= s.puts
+            self.same = {k: t for k, t in self.same.items() if k[0] != "s" or not any(k[1] in s.puts for s in own)}
+            return
+        self.ran += 1
+        self.s.outs = True
+        self.same = {k: t for k, t in self.same.items() if k[0] != "s"}
+
+    def swapped(self, t):
+        """The same value, with a stored place that is known to equal something else read as that."""
+        if not any(k[0] == "s" and (k in t or ("y",) + k in t) for k in self.same):
+            return t
+        out = {}
+        for a, f in t.items():
+            if a[0] == "y" and a[1:] in self.same:
+                out = join(out, {q: f for q in answered(self.same[a[1:]])})
+                continue
+            for a2, f2 in (self.same[a].items() if a in self.same else ((a, "="),)):
+                _add(out, a2, f if a2 == a else compose(f2, f, a2))
+        return out
+
+    def lose(self, node, why, taint=None, **more):
         rec = {"file": self.f.path, "line": self.line(node), "why": why, "fn": self.s.fid, "text": self.text(node, 90)}
         self.fw.lost.append(rec)
-        self.sink("lost", node, {"value": taint or {}}, why=why)
+        self.sink("lost", node, {"value": taint or {}}, why=why, **more)
 
     # ── storage ──
     def skeys(self, e, pl):
@@ -1056,6 +1506,8 @@ class _Walk:
             self.fw.lost.append({"file": self.f.path, "line": self.line(e), "why": "reads storage that no declaration names", "fn": self.s.fid,
                                  "text": self.text(e, 90), "read": True})
         else:
+            if len(keys) == 1 and not out and ("s", key) in self.same:
+                return dict(self.same[("s", key)])
             whole = len(keys) == 1 and not (ty.startswith("mapping") or ty.endswith(" storage ref") or ty.endswith(" storage pointer"))
             for k in keys:
                 _add(out, ("s", k), "=" if whole else "~")
@@ -1064,6 +1516,7 @@ class _Walk:
         return out
 
     def swrite(self, lhs, pl, taint, how, node, by_field=None, const=""):
+        puts = self.kept(node.get("rightHandSide")) if node.get("nodeType") == "Assignment" else None
         ty, places = _type(lhs), self.skeys(lhs, pl)
         key = places[0] if places else None
         keys = keyed(self.keys_of(lhs))
@@ -1075,15 +1528,20 @@ class _Walk:
         if "struct " in ty and not ty.startswith("mapping"):
             for i in self.fw.all_fields(ty):
                 t = self.field_value(by_field, i, taint) if by_field is not None else taint
+                self.same.pop(("s", i), None)
+                self.s.puts.add(i)
                 self.sink("write", node, {"value": t, "keys": keys}, key=i, how=how, name=self.name_of(i), const=const if not t else "",
                           entry=i in self.fw.entry_fields, exact=exact, vty=(self.fw.decls.get(i) or {}).get("type", ""))
             return
         if key is None:
             self.lose(node, "writes storage that no declaration names", taint)
+            self.wrote()
             return
         for key in places:
+            self.same.pop(("s", key), None)
+            self.s.puts.add(key)
             self.sink("write", node, {"value": taint, "keys": keys}, key=key, how=how if len(places) == 1 else "mix", name=self.name_of(key),
-                      const=const if not taint else "", entry=key in self.fw.entry_fields, exact=exact, vty=ty)
+                      const=const if not taint else "", entry=key in self.fw.entry_fields, exact=exact, vty=ty, wraps=bool(self.unchecked), puts=puts)
 
     def name_of(self, i):
         if i in self.fw.soft:
@@ -1133,8 +1591,14 @@ class _Walk:
                 return {}
             return weak(t)
         if k == "Conditional":
+            n = self.ran
             c = self.decides(e.get("condition"))
-            a, b = self.ev(e.get("trueExpression")), self.ev(e.get("falseExpression"))
+            was, ran, got = self.same, self.ran, []
+            for x, yes in ((e.get("trueExpression"), True), (e.get("falseExpression"), False)):
+                self.same = {**was, **self.under(e.get("condition"), yes, n)}
+                got.append(self.ev(x))
+                self.back(was, ran)
+            a, b = got
             za, zb = self.fw.number(e.get("trueExpression")) == 0, self.fw.number(e.get("falseExpression")) == 0
             out = {}
             for atom in set(a) | set(b):
@@ -1173,6 +1637,8 @@ class _Walk:
         if v["loc"] == "storage":                     # a pointer into storage, read whole
             pl = self.fw.place(e)
             return self.sread(e, pl) if pl else {UNPLACED: "~"}
+        if ("v", d) in self.same:
+            return dict(self.same[("v", d)])
         out = dict(self.env.get(d, {}))
         if d in self.params and d not in self.env:
             out = {("p", self.params[d]): "="}
@@ -1184,6 +1650,11 @@ class _Walk:
         name, base = e.get("memberName"), _unwrap(e.get("expression"))
         if base.get("nodeType") == "Identifier" and base.get("name") in ("msg", "block", "tx", "abi") and base.get("referencedDeclaration", -1) < 0:
             return {}
+        code = base if name == "length" and base.get("nodeType") == "MemberAccess" else e
+        if code.get("memberName") in ("code", "codehash") and _type(code.get("expression")) in flow.ADDRESS:      # is a contract there?
+            t = self.ev(code.get("expression"))
+            self.empty(e, t)
+            return weak(t)
         d = e.get("referencedDeclaration")
         v = self.fw.variables.get(d)
         if v is not None and v["const"]:
@@ -1206,7 +1677,7 @@ class _Walk:
         m = re.search(r"struct ([\w.]+)", type_string or "")
         if not m:
             return []
-        return self.fw.fields.get(m.group(1).split(".")[-1], []) or self.fw.fields.get(m.group(1), [])
+        return self.fw.fields.get(m.group(1), [])
 
     def mem_struct(self, e):
         """The local an expression names, when it is a struct kept in memory (a parameter or a local, never storage)."""
@@ -1309,7 +1780,15 @@ class _Walk:
             got = self.part_form(e, three)
             if got is not None:
                 return got
-        a, b = self.ev(e.get("leftExpression")), self.ev(e.get("rightExpression"))
+        n, a = self.ran, self.ev(e.get("leftExpression"))
+        was, ran = self.same, self.ran
+        if op in ("&&", "||"):                         # the right side is read only when the left one holds (`&&`) or does not (`||`)
+            self.same = {**was, **self.under(e.get("leftExpression"), op == "&&", n)}
+        b = self.ev(e.get("rightExpression"))
+        self.back(was, ran)
+        if op in ("==", "!=") and any(_type(e.get(k)) in flow.ADDRESS or _type(e.get(k)).startswith("contract ") for k in ("leftExpression", "rightExpression")):
+            self.empty(e, a if flow.Flow._nobody(e.get("rightExpression")) or self.fw.number(e.get("rightExpression")) == 0 else {})
+            self.empty(e, b if flow.Flow._nobody(e.get("leftExpression")) or self.fw.number(e.get("leftExpression")) == 0 else {})
         if op == "-":
             bk, out = self.base_key(e.get("leftExpression")), {}
             for atom, f in b.items():
@@ -1322,6 +1801,12 @@ class _Walk:
                 return out
             self.below_zero(e, a, b)
         return join(weak(a), weak(b))
+
+    def empty(self, node, t):
+        """This line asks whether an address is there at all: it is compared with zero, its code is looked at, or assembly reads it."""
+        t = {a: "=" for a, f in t.items() if f == "=" and a[0] in ("s", "p")}
+        if t:
+            self.sink("empty", node, {"a": t})
 
     def below_zero(self, node, a, b):
         """Something is taken out of a stored number itself (`kept -= amount`, `kept - amount`): the compiler refuses the
@@ -1383,7 +1868,7 @@ class _Walk:
         return t
 
     def struct_fields(self, call):
-        ids = self.fw.fields.get(re.sub(r"^struct ", "", _type(call)).split(" ")[0].split(".")[-1], [])
+        ids = self.fw.fields.get(re.sub(r"^struct ", "", _type(call)).split(" ")[0], [])
         args, names = call.get("arguments") or [], call.get("names") or []
         out = {}
         if names:
@@ -1493,19 +1978,28 @@ class _Walk:
             amount = value if fk == "barecall" else (self.ev(args[0]) if args else {})
             data = join(*[self.ev(a) for a in args]) if fk == "barecall" else {}
             if amount or fk != "barecall" or "value" in opts:
-                self.sink("pay", e, {"to": to, "amount": amount, "data": data}, how="coin", runs=True, stipend=fk != "barecall")
+                self.sink("pay", e, {"to": to, "amount": amount, "data": data}, how="coin", runs=True, stipend=fk != "barecall",
+                          then="stops" if fk == "transfer" else when_refused(self.fw.nodes[self.s.fid][0], e))
             if fk == "barecall" and args and not (_unwrap(args[0]).get("nodeType") == "Literal" and not _unwrap(args[0]).get("value")):
-                self.sink("extcall", e, {"target": to, "args": data}, name="call", view=False, ours=False)
-            return [{EXT: "~"}, join(weak(to), weak(data), {EXT: "~"})] if fk == "barecall" else join(weak(to), {EXT: "~"})
+                self.sink("extcall", e, {"target": to, "args": data}, name="call", view=False, ours=False, then=when_refused(self.fw.nodes[self.s.fid][0], e))
+            self.wrote()
+            said = answered(to) if when_refused(self.fw.nodes[self.s.fid][0], e) == "back" else {}
+            return [{**said, EXT: "~"}, join(weak(to), weak(data), {EXT: "~"})] if fk == "barecall" else join(weak(to), {EXT: "~"}, said)
         if fk in ("baredelegatecall", "barestaticcall"):
             to, data = self.ev(base), join(*[self.ev(a) for a in args])
-            self.sink("delegate" if fk == "baredelegatecall" else "extcall", e, {"target": to, "args": data}, name=fk[4:], view=fk == "barestaticcall", ours=False)
-            return [{EXT: "~"}, join(weak(to), weak(data), {EXT: "~"})]
+            self.sink("delegate" if fk == "baredelegatecall" else "extcall", e, {"target": to, "args": data}, name=fk[4:], view=fk == "barestaticcall", ours=False,
+                      then=when_refused(self.fw.nodes[self.s.fid][0], e))
+            if fk == "baredelegatecall":
+                self.wrote()
+            said = answered(to) if when_refused(self.fw.nodes[self.s.fid][0], e) == "back" else {}
+            return [{**said, EXT: "~"}, join(weak(to), weak(data), {EXT: "~"})]
         if fk in ("require", "assert"):
             if args:
                 self.gate(args[0], e, required=True)
             return {}
         if fk == "revert":
+            if self.yes_or_no():
+                self.sink("gate", e, {"asked": self.yes_or_no()}, cond=self.text(e, 120))
             return {}
         if fk in ("arraypush", "arraypop", "bytesarraypush"):
             t = join(*[self.ev(a) for a in args])
@@ -1518,6 +2012,7 @@ class _Walk:
         if fk == "creation":
             t = join(*[self.ev(a) for a in args], value)
             self.sink("create", e, {"args": t})
+            self.wrote()
             return {}
         if fk in ("event", "error"):
             for a in args:
@@ -1530,6 +2025,7 @@ class _Walk:
                 tb = self.ev(base) if base is not None else {}
                 keys = ctrl(join(*[self.ev(a) for a in args]))
                 if base is not None and fk == "external":
+                    self.s.mixed = True
                     self.sink("extcall", e, {"target": tb, "args": keys}, name=name, view=True, ours=True, nargs=len(args), sig=[])
                 if v["const"]:
                     return {}
@@ -1537,6 +2033,7 @@ class _Walk:
                 return join(keys, {("s", i): "=" for i in fs} if fs else {("s", ref): "="})
             t = join(*[self.ev(a) for a in args], self.ev(x))
             self.lose(e, "calls a function kept in a variable: which one runs is not followed", t)
+            self.wrote()
             return weak(t)
         if fk in ("internal", "delegatecall") and ref in self.fw.functions and self.fw.functions[ref].get("mutability") == "pure":
             three = self.part_of(e)                    # a multiply-then-divide is arithmetic: its own overflow refusal is no rule of the app
@@ -1587,7 +2084,11 @@ class _Walk:
             self.lose(e, f"runs `{name or r.get('name') or 'a function'}`, whose body is kept outside the code this reader follows (a base contract "
                          "or a library of a dependency): what that body does with what it is given is not followed", join(*ats, tb, value))
         if far:
-            addr = join(*[t for a, t in zip(args, ats) if a and _type(a) in flow.ADDRESS])
+            # `pool.take(token, to, amount)`: the called contract's own declaration says which address is the token and which one is
+            # paid. The token is nobody who is paid, as long as another address stands beside it
+            who = [i for i, a in enumerate(args) if a and _type(a) in flow.ADDRESS]
+            paid = [i for i in who if not (i < len(plist) and TOKEN_NAME.match(plist[i] or ""))]
+            addr = join(*[ats[i] for i in paid or who])
             num = join(*[t for a, t in zip(args, ats) if a and re.match(r"^u?int\d*$", _type(a))])
             self.sink("extcall", e, {"target": tb, "addr": addr, "num": num, "args": join(*ats), "value": value}, name=name, view=view,
                       ours=bool(targets), nargs=len(args), sig=[_type(a) if a else "" for a in args])
@@ -1600,6 +2101,11 @@ class _Walk:
                 self.sink("pay", e, {"to": ats[to_i], "amount": ats[amt_i], "target": ats[0] if how == "pay" else {}}, how="coin" if how == "coin" else "token",
                           runs=how == "coin")
         if not targets:
+            told = {a[1:]: "~" for t in ats for a in t if a[0] == "y"}
+            if told:
+                self.lose(e, f"hands on whether a call was refused, to `{name or r.get('name') or 'a function'}`, whose body this reader does not hold", told, told=True)
+            if not view:
+                self.wrote()
             out = join(*[weak(t) for t in ats], weak(tb), weak(value))
             if far:
                 _add(out, EXT, "~")
@@ -1621,7 +2127,14 @@ class _Walk:
                 retf = [({fd: join(a.get(fd), b.get(fd)) for fd in set(a) | set(b)} if (a and b) else None) for a, b in zip(retf, gf)]
             rets = got if rets is None else [join(a, b) for a, b in zip(rets, got)] if len(rets) == len(got) else rets
         self.last_retf = (id(e), retf or [])
-        self.s.calls.append({"to": targets, "args": ats, "fields": afs, "ctrl": self.ctrl(), "far": far, "line": self.line(e), "checks": self.active()})
+        self.s.calls.append({"to": targets, "args": ats, "fields": afs, "ctrl": self.ctrl(), "far": far, "line": self.line(e), "checks": self.active(),
+                             "when": tuple(self.when), "zero": tuple(self.handed(a) for a in args), "fresh": self.fresh(),
+                             "same": tuple((k2[1], freeze(t2)) for k2, t2 in self.same.items() if k2[0] == "s"), "picks": self.picked()})
+        self.s.mixed = self.s.mixed or far or any(self.fw.summary(t).mixed for t in targets)
+        if not far and view and not any(self.fw.summary(t).mixed for t in targets):
+            rets = [self.swapped(t) for t in rets or []]
+        if not view:
+            self.wrote(None if far else targets)
         if not far and len(targets) == 1 and id(e) in self.sure and not self.in_try:
             # a function of the app that refuses what it is given, called as a statement of its own: once it has handed back,
             # what it refused is ruled out for every line that follows (`_check(o); _write(o);`, `fee = _checked(f);`)
@@ -1644,6 +2157,10 @@ class _Walk:
                 for a2, f2 in src:
                     g = compose(f2, f, a2)
                     _add(out, a2, self.rebase(g, s, args, ats) if (g is f and isinstance(f, tuple)) else g)
+            elif a[0] == "y":
+                for a2, f2 in self.bind({a[1:]: "="}, s, args, ats, far, afs).items():
+                    if f2 not in ("c", "z") and a2[0] in ("s", "p"):
+                        _add(out, ("y",) + a2, f)
             elif a == CALLER and far:
                 _add(out, THIS, f)
             else:
@@ -1694,11 +2211,16 @@ class _Walk:
                 return did is not None and self.fw.never(did)
         return False
 
+    def yes_or_no(self, t=None):
+        """Whether a call was refused, where a refusal of this function stands on it: in its condition, or in one it stands under."""
+        return {a: "~" for x in [t or {}] + self.ctrls for a in x if a[0] == "y"}
+
     def gate(self, cond, node, required=False):
         """A condition that ends in a refusal: `if (cond) revert`, or `require(cond)`."""
         t = self.ev(cond)
         found, plain = self.eqs(cond, required)
-        self.sink("gate", node, {"cond": t}, cond=self.text(cond, 120), eq=bool(plain and found), direct=sorted(self.stands(cond), key=repr))
+        self.sink("gate", node, {"cond": t, "asked": self.yes_or_no(t)}, cond=self.text(cond, 120), eq=bool(plain and found), direct=sorted(self.stands(cond), key=repr),
+                  sides=[sorted(x, key=repr) for x in self.sides(cond, required)])
         for a, b, fires, za, zb in found:
             ta, tb = a, b
             if ta or tb:
@@ -1735,8 +2257,7 @@ class _Walk:
         if k == "FunctionCall":
             if c.get("kind") == "typeConversion" and c.get("arguments"):
                 return self.stands(c["arguments"][0], depth + 1)
-            h = self.helper(c)
-            return self.inside(h, lambda x: self.stands(x, depth + 1)) if h else out
+            return out.union(*(self.inside(h, lambda x: self.stands(x, depth + 1)) for h in self.helpers(c) if h))
         if k not in ("Identifier", "MemberAccess", "IndexAccess"):
             return out
         one = self.single(c)
@@ -1757,6 +2278,25 @@ class _Walk:
                 return {("s", x) for x in self.skeys(b, pl) if x >= 0}
             return out
         return {a for a, f in t.items() if a[0] in ("s", "p") and f == "="}
+
+    def sides(self, cond, required, depth=0):
+        """(the values that stand by themselves where MORE of them never makes this refusal fire, every other value that stands in
+        it): `if (kept < amount) revert`, `require(amount <= kept)`. A number a key can only add to stops nobody at such a line."""
+        c, low, high = _unwrap(cond), set(), set()
+        k, op = c.get("nodeType"), c.get("operator")
+        if k == "BinaryOperation" and op in ("&&", "||") and depth < 8:
+            for x in (c.get("leftExpression"), c.get("rightExpression")):
+                a, b = self.sides(x, required, depth + 1)
+                low, high = low | a, high | b
+            return low, high
+        if k == "UnaryOperation" and op == "!" and depth < 8:
+            return self.sides(c.get("subExpression"), not required, depth + 1)
+        if k == "BinaryOperation" and op in ("<", "<=", ">", ">="):
+            a, b = c.get("leftExpression"), c.get("rightExpression")
+            less, more = (a, b) if (op in ("<", "<=")) != required else (b, a)
+            if _unwrap(less).get("nodeType") in ("Identifier", "MemberAccess", "IndexAccess"):
+                return self.stands(less), self.stands(more)
+        return set(), self.stands(cond)
 
     def prove(self, b):
         """A limit on a parameter that stands at the top of the body, before any `return` inside a branch: it holds
@@ -1831,15 +2371,21 @@ class _Walk:
     def helper(self, e):
         """A call of a small internal function that does nothing but answer a condition: (that condition, what each of
         its parameters was given, its file). Read in place, so that `if (bad(x)) revert` proves about `x` what the
-        condition inside `bad` says."""
+        condition inside `bad` says. When a contract that inherits writes another body in its place, no single one is read."""
+        its = self.helpers(e)
+        return its[0] if len(its) == 1 else None
+
+    def helpers(self, e):
+        """The same for every body the call can run, None in the place of one that is not that small."""
         c = _unwrap(e)
         if c.get("nodeType") != "FunctionCall" or c.get("kind") != "functionCall" or len(self.alias) > 24:
-            return None
-        got = self.fw.nodes.get(_unwrap(c.get("expression")).get("referencedDeclaration"))
-        if not got:
-            return None
+            return []
+        x = _unwrap(c.get("expression"))
+        return [self.answers(c, self.fw.nodes[i], x.get("nodeType") == "Identifier") for i in self.fw.stand_ins(x.get("referencedDeclaration"))]
+
+    def answers(self, c, got, here):
         node = got[0]
-        if node.get("stateMutability") not in ("view", "pure") or node.get("visibility") not in ("internal", "private"):
+        if node.get("stateMutability") not in ("view", "pure") or node.get("visibility") not in ("internal", "private") + (("public",) if here else ()):
             return None
         ss = (node.get("body") or {}).get("statements") or []
         if len(ss) != 1 or ss[0].get("nodeType") != "Return" or not isinstance(ss[0].get("expression"), dict):
@@ -2003,6 +2549,7 @@ class _Walk:
             if ts:
                 for t in ts:
                     self.fw.summary(t)
+                self.wrote(ts)
                 self.s.calls.append({"to": ts, "args": ats, "ctrl": {}, "far": False, "line": self.line(m), "checks": []})
             elif any(ats):
                 # a modifier of a dependency, given a value: whether it refuses on it, or keeps it, is in a body nobody followed
@@ -2034,8 +2581,10 @@ class _Walk:
 
     def block(self, b):
         self.checks.append([])
+        was, ran = self.same, self.ran
         for st in b.get("statements") or []:
             self.stmt(st)
+        self.back(was, ran)
         self.checks.pop()
 
     def branch(self, st):
@@ -2046,7 +2595,9 @@ class _Walk:
             self.block(st)
         else:
             self.checks.append([])
+            was, ran = self.same, self.ran
             self.stmt(st)
+            self.back(was, ran)
             self.checks.pop()
         self.depth -= 1
 
@@ -2089,16 +2640,25 @@ class _Walk:
                 self.env[d["id"]] = join(t, self.ctrl())
         elif k == "IfStatement":
             cond = st.get("condition")
+            n = self.ran
             if self.refuses(st.get("trueBody")) and not st.get("falseBody"):
                 self.gate(cond, st)
+                self.same = {**self.same, **self.under(cond, False, n)}
                 return
-            t = self.decides(cond)
+            t, asks = self.decides(cond), self.asks(cond)
             self.ctrls.append(t)
-            self.branch(st.get("trueBody"))
-            self.branch(st.get("falseBody"))
+            for body, yes in ((st.get("trueBody"), True), (st.get("falseBody"), False)):
+                self.when += [(asks[0], asks[1] == yes)] if asks else []
+                was, ran = self.same, self.ran
+                self.same = {**was, **(self.under(cond, yes, n) if isinstance(body, dict) else {})}
+                self.branch(body)
+                self.back(was, ran)
+                self.when = self.when[:-1] if asks else self.when
             self.ctrls.pop()
             if _has([st.get("trueBody"), st.get("falseBody")], ("Return", "Break", "Continue")):
                 self.sticky = join(self.sticky, t)
+            if _leaves(st.get("trueBody")) and not st.get("falseBody"):        # `if (asset != feeToken) { …; return; }`: what is left is the other case
+                self.same = {**self.same, **self.under(cond, False, n)}
         elif k in ("ForStatement", "WhileStatement", "DoWhileStatement"):
             if isinstance(st.get("initializationExpression"), dict):
                 self.stmt(st["initializationExpression"])
@@ -2130,6 +2690,8 @@ class _Walk:
             self.ev(st.get("eventCall"))
         elif k == "RevertStatement":
             self.ev(st.get("errorCall"))
+            if self.yes_or_no():
+                self.sink("gate", st, {"asked": self.yes_or_no()}, cond=self.text(st, 120))
         elif k == "TryStatement":
             was, self.in_try = self.in_try, True
             call = _unwrap(st.get("externalCall"))
@@ -2151,6 +2713,13 @@ class _Walk:
         elif k == "InlineAssembly":
             self.assembly(st)
 
+    def held_answer(self, ops):
+        """What a refusal of a call made in assembly does to the function. A block that has no way to end the call by itself hands
+        the yes or no, and the answer, to the names it writes, and each line that refuses on one of those is read as such: the
+        refusal alone stops nothing. Not known when the block can end the call, or when a second block could read the memory."""
+        ends = ops & {"revert", "return", "invalid", "stop", "selfdestruct"}
+        return "" if ends or len(samekey._all(self.node, ("InlineAssembly",))) != 1 else "on"
+
     def assembly(self, st):
         ops = set()
         _walk_yul(st.get("AST") or {}, ops)
@@ -2168,7 +2737,9 @@ class _Walk:
                 slots.append(d)
             else:
                 locs.append(d)
-                mixed = join(mixed, weak(self.ident({"referencedDeclaration": d, "nodeType": "Identifier"})))
+                t = self.ident({"referencedDeclaration": d, "nodeType": "Identifier"})
+                self.empty(st, t)
+                mixed = join(mixed, weak(t))
         keys = []
         for d in slots:
             v = self.fw.variables[d]
@@ -2178,6 +2749,7 @@ class _Walk:
             if keys:
                 for i in keys:
                     _add(mixed, ("s", i), "~")
+                    self.empty(st, {("s", i): "="})
             else:
                 _add(mixed, UNPLACED, "~")
                 self.fw.lost.append({"file": self.f.path, "line": self.line(st), "why": "loads storage in assembly at a slot no declaration names",
@@ -2190,23 +2762,28 @@ class _Walk:
         if ops & YUL_WRITES:
             if keys:
                 for i in keys:
+                    self.same.pop(("s", i), None)
+                    self.s.puts.add(i)
                     self.sink("write", st, {"value": mixed}, key=i, how="mix", name=self.name_of(i) if i in self.fw.decls else self.fw.variables.get(i, {}).get("name", "?"),
                               const="", entry=i in self.fw.entry_fields)
             else:
                 self.lose(st, "stores in assembly at a slot no declaration names", mixed)
+                self.wrote()
         if "tstore" in ops and any(a[0] in ("s", "p") for a in mixed):
             self.lose(st, "keeps a value in transient storage in assembly, where this reader does not follow it", mixed)
         if ops & {"call", "callcode"}:
-            self.sink("pay", st, {"to": mixed, "amount": mixed}, how="coin", runs=True, asm=True)
-            self.sink("extcall", st, {"target": mixed, "args": mixed}, name="call", view=False, ours=False)
+            self.sink("pay", st, {"to": mixed, "amount": mixed}, how="coin", runs=True, asm=True, then="")
+            self.sink("extcall", st, {"target": mixed, "args": mixed}, name="call", view=False, ours=False, then="")
         if "delegatecall" in ops:
             self.sink("delegate", st, {"target": mixed, "args": mixed}, name="delegatecall", view=False, ours=False)
         if "staticcall" in ops:
-            self.sink("extcall", st, {"target": mixed, "args": mixed}, name="staticcall", view=True, ours=False)
+            self.sink("extcall", st, {"target": mixed, "args": mixed}, name="staticcall", view=True, ours=False, then=self.held_answer(ops))
         if "revert" in ops and mixed:
             self.sink("gate", st, {"cond": mixed}, cond="assembly")
         if ops & {"create", "create2"}:
             self.sink("create", st, {"args": mixed})
+        if ops & {"call", "callcode", "delegatecall", "create", "create2"}:
+            self.wrote()
         if "selfdestruct" in ops:
             self.sink("pay", st, {"to": mixed, "amount": {}}, how="coin", runs=False, all=True)
         for d in locs:

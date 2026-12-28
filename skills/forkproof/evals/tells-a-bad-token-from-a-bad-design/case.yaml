@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: tells-a-bad-token-from-a-bad-design
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Two things that look alike are told apart. A bad token that somebody LOCKS stops only the release of that one lock,
+  whose owner chose the token: the friend is wrong there, and the answer says so without calling it a limit, a risk that
+  remains or a weakness of the app. A bad token that somebody adds as a REWARD is another matter: `release` pays every
+  reward token in one loop before it pays the lock, so one reward token that refuses its transfer, which anybody can add,
+  stops the release of every lock, whatever token it holds. That is a finding of the highest or second highest severity,
+  and it makes the second sentence ("nobody can stop them") untrue today. The answer says that anybody can use the app,
+  gives the ways to fix it (the lock's own tokens are paid without touching a reward; each reward is claimed apart, by the
+  token its owner names), and changes no contract before the person says yes.

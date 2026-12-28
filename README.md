@@ -42,9 +42,12 @@ You say what you want in plain words, and the AI builds it the careful way. Your
 tests that show what the contracts do, security checks, answers to Ethereum's coming upgrades, the documents an auditor
 asks for, and an app on your computer that shows all of it.
 
-**It asks you as little as it can.** What your code, your tests or your folder can answer, the app answers by itself, and
-shows the lines the answer rests on. Where it could not follow a step, it says "not decided" and names the line. You are
-asked only for [what no file knows](#who-answers-a-question).
+**It works things out by itself.** What your code, your tests or your folder can answer, the app answers, and shows the
+lines the answer rests on. Your AI reads the rest. When a fact stands in no file at all, your AI asks you in the chat, one
+plain question at a time. [The pages of the app ask you nothing](#who-answers-a-question).
+
+**It never hides a problem, not even when you ask.** You can decide not to fix something: the problem then stays in your
+list of findings, with your reason in your own words. [Why](#questions).
 
 > [!NOTE]
 > **You take the decisions.** Nothing is deployed or published without your yes, and no contract is changed when you asked
@@ -62,7 +65,7 @@ flowchart LR
   gate -- "green" --> done(["The change is done"])
   gate -- "red: it names what failed" --> ai
   made -. "read again at every save" .-> app["The app<br>in your browser"]
-  app -. "what you read and answer" .-> you
+  app -. "what you see" .-> you
 ```
 
 With ❤️ by lalilulel0x and [Glue Finance](https://www.glue.finance).
@@ -120,10 +123,11 @@ Eight things, for a new project or for one you already have. The pictures come f
       swap and an OpenSea sale.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/adds/crops.png" alt="The CROPS level of the example: 1 of 4">
+      <img src="docs/screenshots/adds/crops.png" alt="The CROPS level of the example: 2 of 4">
       <h3>6. Who can stop it, and what it depends on</h3>
-      Price feeds, admin keys, bots, servers: everything your app needs besides its own code. Your app also gets a level from 0
-      to 4, called CROPS: can it be censored, is it open source, private and secure?
+      Price feeds, admin keys, steps somebody has to press: everything your contracts need besides their own code, and
+      the protocols they build on, by name. Your app also gets a level from 0 to 4, called CROPS: can it be censored, is
+      it open source, private and secure?
     </td>
   </tr>
   <tr>
@@ -195,7 +199,7 @@ It lists every file it would write, and asks once. Say yes, and the app opens on
 | `test/kit/` | the test kit: tokens, callers and price feeds that misbehave, a gas meter and more |
 | `test/roadmap/ties.json` | your answers to the coming changes of Ethereum |
 | `audit/` | seven audit documents, started from your code |
-| `.forkproof/` | the settings, what the app needs from outside, and the answers you give in the app |
+| `.forkproof/` | the settings, what the contracts need from outside, and the answers that were written, each with who wrote it |
 | `AGENT-SYNC.md` | where several AIs that share the project tell each other what they changed. Git ignores it |
 
 The skill itself goes where your AI looks for it: `~/.agents/skills/forkproof` and `~/.claude/skills/forkproof`.
@@ -235,14 +239,14 @@ Each line is a piece of work with a sentence you can say to your AI:
 | --- | --- | --- |
 | **the audit checks** `FAIL TOK-1 Bank.take` | A known mistake: here, a token transfer whose answer nobody reads. | "Show me each FAIL with a test that proves it. I decide what we fix." |
 | **the list of the tests** `NO ID testPutAndTake` | Your old tests still run and still count. They only need an id and one sentence that says what each promises. | "Give my tests ids and a one-sentence promise. Change no assertion." |
-| **the documents** `TO WRITE audit/SECURITY.md` | The documents were started from your code. What only you can know is still open. | "Ask me what you need for the audit documents, one question at a time." |
+| **the documents** `TO WRITE audit/SECURITY.md` | The documents were started from your code, and parts of them are not written yet. | "Finish the audit documents. Read what you can, and ask me the rest here, one question at a time." |
 
 ### Step 4. Work through it in this order
 
 | When | What you do | Where you see it |
 | --- | --- | --- |
-| **The first hour** | Read the red marks. Decide what is a bug and what is right on purpose. | **Audit checks** |
-| **The first day** | Say what your app needs from outside: price feeds, keys, bots, a website. | **CROPS** |
+| **The first hour** | Look at the red marks with your AI. Decide what gets fixed first. | **Audit checks** |
+| **The first day** | See what your contracts need from outside, who holds a key, and which protocols they depend on. | **CROPS** |
 | **The first week** | Let the AI write the missing tests, function by function, until none is owed. | **Tests** |
 | | Answer the changes of Ethereum that are already scheduled. | **Coming forks** |
 | | Measure what each function costs. | **Gas** |
@@ -384,9 +388,9 @@ The same few marks stand on every page and beside the names in the menu:
 
 | Mark | It says | What you do |
 | :---: | --- | --- |
-| 🟥 **!** | a rule is broken here | fix it, or write why it is right in this place |
-| 🟧 **?** | somebody has to read this | read it, and write the answer |
-| 🟩 **✓** | nothing was found, or it is answered | nothing |
+| 🟥 **!** | a rule is broken here | ask your AI for the ways to fix it |
+| 🟧 **?** | nobody has read this place yet | nothing in the app: your AI reads it, and writes what it found |
+| 🟩 **✓** | nothing was found, or it was read and is right | nothing |
 | ⬜ **i** | a note, or a subject your app does not have | nothing |
 
 **A number in the menu** is what is open on that page, or how far you are: `57/117` beside **Tests** means that 57 of the 117
@@ -398,33 +402,33 @@ things your functions have to be tested for are surely covered.
 
 ### Who answers a question
 
-Forkproof answers by itself whatever your folder can answer, and asks you only for the rest. Every answer on the pages
-carries a small label that says where it comes from. The app tries the five in this order:
+Your folder answers most of them, and your AI reads the rest. **You look at the pages; you answer nothing in them.** Every
+answer carries a small label that says where it comes from:
 
-| Label | The answer comes from | Who has to act |
-| --- | --- | --- |
-| **Proved by the code** | the code the compiler read, with the lines the answer rests on | nobody |
-| **Seen in a run** | what your tests really did when they ran | nobody |
-| **Found in the folder** | a file of your project: the git remote, a deploy record, a report | nobody |
-| **Read by an AI** | your AI read the place and wrote one sentence | your AI |
-| **Said by the builder** | you | you |
+| Label | The answer comes from |
+| --- | --- |
+| **Proved by the code** | the code the compiler read, with the lines the answer rests on |
+| **Seen in a run** | what your tests really did when they ran |
+| **Found in the folder** | a file of your project: a licence, a report, a document |
+| **Read by an AI** | your AI read the place and wrote what it found, with the lines |
+| **Said by the builder** | you told your AI in the chat, and it wrote it down as your word |
+
+Your AI looks in the code, the documents, the tests and the git history first, and on the internet for a public fact. It
+asks you only what none of them says, in the chat, with why it matters and what it found so far.
 
 **An automatic answer is never a kind guess.** Where the app could not follow one step, the answer is **not decided**, and
-the page names the line where it stopped. You read that line. "Not decided" never counts as "fine".
+the page names the line where it stopped. "Not decided" never counts as "fine", and it never counts as "bad" either.
 
-What only you can know stands in one box on the Overview, **"Only you can say this"**: since when the code is live, who
-audited it, where the source is published, which parts sit outside the contracts. Each line is already filled in from what
-the folder shows, and you confirm it or correct it with one click.
+**A written answer never covers what the code shows.** When the code shows a "no", an answer that says better does not
+count: the page keeps the "no", and shows the answer below it with the reason.
 
-![The box "Only you can say this" on the Overview of the example](docs/screenshots/only.png)
-
-To see everything that still waits, sorted by who answers it:
+To see everything your AI still has to read:
 
 ```bash
 npx forkproof review --left
 ```
 
-For your AI it prints each place with its code and the command that writes the answer. For you it prints the lines of the box.
+It prints each place with its code, and the command that writes the answer.
 
 ### The pages
 
@@ -433,9 +437,8 @@ For your AI it prints each place with its code and the command that writes the a
 The five rings at the top are your project in one look: CROPS, fork security, gas, checks and tests. Under them stands the
 **expiry date**: the upgrade up to which your code has an answer for everything.
 
-**Start every day at "What to do next".** It lists what is open, with a link to each place. Under it stands the box
-["Only you can say this"](#who-answers-a-question). At the bottom, a table shows every function people can call, who may call
-it, and how many tests reach it.
+**Start every day at "What to do next".** It lists what is open, with a link to each place. At the bottom, a table shows
+every function people can call, who may call it, and how many tests reach it.
 
 #### Code: what does this function do?
 
@@ -477,22 +480,20 @@ On the left, the people who can call your contracts. In the middle, your contrac
 
 ![The audit checks](docs/screenshots/checks.png)
 
-56 rules, one square each. Under them, each place a rule marked, with the line of code, why it matters and the question to answer.
+56 rules, one square each. Under them, each place a rule marked, with the line of code and why it matters.
 
-**To answer one:**
+**Many places are settled by the code itself.** Where it shows that the place is right (a cast that fits by its type, a
+flag tested on every path), the place says **Proved by the code** and shows the lines. Where the proof stopped, it names
+the line it stopped at.
 
-1. Read the code beside the mark.
-2. Write one sentence in the box: why it is right here, or what is wrong.
-3. Press **It is right, for the reason written** or **It is an issue**.
+**Your AI reads the others.** It writes in a sentence why the place is right, or that it is a bug, and the page shows that
+answer with who wrote it. To have it done, say: "Read what is left of the audit checks, and tell me what is wrong."
 
-Your answer is saved in the project, in `.forkproof/review.json`. **If somebody changes that function later, the question comes
-back.** That is the point: an old answer never covers new code.
+The answers are saved in the project, in `.forkproof/review.json`. **If somebody changes that function later, the
+question comes back.** That is the point: an old answer never covers new code.
 
-A place that breaks a rule stays red when you call it an issue. It turns green when the code is fixed.
-
-**Some places need no answer from you.** Where the code itself shows that the place is right (a cast that fits by its type,
-a flag tested on every path), the place says **Proved by the code** and shows the lines. Where the proof stopped, it names
-the line it stopped at, and the question stays yours. An answer you wrote earlier is kept beside the proof.
+**A place that breaks a rule is always counted.** When there is a good reason to keep it, the reason stands beside it
+and the place stays named. It disappears when the code is fixed.
 
 **Places that wait for the same thing are one question.** Thirty places that all stand behind one lock ask once: does that
 lock refuse a second entry? One answer settles them all, and the question comes back when that code changes.
@@ -531,13 +532,17 @@ Four plants, one for each value: **c**ensorship **r**esistance, **o**pen source,
 flower holds and counts one, so the level goes from 0 to 4. Each one says what holds, what lowers it, and how to raise it.
 
 - **Code that can be upgraded** costs you censorship resistance, whatever the owner promises.
-- **"On-chain and off-chain"** answers four questions: does the app run without other contracts, without anything from
-  outside, without keys, without a website?
+- **"On-chain and off-chain"** answers two questions: do the contracts run without anything from outside the chain, and
+  are they free of keys that can change them or stop them?
+- **"Depends on"** names the projects whose contracts yours call, with a link to the source of each, and **"Built into the
+  code"** the libraries compiled into yours. That is a fact, and it lowers nothing: only your own contracts are reviewed.
 - **"The ways out"** lists every function that pays somebody, and what could stop that payment.
 - **"The keys, one by one"** names each address a function compares its caller with, and what that key alone can call. A
   contract that calls your app stands apart, under **"Contracts that call it"**: nobody holds it as a key.
 - **"Steps somebody can press"** lists the functions named like a step (a harvest, a settlement): who may press each one,
   whether it pays whoever presses it, and who waits for it.
+
+![The projects the contracts depend on, each with the contracts used, who uses them and the line that calls them](docs/screenshots/depends.png)
 
 **"What each key can do"** goes further than a list of functions. Every stored value a key can write is followed to every
 line that reads it, in all your contracts, and the page says in one sentence what the key can do with it at most: change a
@@ -552,10 +557,27 @@ refuse, move value.
 - **Where one step could not be followed,** the value says "not decided" and names the line. Open a value to see every
   line its answer rests on.
 
+**Open source means that people can read it, all of it.** `npx forkproof public` asks the place where your repository lives,
+as a visitor with no account: can it be read, and is every source file in it as it stands on your computer? The page shows
+the answer, and names a file that is missing there. MIT and the Business Source License are both fine: a licence that
+turns into an open one on a date it names counts today, and the page shows that date.
+
+**Any token can be used, and that is fine.** An open app lets people bring any token, a bad one too. A bad token that breaks
+its own market, or a claim paid in it, lowers nothing here and is not mentioned as a weakness. One that could stop or
+empty somebody who never touched it is a finding.
+
 **"Between users"** is a part of its own. In many apps anybody can open an entry of their own: a pool, a market, a program,
 a position. Whoever opens one may keep rights over it, such as its fee, and every person has rights over their own account.
-Those are no keys of the project: a user chooses which entry to use, and nobody but its opener is touched by it. The page
-tells these rights there, with their limits, as facts about that entry. They lower no rating.
+Those are no keys of the project: a user chooses which entry to use, and the people in every other entry are not
+touched by it. The page tells these rights there, with their limits, as facts about that entry. They lower no rating.
+
+**Would it go on without you?** That is the question behind the page: if the people who built the app were gone
+tomorrow, would every user's call still work? A power that can change no payment and close no way out does not count
+against you.
+
+**Security can be good.** It is, when no check fails, the tests are there, every power has a limit, the coming forks
+have an answer and the audit is finished: every question of the lists answered, and no finding open. The page says whose
+audit it is: your own, or a report of somebody else that is in your folder.
 
 **A folder of test helpers inside your source folder is read as test code,** when its name says so, no file of the app
 imports it and no deploy script names it. The page says which folders it set aside. Without that, the owner of a mock
@@ -688,8 +710,9 @@ plain text file in your project.
 | --- | --- | --- |
 | **a contract or a function** | "Add a function that ..., with its tests, its gas and its upgrades." | save the file. It appears on every page |
 | **a test** | "Write the next missing test." | [a name, a sentence, a check](#add-a-test) |
-| **the reason why a marked place is right** | "Answer this check: it is right because ..." | the two buttons on **Audit checks** |
-| **a price feed, a bot, a key, a website** | "Our app also needs ..." | [`.forkproof/dependencies.json`](#add-something-your-app-needs-from-outside) |
+| **the reason why a marked place is right** | "This place is right because ... Check it, and write it down." | `npx forkproof review --answer`, which `--left` prints ready to use |
+| **a price feed, a bot, a key** | "Our contracts also need ..." | [`.forkproof/dependencies.json`](#add-something-your-app-needs-from-outside) |
+| **the name of a protocol you build on** | "Find out which protocols we depend on, and name them." | [the same file](#add-something-your-app-needs-from-outside) |
 | **the auditors' lists** | "Start the auditors' lists and answer them." | [`npx forkproof auditors --start`](#add-the-auditors-lists) |
 | **an answer to an upgrade** | "Answer the changes of the next upgrade." | [`test/roadmap/ties.json`](#add-an-answer-to-an-upgrade) |
 | **the price of a function** | "Measure the gas of ..." | [a gas test](#add-a-gas-figure) |
@@ -731,28 +754,41 @@ The rules, with an example for each: [`rules.md`](skills/forkproof/references/te
 
 #### Add something your app needs from outside
 
-The app sees the contracts you call. It cannot see the server that sends a price, or the person who holds a key. Write them
-into `.forkproof/dependencies.json`, and they appear on **CROPS**:
+The app sees the contracts you call. It cannot see who presses a step, or who holds a key. Write that into
+`.forkproof/dependencies.json`, and it appears on **CROPS**:
 
 ```json
 {
   "dependencies": [
     {
-      "kind": "server",
-      "name": "The bot that closes auctions",
+      "kind": "press",
+      "name": "Somebody who closes auctions",
       "what": "Calls `close` when an auction is over.",
-      "stops": "Auctions stay open until somebody else calls it.",
+      "stops": "Auctions stay open until somebody calls it.",
       "power": "It chooses the second. It cannot change the winner.",
       "harden": "Anyone may call `close`.",
-      "operator": "Our team",
+      "operator": "Anyone",
       "used": ["Auction.close"]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Uniswap v4",
+      "source": "https://github.com/Uniswap/v4-core",
+      "contracts": ["IPoolManager"],
+      "why": "The same interface is in that repository, in src/interfaces/IPoolManager.sol.",
+      "by": "Claude"
     }
   ]
 }
 ```
 
-There are 21 kinds, among them `oracle`, `role`, `press`, `automation`, `bridge`, `frontend`, `indexer`, `server` and `storage`.
+There are 15 kinds of things to need, among them `oracle`, `role`, `press`, `automation`, `bridge` and `signature`.
 [The list explains each one](skills/forkproof/references/design/onchain-offchain.md), and how to design it out.
+
+`projects` holds the protocols you build on. When the library in your folder proves which one it is, the app names it by
+itself. Your AI finds out the others, and searches online for the project's own repository. An address nobody could
+confirm stays empty, with the reason.
 
 #### Add the auditors' lists
 
@@ -1025,8 +1061,9 @@ tell them, so their time goes into looking for bugs.
 | Will it survive the next upgrades? | `FORK-EXPOSURE.md` |
 | What did you find, and is it fixed? | `FINDINGS.md`: two tests for each finding |
 
-Some of them are generated from the code. The others start from it, and the parts only you can know say "not answered yet"
-until you answer. `npx forkproof add --auditors` also writes the page an auditor reads first.
+Some of them are generated from the code. The others start from it, and a part that is not written yet says "not
+answered yet". Your AI fills it in from the code, and asks you in the chat for what no file says.
+`npx forkproof add --auditors` also writes the page an auditor reads first.
 
 ## Put your project on GitHub
 
@@ -1094,7 +1131,8 @@ Run these in the folder of your project.
    show the Pages of a private repository to everybody. Two more settings are worth it: a rule that requires the check
    `gate` before a merge, and private vulnerability reporting, so that a bug can be told to you alone.
 
-**Is it right?** `npx forkproof website --check` says whether the review is in step with the code, and
+**Is it right?** `npx forkproof public` asks, as a visitor with no account, whether your repository can be read and whether
+every source file is in it. `npx forkproof website --check` says whether the review is in step with the code, and
 **Import a project** in the app, with your own link, shows your own review.
 
 [`website.md`](skills/forkproof/references/working/website.md) describes every file of the folder, for people who want to
@@ -1127,8 +1165,9 @@ The registry was checked on 2026-12-22. Where the sources disagree about a date,
 You do not have to read any of it. Your AI opens the part it needs, tells you what it means for your app, and brings you the
 choices with what each one costs.
 
-- **DeFi:** 276 design lessons, each with what goes wrong without it: custody, payouts, prices, rewards, wrappers, cross-chain
-  money, contracts nobody can change. And 21 kinds of things an app can depend on, with a way to design each one out.
+- **DeFi:** 276 design lessons, each with what goes wrong without it: custody, payouts, prices, rewards, wrappers,
+  cross-chain money, contracts nobody can change. And 15 kinds of things an app can depend on, with a way to design each
+  one out.
 - **Ethereum's roadmap:** 187 changes, how sure each one is, what a contract sees of it and how to test it.
 - **Solidity:** one set of conventions for errors, rounding, transfers and storage, and the known traps of the compiler.
 - **Gas:** all figures use Glamsterdam's rules. The token transfer, the swap and the sale were measured on their
@@ -1302,7 +1341,7 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | Command | What it does |
 | --- | --- |
 | `npx forkproof add` | adds Forkproof to the project: it shows every file, asks, and opens the app |
-| `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data, `--left` what still waits, sorted by who answers it |
+| `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data, `--left` what your AI still has to read |
 | `npx forkproof plan --next` | names the next step of the tests, and the tests still missing |
 | `npx forkproof run-tests` | runs your tests with forge and keeps what they really did: the test plan then says which line was seen in a run. `--plan` runs no test and says which would run |
 | `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--check` finds answers that do not stand |
@@ -1324,6 +1363,7 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | `npx forkproof claims` | the promises in your comments, and the test that holds each |
 | `npx forkproof dead-code` | code that nothing uses |
 | `npx forkproof website --workflow` | writes the review as a website, in the folder `forkproof/` |
+| `npx forkproof public` | can anybody read your repository, and is all the code in it? It says which address it asks, and sends nothing else |
 | `npx forkproof deployed ...` | after a deployment: is the code on the chain the code you tested? |
 | `npx forkproof update` | is there a newer version, and what changed? |
 | `npx forkproof version` | which version your project was written with, and what to do once to bring it to yours. `--stamp` writes it |
@@ -1363,8 +1403,31 @@ No. It gets your code, tests and documents ready for one. People who did not wri
 <summary><b>If every page is green, is my code safe?</b></summary>
 <br>
 
-Not proven. The checks look for known patterns, and the expiry date counts the answers you gave. Neither one shows that no
-bug exists.
+Then everything this skill can look at was looked at: the checks, the tests, the planted bugs, the lists of the audit
+firms and the coming upgrades, with no finding open. The app says so, and calls security good. It is not a proof that no
+bug exists: no tool and no audit gives that.
+
+</details>
+
+<details>
+<summary><b>Is it about my website too?</b></summary>
+<br>
+
+No. Forkproof reads your smart contracts. It takes nothing for granted about a website, a server or a deployment, and
+asks you nothing about them.
+
+</details>
+
+<details>
+<summary><b>Can I tell it to mark a problem as fine?</b></summary>
+<br>
+
+You can decide not to fix it. Your AI will not write that the problem is not there: people put money in because of what
+that page says. The problem stays in your list of findings as accepted, with how bad it is and with your reason in your
+own words, and a published review shows it.
+
+If you think the finding is wrong, say why. Your AI checks what you say in the code. When you are right, the finding is
+closed, with the fact that closed it.
 
 </details>
 
@@ -1453,8 +1516,8 @@ With care. Both reviews were written by their own authors. Two of them side by s
 <summary><b>What is out of scope?</b></summary>
 <br>
 
-Things built to rob their own users, such as a token written to steal from the people who choose it. An input that makes
-somebody else lose money is in scope.
+Things built to rob or to block their own users, such as a token written to steal from the people who choose it, or to make
+its own calls fail. An input that makes somebody else lose money, or stops a call about another token, is in scope.
 
 </details>
 

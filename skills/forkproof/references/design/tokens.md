@@ -63,7 +63,8 @@ For each behaviour of the table, one of four answers. Write them down (section 1
 4. **Not supported, said so:** the documents name the behaviour, and say what happens if somebody uses such a token
    anyway. This answer is honest only when the damage stays with the people who chose the token.
 
-The rule behind all four: **a bad token harms only the people who chose it.**
+The rule behind all four: **a bad token harms only the people who chose it.** An app that keeps it has nothing left to
+apologise for: that anybody can bring any token is what makes it open.
 
 ## 4. Pulling: book what arrived
 

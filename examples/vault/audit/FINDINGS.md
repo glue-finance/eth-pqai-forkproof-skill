@@ -17,7 +17,7 @@ behaviours that are the design and not findings.
 | --- | --- |
 | `OPEN` | the bug is in the code today; the entry says what it waits for |
 | `FIXED` | the proof is red, the guarantee is green, the whole suite has no other red, the documents are in step |
-| `ACCEPTED` | the behaviour is the design; `WHY.md` or section 7 of `SECURITY.md` says so, and a green test states it |
+| `ACCEPTED` | it is still in the code, and the builder decided to keep it: `WHY.md` or section 7 of `SECURITY.md` says so, and a green test states what the code does |
 | `NOT REPRODUCIBLE` | the proof cannot pass on this code, for a reason that is written |
 
 - An open finding has a full entry under "Open", and a row in section 6 of `SECURITY.md`. When it is closed, the entry

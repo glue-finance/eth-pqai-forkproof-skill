@@ -5,39 +5,57 @@ reviewed, and for privacy also fully transparent, when the app claims no privacy
 level is the number of properties rated good. knowledge/crops.json holds the questions, what an answer makes of its
 property, and how to raise each one.
 
-Every question is answered from facts the other parts of the app already read: who may call what and what a way out
-needs (`depend`), the audit checks, the tests, the documents and the roadmap. The answer is `yes`, `partly`, `no`, or
-`unknown` when only a person can say. A property is as good as its worst answer, and a question marked `counts: false`
-is shown and changes nothing. A scan reads names and shapes: it can say that a list called `allowlist` is read, not
-what the list is for. Those questions are `judged`: the builder may answer them, with the reason, in
-`.forkproof/dependencies.json` under `crops`. A question the code decides cannot be answered there: changing the answer
-means changing the code. This is the app's own reading, never a review by ETHBEAT, and the page says so.
+Every question is about the source code of the project's own contracts, and is answered from facts the other parts of the app
+already read: who may call what and what a way out needs (`depend`), the audit checks, the tests, the documents and the
+roadmap. The answer is `yes`, `partly`, `no`, or `unknown` when the scan could not decide. A property is as good as its
+worst answer, and a question marked `counts: false` is shown and changes nothing.
+
+A scan reads names and shapes: it can say that a list called `allowlist` is read, not what the list is for. Those questions
+are `judged`: the AI that runs the skill reads the code and writes the answer, with its reason and the lines it read, in
+`.forkproof/dependencies.json` under `crops`. The page asks nobody. Such an answer never covers what the code shows:
+
+  the scan says `unknown`      the written answer is taken; a `yes` about the code names the lines that were read, as below
+  it is the same, or lower     it is taken
+  the scan says `partly`       a `yes` is taken when it names the lines that were read, and each is in the project
+  the scan says `no`           a better answer never counts: the answer changes when the code does. The one exception is a
+                               delay in front of every upgrade (`days`), with the lines of the project that show what enforces it
+  `S-AUDIT`                    the ledger and the reports of the folder answer it. A written `yes` counts for one thing only, a report by
+                               somebody outside the project that the reader does not see: it names the file or the web address
+
+Open source is first of all whether people can read the code: `O-REPO`, from what `scripts/check_public.py` saw at the
+repository (`public.py`). A licence that converts into an open source one on a date it names is taken as fine for a repository
+that is open and complete; ETHBEAT's guide counts it only from that day, and the answer says so.
+
+One that is not taken stays beside the scan's as `other`, with the reason, and the page shows both. This is the app's own
+reading, never a review by ETHBEAT, and the page says so.
 """
-import datetime
 import json
 import os
 import re
 
 import answered
+import compiler
 import depend
-import direct
+import files
+import firmlists
 import folder
 import loss
+import open_to
 import origin
 import powers
+import public
 import publishes
+import whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWLEDGE = os.path.join(os.path.dirname(HERE), "knowledge")
 
-LISTS = re.compile(r"(white|allow|black|block|deny|ban|permit)(ed)?_?list|^_?(is)?(blocked|banned|blacklisted|whitelisted|allowlisted|"
-                   r"sanctioned|denied)$|sanction", re.I)
-IDENTITY = re.compile(r"kyc|passport|civic|identity|accredited|proofofhumanity|worldid|attestation|isverified|onlyverified", re.I)
 # the licences the Open Source Initiative approved, by their SPDX names, among those a contract is likely to carry
 OPEN = re.compile(r"^(MIT(-0)?|Apache-2\.0|BSD-[123]-Clause|0BSD|ISC|MPL-2\.0|(A|L)?GPL-[23]\.\d(-only|-or-later)?|Unlicense|"
                   r"EUPL-1\.\d|Zlib|BSL-1\.0)$", re.I)
 CLOSED = re.compile(r"^(UNLICENSED|proprietary|all rights reserved|none)$", re.I)       # nobody else may use the file at all
 # the opening words of a licence text: (what it is called, is it open source)
+CONVERTS = "Business Source License"                     # it names the day it turns into an open source licence, four years at the most
 TEXTS = [("Business Source License", re.compile(r"business source licen[sc]e", re.I), False),
          ("a licence with the Commons Clause", re.compile(r"commons clause", re.I), False),
          ("a PolyForm licence", re.compile(r"polyform", re.I), False), ("SSPL", re.compile(r"server side public licen[sc]e", re.I), False),
@@ -49,10 +67,20 @@ TEXTS = [("Business Source License", re.compile(r"business source licen[sc]e", r
          ("Unlicense", re.compile(r"free and unencumbered software", re.I), True), ("CC0", re.compile(r"cc0 1\.0|creative commons zero", re.I), False)]
 VIEWKEY = re.compile(r"view(ing)?_?key|audit(or)?_?key|(un)?mask_?key|deanon|decrypt(or|ion)_?key|compliance_?key", re.I)
 NO_MIDDLEMAN = {"press"}
+# the questions an older file can hold an answer for, about parts outside the contracts or about code that is deployed. The
+# page asks them no more: the answer is read over, and nothing is said about it
+RETIRED = {"C-SITE", "O-PARTS", "P-THIRD", "O-PUBLIC", "S-AGE"}
+# the questions whose `no` says only that nothing was found: the scan looks for the names of a privacy feature, and for a limit
+# in the code. A thing it did not see can be there, so a better answer counts when it names the lines that were read
+NOT_SEEN = {"P-HIDE", "S-LOSS"}
+# the questions no line of a contract can answer: what a person gets who chooses nothing, what the project publishes about its
+# users, and an audit, which has a rule of its own
+NO_LINE = {"P-DEFAULT", "P-SET", "S-AUDIT"}
+RANK = {"no": 0, "partly": 1, "yes": 2}
 
 
 # who answers a question when nothing says otherwise: the code. These are read from a file of the project
-FROM = {"O-LICENCE": "folder", "S-AUDIT": "folder", "S-FORKS": "folder"}
+FROM = {"O-LICENCE": "folder", "O-REPO": "folder", "S-AUDIT": "folder", "S-FORKS": "folder"}
 
 
 def load():
@@ -64,17 +92,46 @@ def _n(n, one, many=None):
     return f"{n} {one if n == 1 else many or one + 's'}"
 
 
-def _day(text):
-    """A past or present day written YYYY-MM-DD, or None."""
-    try:
-        day = datetime.date.fromisoformat(str(text or "").strip())
-    except ValueError:
-        return None
-    return day if day <= datetime.date.today() else None
-
-
 def _reason(v):
     return len(str(v.get("why", "")).strip()) >= 12
+
+
+def read_lines(project, told):
+    """(the lines a written answer names, those that are not in the project), from `"src/Vault.sol:36"` or `{"file", "line",
+    "says"}`, one or a list of them. Each line is {file, line, text, says}: `text` is what stands on it, `says` the writer's
+    words about it. A line is in the project when its file is a plain file of the folder and something stands on that line."""
+    out, wrong = [], []
+    for x in told if isinstance(told, list) else [told] if told else []:
+        says = ""
+        if isinstance(x, dict):
+            file, line, says = str(x.get("file") or ""), x.get("line"), files.clean(str(x.get("says") or ""), 300)
+        else:
+            m = re.match(r"^\s*`?(.+?):(\d+)(?:\s*[-–]\s*\d+)?`?\s*$", str(x))
+            file, line = (m.group(1), int(m.group(2))) if m else (str(x), None)
+        file = file.strip().replace("\\", "/")
+        name = files.clean(f"{file}:{line}" if line is not None else file, 160)
+        root = os.path.realpath(project.root)
+        path = os.path.realpath(os.path.join(root, file))
+        try:
+            line = int(line) if not isinstance(line, bool) else 0
+            hidden = files.SECRET.search(os.path.basename(path)) and not path.endswith(".sol")
+            if not file or line < 1 or hidden or not path.startswith(root + os.sep) or not os.path.isfile(path):
+                raise ValueError
+            with open(path, "rb") as fh:
+                raw = fh.read(8_000_000)
+            if b"\0" in raw[:4000] or raw[:5] == b"%PDF-":              # a PDF has no lines: the document itself is named
+                text = "" if line == 1 else None
+            else:
+                rows = raw.decode("utf-8", "replace").split("\n")
+                text = rows[line - 1].strip()[:240] if line <= len(rows) and rows[line - 1].strip() else None
+            if text is None:
+                raise ValueError
+        except (ValueError, TypeError, OSError):
+            wrong.append(name)
+            continue
+        got = {"file": os.path.relpath(path, root).replace(os.sep, "/"), "line": line, "text": text}
+        out.append(dict(got, says=says) if says else got)
+    return out[:40], wrong[:12]
 
 
 def _changing(n):
@@ -118,7 +175,7 @@ def privacy_features(index):
     fhe += [(s, f, n) for to, fn, s, f, n in calls if re.match(r"^(T?FHE)$", to)] + named(r"confidential(transfer|balance)|ERC7984")
     if fhe:
         add("encrypted", "Encrypted amounts", "The amounts are kept encrypted on the chain. Who acts stays public, and somebody holds the keys that can "
-            "decrypt: say who.", True, fhe)
+            "decrypt.", True, fhe)
     stealth = named(r"stealth|ERC5564|ERC6538")
     if stealth:
         add("stealth", "Stealth addresses", "A payment goes to a fresh address that only the payee can link to themselves. The payer and the amount "
@@ -126,8 +183,8 @@ def privacy_features(index):
     proofs = [(s, f, n) for to, fn, s, f, n in calls if re.match(r"^verify", fn, re.I) and re.search(r"verifier|groth16|plonk|honk|semaphore|snark|stark", to, re.I)
               and not re.search(r"sign|verifierproxy|merkle", to, re.I)]
     if proofs and not nullifiers:
-        add("proof", "A zero-knowledge proof is checked", "It can show that a fact is true without showing the fact. Read what the proof leaves "
-            "public: its public inputs are on the chain.", False, proofs)
+        add("proof", "A zero-knowledge proof is checked", "It can show that a fact is true without showing the fact. Its public inputs "
+            "are on the chain, and everybody can read them.", False, proofs)
     commits, reveals = named(r"^_?commit"), named(r"^_?reveal")
     if commits and reveals:
         add("commit", "Commit and reveal", "A choice stays hidden until the person reveals it. After the reveal everything is public.", False, commits + reveals)
@@ -188,9 +245,41 @@ def family(spdx):
     return next((title for title, rx in FAMILIES if re.match(rx, (spdx or "").strip(), re.I)), "")
 
 
+def _field(text, name):
+    """What a licence writes behind one of its own names (`Change Date: …`), its further lines included: they stand under the
+    first one, further to the right than the name, until an empty line."""
+    m = re.search(r"^([ \t]*)" + name + r":[ \t]*(\S[^\n]*)((?:\n[ \t]+\S[^\n]*)*)", text, re.M | re.I)
+    if not m:
+        return ""
+    more = []
+    for row in m.group(3).split("\n")[1:]:
+        if len(row) - len(row.lstrip()) <= len(m.group(1)) or re.match(r"^\s*[A-Z][\w ]{2,30}:", row):
+            break
+        more.append(row.strip())
+    return files.clean(" ".join([m.group(2).strip()] + more), 220).rstrip(".")
+
+
+LICENCE = re.compile(r"^((un)?licen[sc]e|copying)|^(?!.*third)[\w.\-]+[_\-]licen[sc]e(\.(txt|md))?$", re.I)      # LICENSE, LICENSE-MIT, MIT_LICENSE
+SHELF = re.compile(r"^licen[sc]es$", re.I)                                                                         # a folder that holds nothing else
+
+
+def licence_names(folder):
+    """The licence files of one folder, by name: beside the code, or inside a folder `licenses`."""
+    try:
+        there = sorted(os.listdir(folder))
+        names = [n for n in there if LICENCE.search(n)]
+        for d in there:
+            if SHELF.match(d) and os.path.isdir(os.path.join(folder, d)):
+                names += [f"{d}/{n}" for n in sorted(os.listdir(os.path.join(folder, d)))[:40] if LICENCE.search(n) or re.search(r"\.(txt|md)$", n, re.I)]
+    except OSError:
+        return []
+    return [n for n in names if os.path.isfile(os.path.join(folder, n))]
+
+
 def licence_files(project):
-    """Every licence file of the project's folder and of the repository that holds it: its name, what its text is
-    called, whether that is open source, and for a licence that converts the day it names and what it becomes then."""
+    """Every licence file of the project's folder and of the repository that holds it, one inside a folder `licenses` included:
+    its name, what its text is called, whether that is open source, and for a licence that converts the day it names and what it
+    becomes then."""
     folders, at = [project.root], project.root
     for _ in range(6):
         if os.path.exists(os.path.join(at, ".git")):
@@ -199,17 +288,14 @@ def licence_files(project):
         at = os.path.dirname(at)
     out, seen = [], set()
     for folder in dict.fromkeys(folders):
-        for n in sorted(os.listdir(folder)):
-            if re.match(r"^((un)?licen[sc]e|copying)", n, re.I) and os.path.isfile(os.path.join(folder, n)) and n not in seen:
+        for n in licence_names(folder):
+            if n not in seen:
                 seen.add(n)
                 text = (project._read(os.path.join(folder, n)) or "")[:12000]
                 found = [(rx.search(text).start(), title, free) for title, rx, free in TEXTS if rx.search(text)]
                 closed = [x for x in found if not x[2]]
                 _, title, free = min(closed or found) if found else (0, "", None)   # the first licence it names; a restricting one wins
-                day = re.search(r"Change Date:\s*([^\n]{4,60})", text)
-                then = re.search(r"Change Licen[sc]e:\s*([^\n]{2,80})", text)
-                out.append({"name": n, "title": title, "free": free, "change": day.group(1).strip() if day else "",
-                            "becomes": then.group(1).strip() if then else ""})
+                out.append({"name": n, "title": title, "free": free, "change": _field(text, "Change Date"), "becomes": _field(text, "Change Licen[sc]e")})
     return out
 
 
@@ -231,23 +317,25 @@ def licence_of(project, spdx=()):
     return hit["name"], hit["title"], hit["free"]
 
 
-def run(index, project, dep, checks, docs, roadmap):
+def run(index, project, dep, checks, docs, roadmap, lists_=None):
+    """The whole page. `lists_`: what firmlists.py read of the sweep and the auditors' lists; without it they are read here."""
     know = load()
+    lists_ = lists_ if lists_ is not None else firmlists.run(index, project, checks, dep)
+    theirs, index = index, whole.of(index)            # what the contracts do is asked with the code they inherit; the files and the comments are the project's
     fns = index["functions"]
     changing = [e for e in dep["entries"] if e["mutating"]]
     # the upgrade's own functions are the subject of C-UPGRADE: a base declares them, and the guard sits in the override
-    entries = [e for e in changing if not depend.UPGRADE_SURE.match(e["short"].split(".")[-1])]
-    # who may call: anybody; anybody for the entry that is theirs; an address somebody holds; another contract
-    anyone, own = [e for e in entries if e["who"] == "anyone"], [e for e in entries if e["who"] == "own"]
-    gated = [e for e in entries if e["who"] in ("key", "unknown")]
-    machine = [e for e in entries if e["who"] in ("app", "outside", "self")]
-    opened = anyone + own
+    # and who calls what is told by `open_to`: a person, a key, the app itself, or another protocol calling back
+    crowd = open_to.run(index, dep)
+    entries, opened, own, gated = (crowd["by"][k] for k in ("all", "people", "own", "key"))
     items = {i["kind"]: i for i in dep["items"]}
-    said = (project._read_json(os.path.join(project.root, ".forkproof", "dependencies.json")) or {}).get("crops") or {}
+    said = depend.written(project).get("crops")
+    said = said if isinstance(said, dict) else {}
     said = {k: v if isinstance(v, dict) else {} for k, v in said.items()} if isinstance(said, dict) else {}
     limits = know["limits"]
     days = said.get("C-UPGRADE", {}).get("days")
     days = days if isinstance(days, int) and not isinstance(days, bool) and days > 0 and _reason(said["C-UPGRADE"]) else 0
+    waits_for, days = days, days if days and read_lines(project, said["C-UPGRADE"].get("lines"))[0] else 0      # a wait nobody can read is a promise
     A = {}
 
     def say(key, answer, text, where=()):
@@ -257,54 +345,9 @@ def run(index, project, dep, checks, docs, roadmap):
         """An answer the contracts give by themselves: its sentence, its proof and the rows the page draws."""
         A[key] = {"answer": got["answer"], "text": got["text"], "fns": [], "from": got["from"], "proof": got["proof"], "items": got["items"]}
 
-    def names_read(rx, es):
-        """(name, entry point) for every storage word or modifier with such a name that these entry points reach."""
-        out = []
-        for e in es:
-            f = fns[str(e["fn"])]
-            for x in [e["fn"]] + list(f.get("reach", {}).get("ids", [])):
-                g = fns.get(str(x))
-                if g and g["where"] == "src":
-                    out += [(w, e) for w in [r["field"] for r in g["reads"]] + g.get("modifiers", []) if rx.search(w)]
-        return out
-
     # ── censorship resistance ──
-    split = [f"{len(anyone)} can be called by anybody"] * bool(anyone) \
-        + [f"{len(own)} by anybody for the entry that is theirs (a position, a row, a program)"] * bool(own) \
-        + [f"{len(gated)} only by an address somebody holds"] * bool(gated) \
-        + [f"{len(machine)} only by another contract (a part of the app, or a fixed contract of another protocol calling back)"] * bool(machine)
-    split = [x if i == 0 or " can be called " in x else x for i, x in enumerate(split)]
-    if split and " can be called " not in split[0]:
-        split[0] = split[0].replace(" ", " can be called ", 1)
-    share = f"Of the {_changing(len(entries))}, " + ", ".join(split[:-1]) + (" and " if len(split) > 1 else "") + split[-1] if split else ""
-    # A list that keeps people out, read from what the code does: an entry point anybody may call refuses on a stored value
-    # kept for each account or each entry, and a key can write that value. A name that sounds like a list is only a hint,
-    # said as one, for what the reading above did not find.
-    shut = [(t, e) for e in opened for t in e["tags"].get("pause", []) if t.get("one")]
-    found = {t.get("on") for t, _ in shut}
-    lists, ids = [(w, e) for w, e in names_read(LISTS, opened) if w not in found], names_read(IDENTITY, opened)
-    # and a stored list read at the caller that a key fills: only the people on it may call, and the key says who they are
-    listed = [(b, e) for e in gated for b in e.get("by") or [] if b.get("list")]
-    if not entries:
-        say("C-ANYONE", "yes", "No function changes state: anybody can read it, and there is nothing to ask leave for.")
-    elif not opened and gated:
-        say("C-ANYONE", "no", f"No function that changes state can be called by a user: {share}.", [e["fn"] for e in gated])
-    elif shut or lists or ids or listed:
-        kinds = [k for k, x in (("a list", lists), ("an identity", ids)) if x]
-        text = share + "."
-        if listed:
-            text += " A key says who is on a list the code reads at the caller: " + "; ".join(dict.fromkeys(
-                f"`{e['short']}` asks `{b['list']}`" + (f", which {_list(b['filled'], 2)} fills" if b.get("filled") else "") for b, e in listed[:4])) \
-                + (f"; and {len(listed) - 4} more" if len(listed) > 4 else "") + "."
-        if shut:
-            text += " A key can shut single accounts or entries out: " + "; ".join(dict.fromkeys(f"`{e['short']}` {t['what']}" for t, e in shut[:4])) \
-                + (f"; and {len(shut) - 4} more" if len(shut) > 4 else "") + "."
-        if kinds:
-            text += f" {_list(list(dict.fromkeys(w for w, _ in lists + ids)))} is read on the way, {' or '.join(kinds)} by its name: read whether it keeps people out."
-        say("C-ANYONE", "partly", text, [e["fn"] for _, e in shut + lists + ids + listed])
-    else:
-        say("C-ANYONE", "yes", f"{share}. No list of who may was found, and nothing asks who a person is."
-            + (f" The {len(gated)} of a key are listed under the limited powers." if gated else ""))
+    say("C-ANYONE", crowd["answer"], crowd["text"], crowd["fns"])
+    lists = crowd["lists"]
 
     up = dep["upgrade"]
     once = f" A setup step that works once set an address it calls: {_plain(up['setup'])}." if up.get("setup") else ""
@@ -314,11 +357,11 @@ def run(index, project, dep, checks, docs, roadmap):
     elif up["delegate"]:
         say("C-UPGRADE", "no", f"{_plain(up['delegate'])}: whoever chooses that address chooses the code.", [x["fn"] for x in up["delegate"]])
     elif up.get("unplaced"):
-        say("C-UPGRADE", "unknown", f"{_plain(up['unplaced'])}, and the scan cannot tell where its target comes from: read that line. A target fixed "
+        say("C-UPGRADE", "unknown", f"{_plain(up['unplaced'])}, and the scan cannot tell where its target comes from. A target fixed "
             "in the code (a linked library, a constant, an immutable) cannot be replaced; one read from storage or from the call can.", [x["fn"] for x in up["unplaced"]])
     elif up["maybe"]:
-        say("C-UPGRADE", "unknown", f"{_plain(up['maybe'])}: it is written to sit behind a proxy, and no proxy was found. Say whether that proxy can be "
-            "pointed at other code, or is a plain clone that cannot.", [x["fn"] for x in up["maybe"]])
+        say("C-UPGRADE", "unknown", f"{_plain(up['maybe'])}: it is written to sit behind a proxy, and no proxy was found in this folder. An upgradeable proxy can "
+            "be pointed at other code, and a plain clone cannot: which of the two it is meant for is not decided.", [x["fn"] for x in up["maybe"]])
     elif up["parts"]:
         say("C-UPGRADE", "partly", f"Its own code is fixed, and a key can point it at another contract: {_plain(up['parts'])}.{once}", [x["fn"] for x in up["parts"]])
         A["C-UPGRADE"]["raise"] = "Fix that address at the creation, or bound in the code what the new contract can reach and what it can change."
@@ -334,101 +377,162 @@ def run(index, project, dep, checks, docs, roadmap):
     takes = [x for x in dep["exits"] if x["flow"] == "key"]
     key_calls = "; ".join((f"the addresses on the list `{r['who']}`, which {_list(r.get('filled') or [], 3) or 'a key'} fills, alone" if r.get("list") else f"`{r['who']}` alone")
                           + f" can call {_list([short(i) for i in r['entries']], 6)}" for r in holders)
-    # the holder of one entry: what moves its own value is its own affair; what only decides about the entry is a power over
-    # whoever else put value under that entry (a pool others join), and the scan cannot tell whether anybody did
-    decides, groups = [e for e in own if not (e.get("pays") or e.get("takes") or e.get("flow"))], {}
-    for e in decides:
-        named = [x for x in e.get("own") or [] if re.search(r"[.(\[]", x)] or e.get("own") or ["its holder"]
-        groups.setdefault(named[0], []).append(e["short"])
-    beside = (f" {len(own)} more answer only the holder of the entry they name (a position, a row, a pool somebody opened)."
-              + (f" {len(own) - len(decides)} of them move that holder's own value." if len(own) > len(decides) else "")
-              + (f" {len(decides)} only decide about the entry: " + "; ".join(f"`{k}` for {_list(v, 5)}" for k, v in groups.items())
-                 + ". Where other people put value under such an entry, its holder has a power over them: the scan cannot tell, so read these." if decides else "")
-              if own else "")
+    # the holder of one entry, among the many anybody opens: their terms are between them and whoever chooses that entry
+    beside = f" {_n(len(own), 'more answers', 'more answer')} only the holder of the entry they name, who is a user and no key of the app." if own else ""
     tail = (" Not known: " + "; ".join((f"`{r['who']}`: {r['why']}" if r.get("why") else f"`{r['who']}` is fixed for good and the code does not say who holds it")
                                        + f" ({_list([short(i) for i in r['entries']], 3)})" for r in untold) + "." if untold else "") \
         + (" Setup: " + "; ".join(f"`{r['who']}` can call {_list([short(i) for i in r['entries']], 3)}, which works once" for r in setup) + "." if setup else "")
     beside += tail
     # what each key can really do: every value it can write, followed to every line that reads it
     pw = powers.run(index, dep)
-    told = powers.words(pw) if pw.get("ok") and (pw.get("keys") or pw.get("users")) else None
-    if takes:
-        say("C-KEY", "no", "A key can send value out: " + "; ".join(f"`{x['short']}` ({x['guard']}), line {x['money'][0]['line']} of `{x['money'][0]['in']}`" for x in takes[:4] if x["money"])
-            + ". Read whether it can reach what belongs to other people." + (" " + told["text"] + tail if told else beside), [x["fn"] for x in takes])
+    told = powers.words(pw) if pw.get("ok") and (pw.get("keys") or pw.get("users") or pw.get("values")) else None
+    # a payment only a key can make that one counter holds (`powers` followed what the counter counts): "own" is what the app
+    # itself earned, and "open" was not followed to its end. Every other one can reach what people put in
+    held_by = {str(k): v for k, v in (pw.get("purse") or {}).items()} if told else {}
+    reach = [x for x in takes if str(x["fn"]) not in held_by]
+    unsure = [x for x in takes if (held_by.get(str(x["fn"])) or {}).get("is") == "open"]
+    # of those, the ones an address fixed for good can call, and the code does not say who is there: a contract of the app or a person
+    unheld = [x for x in unsure if not held_by[str(x["fn"])]["name"]]
+    counted = [x for x in unsure if x not in unheld]
+    opens = lambda: " ".join(([f"{_list([x['short'] for x in counted])}, which only a key can call, {'sends' if len(counted) == 1 else 'send'} out no more than one counter holds, and whether "
+                               "that is only what the app itself earned was not followed to the end."] if counted else [])
+                             + [f"What `{x['short']}` sends out is not decided: {held_by[str(x['fn'])]['says']}." for x in unheld[:3]])
+    if reach:
+        say("C-KEY", "no", "A key can send value out: " + "; ".join(f"`{x['short']}` ({x['guard']})" + (f", line {x['money'][0]['line']} of `{x['money'][0]['in']}`" if x["money"] else "") for x in reach[:4])
+            + ". Nothing in the code shows that what it sends is only what the app itself earned." + (" " + told["text"] + tail if told else beside), [x["fn"] for x in reach])
     elif told and (holders or untold or setup or "role" in items):
         say("C-KEY", told["answer"], told["text"] + tail, [e["fn"] for e in gated])
     elif holders or ("role" in items and not (untold or setup)):
-        say("C-KEY", "partly", f"{key_calls or 'A key alone can call ' + _list([e['short'] for e in gated], 6)}. None of them pays anybody. "
-            "Write down what each can do at most: a power that is limited, the same for everybody and away from payments and withdrawals counts as yes." + beside,
+        say("C-KEY", "unknown", f"{key_calls or 'A key alone can call ' + _list([e['short'] for e in gated], 6)}. None of them pays anybody. What each can do at most is not decided"
+            f"{': ' + pw['why'] if pw.get('why') else ''}. A power that is limited, the same for everybody and away from payments and withdrawals counts as yes." + beside,
             [e["fn"] for e in gated])
     elif untold or setup:
-        say("C-KEY", "unknown", "No address that somebody is known to hold can change its rules." + beside + " Say who holds it, or whether the step was made.",
+        say("C-KEY", "unknown", "No address that somebody is known to hold can change its rules." + beside + " Who holds that address is not in the code.",
             [i for r in untold + setup for i in r["entries"]])
     else:
         say("C-KEY", "yes", "No key was found: nobody can change its rules." + beside)
 
     pause = items.get("pause")
-    stopped = [e for e in entries if "pause" in e["tags"]]
-    surely = [e for e in stopped if any(t.get("sure", True) for t in e["tags"]["pause"])]
-    held_exits = [e for e in surely if e["flow"] in ("out", "swap")]
-    how = lambda es: "; ".join(f"`{e['short']}` {e['tags']['pause'][0]['what']} (line {e['tags']['pause'][0]['line']})" for e in es[:4]) \
-        + (f"; and {len(es) - 4} more" if len(es) > 4 else "")
+    # a stop is read twice: by `depend`, from a refusal on a value a key switches, and by `powers`, from every other value a key
+    # writes that a refusal waits for (a limit, a time, a turn, an allowance). One question, one answer: both are said here
+    more = {}
+    for h in powers.halts(pw, entries):
+        more.setdefault(h["fn"], []).append(h)
+    marked = lambda e: next((t for t in e["tags"].get("pause", []) if t.get("sure", True)), None)
+    also = lambda e: next((h for h in more.get(e["fn"], []) if h["sure"]), None)
+    stopped = [e for e in entries if "pause" in e["tags"] or e["fn"] in more]
+    surely = [e for e in stopped if marked(e) or also(e)]
+    held_exits = [e for e in surely if e["flow"] in ("out", "swap") and (marked(e) or also(e)["out"])]
+
+    def why_(e):
+        """What stops this call, in two parts: the verb, and what it is about (`{}` stands for the call)."""
+        t = marked(e) or (None if also(e) else (e["tags"].get("pause") or [None])[0])
+        if t:
+            verb = "refuses" if t["what"].startswith("refuses ") else ""
+            return (verb, f"{t['what'][len(verb):].strip()} (line {t['line']})")
+        h = also(e) or more[e["fn"]][0]
+        by, at = " and ".join(f"`{w}`" for w in h["by"]), f"(line {h['line']} of `{h['file']}`)"
+        if h["sure"] and h.get("picks"):
+            return ("runs", f"a path of its own for the one address `{h['name']}` names, which {by} can write: when that address refuses it, the calls about that address stop, and no other {at}")
+        if h["sure"] and h.get("runs"):
+            return ("runs", f"the code at `{h['name']}`, an address {by} can choose, and a refusal there stops {{}} {at}")
+        return ("refuses", f"on `{h['name']}`, which {by} can write {at}") if h["sure"] else \
+            ("waits", f"for `{h['name']}`, which {by} can write: whether that can make {{}} refuse was not followed to the end {at}")
+
+    def how(es):
+        """The calls that wait for one value at one line are named together, and what stops them is said once."""
+        same = {}
+        for e in es:
+            same.setdefault(why_(e), []).append(e["short"])
+        told = []
+        for (verb, what), names in list(same.items())[:4]:
+            one = len(names) == 1
+            who = _list(names, 4) if len(names) > 4 else " and ".join(x for x in (_list(names[:-1]), f"`{names[-1]}`") if x)
+            told.append(f"{who}{' ' + (verb if one else verb[:-1]) if verb else ':'} {what.replace('{}', 'it' if one else 'them')}")
+        left = sum(len(n) for n in list(same.values())[4:])
+        return "; ".join(told) + (f"; and {left} more" if left else "")
+
+    # a way out that may be held, on a line nobody followed to its end, is worse than any stop that holds no way out
+    maybe = [e for e in stopped if e not in surely and e["flow"] in ("out", "swap") and ("pause" in e["tags"] or any(h["out"] for h in more[e["fn"]]))]
     if held_exits:
         say("C-STOP", "no", f"A key can stop a way out: {how(held_exits)}. While the value says so, people's money stays in.", [e["fn"] for e in held_exits])
+    elif maybe:
+        rest = [e for e in stopped if e not in maybe]
+        say("C-STOP", "unknown", f"Whether a key can hold a way out is not decided: {how(maybe)}." + (f" It also reads: {how(rest)}." if rest else ""), [e["fn"] for e in maybe + rest])
     elif surely:
-        say("C-STOP", "partly", f"A key can stop an entry point: {how(surely)}. None of them pays a user: no way out is stopped.", [e["fn"] for e in surely])
+        back = [e for e in surely if e["who"] == "outside"]
+        say("C-STOP", "partly", f"A key can stop {'an entry point' if len(surely) == 1 else 'entry points'}: {how(surely)}. " + ("None of them pays a user: no way out is stopped." if not back else
+            f"{_list([e['short'] for e in back])} {'is' if len(back) == 1 else 'are'} called back by another protocol, and a call back that refuses makes the call a person made there refuse: "
+            "whether people leave through it is not decided here."), [e["fn"] for e in surely])
     elif stopped:
         say("C-STOP", "unknown", f"{how(stopped)}.", [e["fn"] for e in stopped])
     else:
         say("C-STOP", "yes", "No stored value that a key can write was found to make a user's function refuse.")
-
-    ways = [x for x in dep["exits"] if x["flow"] in ("out", "swap")]
-    ins = [x for x in dep["exits"] if x["flow"] == "in"]
-    # the key of an upgrade is no need of a way out: it runs without it, and can be closed by it (said below)
-    needs = {x["fn"]: [n for n in x["needs"] if n["kind"] != "upgrade"] for x in ways}
-    clear, held = [x for x in ways if not needs[x["fn"]]], [x for x in ways if needs[x["fn"]]]
-    tokens = " It still runs the token's own code: an issuer that can freeze the token can stop it." if any(r["kind"] == "token" for x in clear for r in x["runs"]) else ""
-    back = f" {_list([x['short'] for x in ins])} {'takes' if len(ins) == 1 else 'take'} value in and also {'pays' if len(ins) == 1 else 'pay'} something back " \
-           f"(change, a reward). Named like a way in, {'it is' if len(ins) == 1 else 'they are'} not counted as a way out: read {'it' if len(ins) == 1 else 'each'} " \
-           "if a user leaves through it." if ins else ""
-    # what comes in: a call that carries the coin, or one that pulls a token from its caller
-    brings = [e for e in opened if e["takes"]]
-    unplaced = [(e, m) for e in opened for m in fns[str(e["fn"])].get("money", {}).get("pays", []) if m["dest"] == "unknown"]
-    if not ways and unplaced:
-        say("C-OUT", "unknown", "No entry point was found that pays the caller, a receiver the caller names or the owner of an entry, and the scan could not "
-            "place whom these pay: " + "; ".join(f"`{e['short']}` at line {m['line']} of `{m['in']}`" for e, m in unplaced[:4]) + f". Read them.{back}",
-            [e["fn"] for e, _ in unplaced])
-    elif not ways and brings:
-        say("C-OUT", "no", f"{_list([e['short'] for e in brings])} takes value in, and no function pays the caller, a receiver the caller names or the owner of an "
-            f"entry: what comes in stays for good.{back}", [e["fn"] for e in brings])
-    elif not ways and not takes:
-        say("C-OUT", "yes", "The contracts take no value in and pay nobody: there is nothing to be held.")
-    elif not ways:
-        say("C-OUT", "no", f"Only a key can send value out ({_list([x['short'] for x in takes])}): a user has no way out of their own.", [x["fn"] for x in takes])
-    elif not held:
-        closes = up["sure"] and days < limits["notice_days"]
-        if closes:
-            tokens += " Whoever can replace the code can close it."
-        say("C-OUT", "partly" if closes else "yes", f"{_list([x['short'] for x in clear])} {'pays' if len(clear) == 1 else 'pay'} the caller, a receiver the caller names "
-            f"or the owner of an entry: no feed, no server and no key of the app is needed.{tokens}{back}", [x["fn"] for x in clear])
-    else:
-        wants = list(dict.fromkeys(n["title"].lower() for x in held for n in needs[x["fn"]] if n["kind"] != "pause"))
-        shut = any(n["kind"] == "pause" for x in held for n in needs[x["fn"]])
-        why = _list([x["short"] for x in held]) + " " + " and ".join(([f"needs {', '.join(wants)}"] if wants else []) + (["can be held by a key"] if shut else [])) + "."
-        say("C-OUT", "partly" if clear else "no", why + (f" {_list([x['short'] for x in clear])} needs none." if clear else "") + back, [x["fn"] for x in held])
+    if surely:
+        A["C-STOP"]["proved"] = _list([e["short"] for e in surely], 4)       # a stop that was followed to its line: no reading of the code makes it go away
 
     outside = [i for i in dep["items"] if i["class"] == "offchain" and i["kind"] not in NO_MIDDLEMAN]
     # a person's own signature is no middleman: `permit()`, and the contract's own `permit`
     outside = [i for i in outside if i["kind"] != "signature" or any(w != "permit()" for w in i["whats"])
                and any(fns[str(p["fn"])]["name"] != "permit" for p in i["places"])]
-    site = dep["ladder"][3]
-    by_code("C-SITE", direct.run(index, dep))
-    if A["C-SITE"]["answer"] != "yes" and site["yes"] is not None:      # what the code leaves open, the builder's own list of parts answers
-        A["C-SITE"].update({"answer": "yes" if site["yes"] else "no", "from": "builder",
-                            "text": ("The builder declares no part that a user needs." if site["yes"] else f"A user needs {', '.join(site['because'])}.") + " The code alone: " + A["C-SITE"]["text"]})
+    ways = [x for x in dep["exits"] if x["flow"] in ("out", "swap")]
+    ins = [x for x in dep["exits"] if x["flow"] == "in"]
+    # a way out that waits for a step only a key can press: the step writes a value nobody else computes, and that value is
+    # in the condition of a refusal of the way out (`powers` followed it there). Nobody presses, nobody leaves
+    # (where the values could not be followed, a way out that reads what the step writes counts as waiting for it)
+    pressed = {}
+    for st in dep["steps"]:
+        for w in st["waits"] if st["who"] in ("key", "unknown") else ():
+            its = [v for v in pw.get("values") or [] if any(str(x["entry"]) == str(st["fn"]) for x in v["writers"])]
+            for v in its if pw.get("ok") else [{"name": w["reads"], "outs": [w["fn"]], "cls": ""}]:
+                if int(w["fn"]) in {int(o) for o in v["outs"]} or (v["cls"] == "open" and v["name"].split(".")[-1] == str(w["reads"]).split(".")[-1]):
+                    pressed.setdefault(int(w["fn"]), []).append((st["short"], v["name"]))
+    # the key of an upgrade is no need of a way out: it runs without it, and can be closed by it (said below)
+    needs = {x["fn"]: [n for n in x["needs"] if n["kind"] != "upgrade"] for x in ways}
+    clear = [x for x in ways if not needs[x["fn"]] and int(x["fn"]) not in pressed]
+    held = [x for x in ways if x not in clear]
+    back = f" {_list([x['short'] for x in ins])} {'takes' if len(ins) == 1 else 'take'} value in and also {'pays' if len(ins) == 1 else 'pay'} something back " \
+           f"(change, a reward). Named like a way in, {'it is' if len(ins) == 1 else 'they are'} not counted as a way out: whether a user leaves through " \
+           f"{'it' if len(ins) == 1 else 'one of them'} is not decided here." if ins else ""
+    # does the rest go on too? Said only when no call of a person waits for a key's step, a feed, a message or a proof
+    lean = [e for e in opened if any(i["kind"] in e["tags"] for i in outside)]
+    waits = {int(w["fn"]) for st in dep["steps"] if st["who"] in ("key", "unknown") for w in st["waits"]}
+    alone = "" if lean or waits or up["sure"] or up["delegate"] or not opened else \
+        " Nothing a person calls waits for a key, a feed or a message: with nobody left to run it, it goes on as it is."
+    # what comes in: a call that carries the coin, or one that pulls a token from its caller
+    brings = [e for e in opened if e["takes"]]
+    unplaced = [(e, m) for e in opened for m in fns[str(e["fn"])].get("money", {}).get("pays", []) if m["dest"] == "unknown"]
+    if not ways and unplaced:
+        say("C-OUT", "unknown", "No entry point was found that pays the caller, a receiver the caller names or the owner of an entry, and the scan could not "
+            "place whom these pay: " + "; ".join(f"`{e['short']}` at line {m['line']} of `{m['in']}`" for e, m in unplaced[:4]) + f".{back}",
+            [e["fn"] for e, _ in unplaced])
+    elif not ways and brings:
+        into = f"{_list([e['short'] for e in brings])} {'takes' if len(brings) == 1 else 'take'} value in, and no function pays the caller, a receiver the caller names or the owner of an entry"
+        by_key = [x for x in takes if x not in unheld]
+        say("C-OUT", "no" if by_key or not takes else "unknown", f"{into}: " + (f"what comes in leaves only through {_list([x['short'] for x in by_key])}, which only a key can call." if by_key
+            else f"whether people get it back is not decided. {opens()}" if takes else "what comes in stays for good.") + back, [e["fn"] for e in brings + takes])
+    elif not ways and not takes:
+        say("C-OUT", "yes", f"The contracts take no value in and pay nobody: there is nothing to be held.{alone}")
+    elif not ways and not reach:
+        say("C-OUT", "unknown" if unsure else "yes", "No call of a person brings value in. " + (f"{opens()} Whether a user's value is in it is not decided." if unsure else
+            f"What only a key can send out ({_list([x['short'] for x in takes])}) is what the app itself earned: nothing of a user is held.{alone}"), [x["fn"] for x in unsure or takes])
+    elif not ways:
+        say("C-OUT", "no", f"Only a key can send value out ({_list([x['short'] for x in takes if x not in unheld])}): a user has no way out of their own.", [x["fn"] for x in takes])
+    elif not held:
+        closes = up["sure"] and days < limits["notice_days"]
+        say("C-OUT", "partly" if closes else "yes", f"{_list([x['short'] for x in clear])} {'pays' if len(clear) == 1 else 'pay'} the caller, a receiver the caller names "
+            f"or the owner of an entry, and {'needs' if len(clear) == 1 else 'need'} no feed, no message and no key of the app."
+            f"{' Whoever can replace the code can close ' + ('it.' if len(clear) == 1 else 'them.') if closes else ''}{alone}{back}", [x["fn"] for x in clear])
+    else:
+        wants = list(dict.fromkeys(n["title"].lower() for x in held for n in needs[x["fn"]] if n["kind"] != "pause"))
+        shut = any(n["kind"] == "pause" for x in held for n in needs[x["fn"]])
+        steps = list(dict.fromkeys(f"waits for `{a}`, which only a key can press (`{b}` decides whether it refuses)" for x in held for a, b in pressed.get(int(x["fn"]), [])))
+        why = _list([x["short"] for x in held]) + " " + " and ".join(([f"needs {', '.join(wants)}"] if wants else []) + (["can be held by a key"] if shut else []) + steps) + "."
+        say("C-OUT", "partly" if clear else "no", why + (f" {_list([x['short'] for x in clear])} needs none." if clear else "") + back, [x["fn"] for x in held])
+
 
     # ── open source ──
-    files = {p: m for p, m in index["files"].items() if m["where"] == "src"}
+    files = {p: m for p, m in theirs["files"].items() if m["where"] == "src"}
     texts = licence_files(project)
     carried = {}
     for m in files.values():
@@ -436,182 +540,186 @@ def run(index, project, dep, checks, docs, roadmap):
             carried[m["license"].strip()] = carried.get(m["license"].strip(), 0) + 1
     name, title, free = licence_of(project, [m["license"] for m in files.values() if m["license"]])
     lic = next((x for x in texts if x["name"] == name), None)
-    later = (f" It names a change date ({lic['change']})" + (f" and the licence it becomes then ({lic['becomes']})" if lic["becomes"] else "")
-             + ": it counts as open source from that day.") if lic and lic["change"] else ""
+    # a licence that turns into an open one by its own terms lets everybody read and check the code now, and use it freely later
+    turns = lambda x: x is not None and x["title"] == CONVERTS
+    when = lambda x: f"it becomes {x['becomes'] or 'an open source licence'} by its own terms" + (f" (change date: {x['change']})" if x["change"] else ", four years after a version is first published at the latest")
+    guide = " ETHBEAT's own guide counts a licence of that kind only from the day it converts."
     # every licence file, with the source files that carry its name in their SPDX line
     under = lambda x: sum(n for k, n in carried.items() if family(k) == x["title"])
     each = "; ".join(f"`{x['name']}` is {x['title'] or 'a text the scan does not know'}" + (f", carried by {under(x)} of {_n(len(files), 'source file')}" if under(x) else "")
                      for x in texts)
+    inside = f" {_n(sum(carried.values()), 'source file names', 'source files name')} one in {'its' if sum(carried.values()) == 1 else 'their'} first line ({', '.join(sorted(carried))})." if carried else ""
     if not name:
-        say("O-LICENCE", "no", "No licence file was found. Without one, nobody else may use, change or share the code.")
+        say("O-LICENCE", "no", "No licence file was found. Without one, what others may do with the code is not written down." + inside)
     elif len(texts) > 1:
-        mixed = any(x["free"] is False for x in texts if under(x) or x["name"] == name)
-        say("O-LICENCE", "yes" if free and not mixed else "partly", f"{len(texts)} licence files: {each}. The app is under the one most of its source carries, "
-            f"`{name}`" + (", an open source licence." if free and not mixed else
-                           ": the source can be read, and it is no licence the Open Source Initiative approved." if free is False else
-                           ", and a part of the source is under one that is not open source." if free else ": read whether the Open Source Initiative approved it.") + later)
+        used = [x for x in texts if under(x) or x["name"] == name]
+        shut_ = [x for x in used if x["free"] is False and not turns(x)]
+        good_ = (free or turns(lic)) and not shut_
+        say("O-LICENCE", "yes" if good_ else "partly", f"{len(texts)} licence files: {each}." + ("".join(f" `{x['name']}`: anybody can read and check the code, and {when(x)}." for x in used if turns(x)) + (guide if any(turns(x) for x in used) else "")
+            if good_ else f" The app is under the one most of its source carries, `{name}`" + (". The scan does not know its text." if free is None else ".") + (f" {_list([x['name'] for x in shut_])} {'does' if len(shut_) == 1 else 'do'} not let everybody use the code, now or later." if shut_ else "")))
     elif free is None:
-        say("O-LICENCE", "partly", f"`{name}` is there, and its text is none the scan knows: read whether the Open Source Initiative approved that licence.")
+        say("O-LICENCE", "partly", f"`{name}` is there, and the scan does not know its text: what it lets others do was not decided.")
     elif free:
         say("O-LICENCE", "yes", f"`{name}` is {title}, an open source licence.")
+    elif turns(lic):
+        say("O-LICENCE", "yes", f"`{name}` is {title}: anybody can read and check the code, and {when(lic)}.{guide}")
     else:
-        say("O-LICENCE", "partly", f"`{name}` is {title}: the source can be read, and it is no licence the Open Source Initiative approved.{later or ' One that converts later counts from the day it converts.'}")
+        say("O-LICENCE", "partly", f"`{name}` is {title}: the source can be read, and not everybody may use it, now or later.")
     bare = [p for p, m in files.items() if not m["license"]]
     shut = {p: m["license"] for p, m in files.items() if m["license"] and CLOSED.match(m["license"].strip())}
-    other = {p: m["license"] for p, m in files.items() if m["license"] and p not in shut and not open_licence(m["license"])}
+    other = {p: m["license"] for p, m in files.items() if m["license"] and p not in shut and not open_licence(m["license"]) and family(m["license"]) != CONVERTS}
     shown = lambda d: ", ".join(f"`{p}` ({v})" for p, v in list(d.items())[:4])
-    turns = next((x for x in texts if x["change"] and any(family(v) == x["title"] for v in other.values())), None)
-    after = (f" `{turns['name']}` names a change date ({turns['change']})" + (f" and the licence those files come under then ({turns['becomes']})" if turns["becomes"] else "") + ".") if turns else ""
     if shut:
         say("O-FILES", "no", f"{len(shut)} of {_n(len(files), 'file')} gives nobody the right to use it: {shown(shut)}.")
     elif other:
-        say("O-FILES", "partly", f"{len(other)} of {_n(len(files), 'file')} {'names' if len(other) == 1 else 'name'} a licence that is not open source: {shown(other)}.{after}")
+        say("O-FILES", "partly", f"{len(other)} of {_n(len(files), 'file')} {'names' if len(other) == 1 else 'name'} a licence that does not let everybody use the code, now or later: {shown(other)}.")
     elif bare:
         say("O-FILES", "partly", f"{len(bare)} of {_n(len(files), 'file')} names no licence: {_list(bare, 4)}.")
+    elif len(carried) > 1:
+        say("O-FILES", "yes", f"{_n(len(files), 'file')}: {', '.join(f'{n} under {k}' for k, n in sorted(carried.items(), key=lambda x: (-x[1], x[0])))}.")
     else:
         say("O-FILES", "yes", f"{_n(len(files), 'file')}, all under {', '.join(sorted({m['license'] for m in files.values()}))}.")
-    if site["yes"]:
-        say("O-PARTS", "yes", "The builder declares no part that a user needs besides the contracts, and their source is here.")
-    else:
-        say("O-PARTS", "unknown", "The parts outside the contracts are not declared yet." if site["yes"] is None else
-            f"A user needs {', '.join(site['because'])}: say whether its source is published, and under which licence.")
-    if site["yes"] is not None:
-        A["O-PARTS"]["from"] = "builder"                               # read from the list of the parts the builder wrote
-    say("O-PUBLIC", "unknown", "No contract shows where its source is published, or the address it runs at.")
+    open_ = public.run(project, list(files))                 # what a visitor with no account saw, against the files as they are now
+    say("O-REPO", open_["answer"], open_["text"])
     say("O-BUILD", "yes", f"The contracts were built here from the files of this folder: {index['how']}.")
-    public = [fns[str(i)] for i in index["entryPoints"] if fns[str(i)]["where"] == "src" and fns[str(i)]["contractKind"] != "interface"]
-    told = [f for f in public if f["natspec"].get("notice") or "@inheritdoc" in (f.get("doc") or "")]
-    mute = [f for f in public if f not in told]
-    say("O-SPEC", "yes" if not mute else "partly" if told else "no", f"{len(told)} of {_n(len(public), 'entry point')} {'says what it does in its own comment' if len(public) == 1 else 'say what they do in their own comment'}."
+    doors = [fns[str(i)] for i in theirs["entryPoints"] if fns[str(i)]["where"] == "src" and fns[str(i)]["contractKind"] != "interface"]
+    told = [f for f in doors if f["natspec"].get("notice") or "@inheritdoc" in (f.get("doc") or "")]
+    mute = [f for f in doors if f not in told]
+    say("O-SPEC", "yes" if not mute else "partly" if told else "no", f"{len(told)} of {_n(len(doors), 'entry point')} {'says what it does in its own comment' if len(doors) == 1 else 'say what they do in their own comment'}."
         + (f" Without one: {_list([f['short'] for f in mute])}." if mute else ""), [f["id"] for f in mute])
 
     # ── privacy ──
     features = privacy_features(index)
     strong, weak = [x for x in features if x["strong"]], [x for x in features if not x["strong"]]
     if strong:
-        say("P-HIDE", "yes", f"Found, by the names in the code: {', '.join(x['title'].lower() for x in features)}. Read what each one hides, and from whom.")
+        say("P-HIDE", "yes", f"Found, by the names in the code: {', '.join(x['title'].lower() for x in features)}. A name says that the feature is there, and not how much it hides.")
     else:
         say("P-HIDE", "no", "No privacy feature was found: everybody can see which address did what, when, and for how much, for good."
             + (f" Also found: {', '.join(x['title'].lower() for x in weak)}, which hides a part, or for a time." if weak else ""))
-    alone = site["yes"] is True                                 # the contracts are all there is, so what they show is everything
-    if lists or ids:
-        say("P-ALL", "partly", f"{_list([w for w, _ in lists + ids])} is read by {_list([e['short'] for _, e in lists + ids])}: read whether it decides who gets the privacy.", [e["fn"] for _, e in lists + ids])
+    if lists:
+        say("P-ALL", "partly", f"{_list([w for w, _ in lists])} is read by {_list([e['short'] for _, e in lists])}. Whether it decides who gets the privacy is not decided by the scan.", [e["fn"] for _, e in lists])
+    elif crowd["answer"] != "yes":
+        say("P-ALL", "unknown", 'The contracts do not treat everybody the same (see "Permissionless"). Whether that decides who gets the privacy is not decided by the scan.', crowd["fns"])
     else:
-        say("P-ALL", "yes" if alone else "unknown", "No list and no identity check was found in the contracts" + (", and the builder declares no other part a user needs." if alone else ". Say the same of the website and the relays, or what they screen."))
+        say("P-ALL", "yes", "No list and no identity check was found in the contracts.")
     keys = [d["name"] for d in index["decls"].values() if d["file"] in files and VIEWKEY.search(d.get("name") or "")] \
         + [f["name"] for f in fns.values() if f["where"] == "src" and VIEWKEY.search(f["name"] or "")]
     if keys:
-        say("P-KEY", "partly", f"{_list(keys)}: by its name, a key that reads what is hidden. Say who holds it.")
+        say("P-KEY", "partly", f"{_list(keys)}: by its name, a key that reads what is hidden. Who holds it is not in the code.")
     elif any(x["id"] == "encrypted" for x in strong):
-        say("P-KEY", "partly", "The amounts are encrypted, so somebody holds the keys that can decrypt them. Say who, and how many of them it takes.")
+        say("P-KEY", "partly", "The amounts are encrypted, so somebody holds the keys that can decrypt them. Who that is, and how many of them it takes, is not in the code.")
     else:
-        say("P-KEY", "unknown", "No key that reads what is hidden was found by its name. A back door in a circuit or in a website is not seen here.")
+        say("P-KEY", "unknown", "No key that reads what is hidden was found by its name. A back door in a circuit is not seen here.")
     say("P-DEFAULT", "unknown", "No contract shows which way a person gets without choosing.")
     say("P-SET", "unknown", "No contract shows what the project publishes about the size of the crowd.")
-    say("P-THIRD", "unknown", "No contract shows what a website, a relay or a node provider learns.")
     by_code("P-PUBLISH", publishes.run(index, dep))
 
     # ── security ──
-    mints = [e for e in gated if re.match(r"^_?(mint|issue)", e["short"].split(".")[-1], re.I)]
-    trust = [f"a key that can send value out ({_list([x['short'] for x in takes])})"] * bool(takes) \
-        + [f"a key that can mint ({_list([e['short'] + ', ' + e['guard'] for e in mints])})"] * bool(mints)
+    # who makes or takes away what people hold is read from what the call writes; a name adds the calls that mint in another contract
+    hands = {(int(h["entry"]), h["is"]): h for h in pw.get("hands") or []}
+    does = lambda what: [e for e in gated if (e["fn"], what) in hands and not hands[(e["fn"], what)]["nobody"]]
+    unnamed_ = [(e, h) for e in gated for h in (hands.get((e["fn"], "makes")), hands.get((e["fn"], "takes"))) if h and h["nobody"]]
+    mints = [e for e in gated if re.match(r"^_?(mint|issue)", e["short"].split(".")[-1], re.I) and (e["fn"], "makes") not in hands] + does("makes")
+    burns = does("takes")
+    robs = burns or [e for e in mints if (hands.get((e["fn"], "makes")) or {}).get("out")]
+    named = lambda es: _list([e["short"] + ", " + e["guard"] for e in es])
+    trust = [f"a key that can send value out ({_list([x['short'] for x in reach])})"] * bool(reach) \
+        + [f"a key that can mint ({named(mints)})"] * bool(mints) + [f"a key that can take away what an address holds ({named(burns)})"] * bool(burns)
+    need = [e for e in opened if any(i["kind"] in e["tags"] for i in outside)]
     if outside:
-        need = [e for e in opened if any(i["kind"] in e["tags"] for i in outside)]
         trust.append(f"{', '.join(i['title'].lower() for i in outside)}, in {_list([e['short'] for e in need] or [p['short'] for i in outside for p in i['places']])}")
         if any(i["kind"] == "signature" for i in outside):
-            trust[-1] += " (read who signs: the user's own signature is nobody to trust)"
-    if trust:
-        say("S-OUTSIDE", "no" if takes else "partly", f"It has to trust {'; '.join(trust)}. Read what each could do to people's funds.",
-            [x["fn"] for x in takes] + [e["fn"] for e in mints] + ([e["fn"] for e in need] if outside else []))
+            trust[-1] += " (whose signature it is was not read: a user's own signature is nobody to trust)"
+    if trust or unsure or unnamed_:
+        say("S-OUTSIDE", "no" if reach or robs else "unknown" if unsure or unnamed_ else "partly", " ".join(([f"It has to trust {'; '.join(trust)}. What {'it' if len(trust) == 1 else 'each'} could do to people's funds at most is not decided by the scan."] if trust else [])
+                + [opens()] * bool(unsure) + [f"Whether `{e['short']}`, which {'adds to' if h['is'] == 'makes' else 'takes from'} what an address holds, is in anybody's hands is not decided: {h['nobody']}." for e, h in unnamed_[:3]]),
+            [x["fn"] for x in reach + unsure] + [e["fn"] for e in mints + burns + need] + [e["fn"] for e, _ in unnamed_])
     else:
-        say("S-OUTSIDE", "yes", "No price feed, no bridge, no signer and no key that can mint or move value was found."
+        say("S-OUTSIDE", "yes", "No price feed, no bridge, no signer and no key that can mint or move people's value was found."
             + (f" Other contracts call it: {_list([c['who'] for c in dep['callers']], 6)}, each a part of the app or a fixed contract of another protocol, and "
                "no address a person holds." if dep.get("callers") else ""))
-    say("S-AGE", "unknown", "Not live yet, or the day is not written down. A security rating waits for the code to run on the chain.")
     by_code("S-LOSS", loss.run(index, dep))
     broken, to_read = answered.waiting(checks["hits"], checks["asks"])
     to_read = to_read + [h for h in checks["hits"] + checks["asks"] if h["sev"] == "look" and answered.valid(h.get("answer"), "issue")]
-    say("S-CHECKS", "no" if broken else "partly" if to_read else "yes",
-        f"{_n(len(broken), 'place breaks', 'places break')} a rule and {_n(len(to_read), 'question waits', 'questions wait')} to be read." if broken or to_read else
+    # a broken rule with a written reason is still a broken rule: it is named here for as long as the code breaks it
+    kept = [h for h in checks["hits"] if answered.excused(h)]
+    told_kept = f" {_n(len(kept), 'place breaks', 'places break')} a rule and {'has' if len(kept) == 1 else 'have'} a written reason: " + _list([f"{h['rule']} {h['short'] or h['contract'] or h['file']}" for h in kept], 6) + "." if kept else ""
+    say("S-CHECKS", "no" if broken else "partly" if to_read or kept else "yes",
+        ((f"{_n(len(broken), 'place breaks', 'places break')} a rule and {_n(len(to_read), 'question waits', 'questions wait')} to be read." if broken or to_read else
+          f"{checks['summary']['rulesRun']} rules ran, and nothing waits to be read.") + told_kept) if broken or to_read or kept else
         f"{checks['summary']['rulesRun']} rules ran and none stands open. A scan finds patterns; it does not prove that no bug is there.",
-        [h.get("fn") for h in broken + to_read])
+        [h.get("fn") for h in broken + to_read + kept])
     unreached = [e for e in changing if not fns[str(e["fn"])].get("tests")]
     say("S-TESTS", "yes" if not unreached else "no" if len(unreached) == len(changing) else "partly",
         ("No function changes state." if not changing else f"A test reaches the {_changing(len(changing))}." if len(changing) == 1 else f"A test reaches each of the {_changing(len(changing))}.") if not unreached else
         f"No test was found to reach {len(unreached)} of {_changing(len(changing))}: {_list([e['short'] for e in unreached])}."
-        + (" A `receive` or a fallback is also reached by a plain transfer, or a raw call, to an address the scan cannot tie to its contract: for "
-           + _list([e["short"] for e in unreached if fns[str(e["fn"])]["kind"] in ("receive", "fallback")]) + ", read the tests."
+        + (" A `receive` or a fallback is also reached by a plain transfer, or a raw call, to an address the scan cannot tie to its contract, so a test "
+           "can reach " + _list([e["short"] for e in unreached if fns[str(e["fn"])]["kind"] in ("receive", "fallback")]) + " without being seen here."
            if any(fns[str(e["fn"])]["kind"] in ("receive", "fallback") for e in unreached) else ""), [e["fn"] for e in unreached])
-    fpath = project.doc("findings")
-    ledger = next((x for x in docs["expected"] if x["path"] == fpath), None)
-    openf = docs["findings"]["open"]
-    if openf:
-        grave = [f for f in openf if re.search(r"critical|high", str(f.get("severity", "")), re.I)]
-        say("S-AUDIT", "no" if grave else "partly", f"{_n(len(openf), 'finding')} open: {', '.join(str(f.get('id', '')) + ' ' + str(f.get('title', '')) for f in openf[:3])}.")
-    elif not ledger or not ledger["exists"] or ledger["placeholders"]:
-        say("S-AUDIT", "unknown", f"No audit is recorded in `{fpath}`: an empty list says nothing about the code.")
-    else:
-        say("S-AUDIT", "partly", f"`{fpath}` records an audit and no open finding. Only the builder can say whether somebody who did not write "
-            "the code audited it, and at which commit.")
+    ledger = folder.run(project, docs, lists_)["audit"]         # from the ledger, the audit's own lists and the reports in the folder
+    A["S-AUDIT"] = {"answer": ledger["answer"], "text": ledger["text"], "fns": [], "from": "folder", "proof": {k: ledger[k] for k in ("from", "decided", "says", "lines")}}
     owed = roadmap["summary"].get("scheduledOwed", 0)
     say("S-FORKS", "partly" if owed else "yes", f"{_n(owed, 'scheduled change touches', 'scheduled changes touch')} the code and {'has' if owed == 1 else 'have'} no answer yet." if owed else
         "No scheduled change of Ethereum that touches the code is without an answer.")
 
-    # ── what the folder shows: five questions whose answer is in a file of the project, never in a contract ──
-    # The folder's reading takes the place of "not known" and of nothing else, and it never says yes. Each answer keeps the
-    # files it rests on, and the one line a person confirms where a file cannot say the rest.
-    fold = folder.run(project)
-    left = folder.undeclared(fold["facts"], dep.get("declared"))
-    for key, a in fold["answers"].items():
-        mine = A[key]["answer"] == "unknown" and not A[key].get("items")
-        if mine:
-            A[key].update(answer=a["answer"], text=a["text"])
-        elif A[key]["answer"] == "unknown":                             # the code said what it could not follow: the folder's reading stands beside it
-            A[key]["text"] += " " + a["text"]
-        elif left and key in ("C-SITE", "O-PARTS") and A[key]["answer"] == "yes" and A[key].get("from") == "builder":
-            # the builder's list says that a user needs nothing else, and the folder holds a part the list leaves out
-            mine = True
-            A[key].update(answer="unknown", text="The builder's list of the parts outside the contracts leaves out "
-                          + _list([f"{x['title']} (`{x['signs'][0]['file']}`)" for x in left], 3) + f", which this folder holds. {a['text']}")
-        mine and A[key].update({"from": "folder"})
-        # the line to confirm is offered where a person's word can still change the answer, and nowhere else
-        asks = mine or (key == "S-AUDIT" and not openf) or (key == "C-SITE" and A[key]["answer"] != "yes" and site["yes"] is None)
-        seen = {k: a[k] for k in ("from", "decided", "says", "lines", "stuck") if k in a}
-        A[key].update(confirm=a.get("confirm") if asks else None, ask=bool(a.get("ask")) and asks, **({"folder": seen} if A[key].get("proof") and not mine else {"proof": seen}))
-
-    # ── the builder's answers, only where a scan cannot decide ──
+    # ── the written answers: they decide what the scan could not, and never cover what it shows ──
     known = {q["id"]: q for p in know["properties"] for q in p["questions"]}
-    may = lambda key: known[key]["judged"] and not (key == "S-AUDIT" and openf)
+    may = lambda key: known[key]["judged"]
     refused = []
 
-    def told_by(key, answer, text, who="builder"):
-        A[key].update(scan=A[key]["answer"], scanText=A[key]["text"], answer=answer, text=text, said=True, confirm=None, ask=False,
-                      scanFrom=A[key].get("from") or FROM.get(key, "code"), **{"from": who})
+    def taken(key, answer, text, who, lines):
+        """The written answer becomes the answer of the page. What the scan says stays beside it."""
+        A[key].update(scan=A[key]["answer"], scanText=A[key]["text"], scanFrom=A[key].get("from") or FROM.get(key, "code"), answer=answer, text=text, said=True, lines=lines, **{"from": who})
+
+    own = {project.doc(k) for k in compiler.DOCUMENTS}
+    ours = lambda file: file in own or file.startswith((project.doc("firms").rstrip("/") + "/", ".forkproof/")) or file.endswith((".sol", ".vy"))
+
+    def covers(key, answer, lines, wrong, why):
+        """Why a written answer may not take the place of the scan's: one sentence, or "" when it may."""
+        scan, shows = A[key]["answer"], "folder" if key == "S-AUDIT" else "code"
+        gone = f"It is better than what the {shows} shows, and it names {'a line that is' if len(wrong) == 1 else 'lines that are'} not in the project: {', '.join(f'`{x}`' for x in wrong)}." if wrong else ""
+        if key == "S-AUDIT" and answer != "no" and RANK[answer] > RANK.get(scan, 0):
+            if ledger["fixed"]:
+                return f"It is better than what the folder shows: {ledger['fixed']}."
+            if answer == "yes":
+                named = any(not ours(x["file"]) for x in lines) or re.search(r"https://[\w\-]+(\.[\w\-]+)+/\S+", why)
+                return gone or ("" if named else "It is better than what the folder shows, and it names no report by somebody outside the project: neither a file of this folder nor a web address.")
+        if answer == "yes" and A[key].get("proved"):
+            return f"It is better than what the code shows: a key can stop {A[key]['proved']}. A written answer changes nothing in the code: this answer changes when the code does."
+        if scan == "unknown" and answer == "yes" and key not in NO_LINE and not lines:
+            return gone or f"The {shows} decides nothing here, and it does not say which lines of the project were read to decide it."
+        if scan == "unknown" or RANK[answer] <= RANK[scan]:
+            return ""
+        if scan == "no" and key not in NOT_SEEN:
+            return "The code can be replaced, and no promise changes that. Only a delay in front of every change does, when a contract enforces it." if key == "C-UPGRADE" else \
+                "It is better than what the code shows. A written answer changes nothing in the code: this answer changes when the code does."
+        return gone or ("" if lines else f"It is better than what the {shows} shows, and it does not say which lines of the project were read.")
 
     for key, v in said.items():
         answer, why = str(v.get("answer", "")).lower(), str(v.get("why", "")).strip()
-        if not answer and not why and not v.get("since") and not v.get("days"):
-            continue                                            # the line `init.py` writes: a question still open
+        if key in RETIRED or not answer and not why and not v.get("days"):
+            continue                                            # a question that is gone, or the empty line a file is made with
         if key not in known:
             refused.append(f"`{key}` is no question of this page")
-        elif not may(key):
+            continue
+        if not may(key):
             refused.append(f"`{key}` is decided by the code or the documents, not by an answer")
-        elif key == "S-AGE":
-            since = _day(v.get("since"))
-            if not since or not _reason(v):
-                refused.append("`S-AGE` needs `since`, a past day written like 2026-03-01, and in `why` the address and the network where it runs")
-            else:
-                age = (datetime.date.today() - since).days
-                told_by(key, "no" if age < limits["young_days"] else "partly" if age < limits["aged_days"] else "yes",
-                        f"{_n(age, 'day')} with no critical change, since {since.isoformat()}. {why}", origin.written(v))
-        elif key == "C-UPGRADE" and days:
-            told_by(key, "yes" if days >= limits["notice_days"] else "partly", f"Every change waits {_n(days, 'day')}. {why}", origin.written(v))
-        elif key == "C-UPGRADE" and up["sure"]:
-            refused.append("`C-UPGRADE`: the code can be replaced, and no promise changes that. Only a delay in front of every change does: write how many `days` it is, and in `why` the contract that enforces it")
-        elif answer not in ("yes", "partly", "no") or not _reason(v):
+            continue
+        lines, wrong = read_lines(project, v.get("lines"))
+        if key == "C-UPGRADE" and days:
+            taken(key, "yes" if days >= limits["notice_days"] else "partly", f"Every change waits {_n(days, 'day')}. {why}", origin.written(v), lines)
+        elif key == "C-UPGRADE" and waits_for and RANK.get(A[key]["answer"], 0) < 2:
+            A[key]["other"] = {"answer": answer if answer in RANK else "yes" if waits_for >= limits["notice_days"] else "partly", "text": why, "from": origin.written(v), "lines": lines,
+                               "why": f"It says that every change waits {_n(waits_for, 'day')}, and it names no line of the project that shows what enforces the wait (the timelock, or the script that hands it the key)."}
+        elif answer not in RANK or not _reason(v):
             refused.append(f"`{key}` needs an `answer` of yes, partly or no, and its reason in `why`")
         else:
-            told_by(key, answer, why, origin.written(v))        # `by` in the file names an AI that read the place; without it, the builder
+            cover = covers(key, answer, lines, wrong, why)
+            if cover:
+                A[key]["other"] = {"answer": answer, "text": why, "from": origin.written(v), "lines": lines, "why": cover}
+            else:
+                taken(key, answer, why, origin.written(v), lines)   # `by` in the file names an AI that read the place; without it, the builder
+                refused += [f"`{key}` names lines that are not in the project: {', '.join(f'`{x}`' for x in wrong)}"] if wrong else []
 
     private = A["P-HIDE"]["answer"] != "no"
     titles = {x["id"]: x["title"] for x in know["ratings"]}
@@ -620,7 +728,7 @@ def run(index, project, dep, checks, docs, roadmap):
         qs = []
         for q in p["questions"]:
             if q.get("ifPrivate") and not private:              # asked only of an app that hides something
-                if A[q["id"]].get("said"):
+                if A[q["id"]].get("said") or A[q["id"]].get("other"):
                     refused.append(f"`{q['id']}` is asked only of an app that hides something, and `P-HIDE` is answered no")
                 continue
             got = A[q["as"]] if q.get("as") else A[q["id"]]     # one fact, asked of two properties
@@ -648,4 +756,4 @@ def run(index, project, dep, checks, docs, roadmap):
     return {"level": level, "of": len(props), "levelTitle": f"{level} of {len(props)}", "line": line, "bad": [p["title"] for p in props if p["rating"] == "bad"],
             "upgradeable": A["C-UPGRADE"]["answer"] == "no", "source": know["source"], "mandate": know["mandate"], "ratings": know["ratings"], "upgradeSays": know["upgrade"]["says"],
             "properties": props, "features": features, "refused": refused, "powers": pw,
-            "share": {"open": len(opened), "of": len(entries), "anyone": len(anyone), "own": len(own), "key": len(gated), "contract": len(machine)}}
+            "share": {"open": len(opened), "of": len(entries), "anyone": len(opened) - len(own), "own": len(own), "key": len(gated), "contract": len(entries) - len(opened) - len(gated)}}

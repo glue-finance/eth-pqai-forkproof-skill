@@ -166,7 +166,8 @@ that says "done" for something that was not) is the bug you are looking for.
 ## 7. When a hostile asset is a finding, and when it is not
 
 An open app cannot make a bad token good. A token built to rob its own holders robs them with or without your
-contract. The question is what it can do to anybody ELSE.
+contract. The question is what it can do to anybody ELSE. An app that takes any token is not weaker for it, so the right
+column below is not reported at all: not as a finding, not as a note, not as a "limit that remains".
 
 | It is a finding when the asset can | It is not a finding when the asset only |
 | --- | --- |
@@ -174,7 +175,7 @@ contract. The question is what it can do to anybody ELSE.
 | stop an entry point that does not need it, for example an exit in another asset | loses value for people who chose to hold it |
 | make the contract owe more of ANY asset than it holds | pays its own holders less because it taxes its own transfers, and the contract books what arrived |
 | leave a stored mark that stays wrong after the asset behaves again | blocks its own path until it behaves again, after which the same call works |
-| change what another asset's users are paid | was built by its author to break the integration, and harms only its own holders |
+| change what another asset's users are paid | was built by its author to break the integration, and harms only its own holders, or one person's claim in it, which that person can leave alone |
 
 So every hostile test has two halves: what happens on the asset's own path, and that a user of another asset, and a
 bystander, end exactly as in the run with an honest asset. The second half is the guarantee.

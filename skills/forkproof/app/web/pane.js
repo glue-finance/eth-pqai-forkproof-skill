@@ -87,7 +87,7 @@ function testsPane(f) {
   const ts = (f.tests || []).map(id => book().byFn.get(id)).filter(Boolean), kinds = grouped(ts, t => t.kind), pe = D.plan.entries.find(x => x.fn === f.id);
   const row = t => `<li>${markDot(onFn(F(t.fn)))}<a href="${testHref(t)}" class="mono">${esc(t.id || t.name)}</a> <span class="small">${ticked(saidOf(t) || t.name)}</span></li>`;
   return `<p class="small">${ts.length ? `${plural(ts.length, "test")} ${ts.length === 1 ? "runs" : "run"} it: ${kinds.map(([k, xs]) => `${xs.length} ${esc(k)}`).join(", ")}.` : f.kind === "constructor" ? "Every test that creates the contract runs it. No call of a test shows it, so none is counted here." : "No test runs it."}</p>
-    ${pe ? `<p class="small"><a href="#/tests/${f.id}">What its tests owe</a>: ${pe.held} held, ${pe.read} to read, ${pe.owed} owed.</p>` : ""}
+    ${pe ? `<p class="small"><a href="#/tests/${f.id}">What its tests owe</a>: ${pe.held} held, ${pe.read} not decided, ${pe.owed} owed.</p>` : ""}
     ${kinds.map(([k, xs]) => `<h3>${esc(k[0].toUpperCase() + k.slice(1))} <span class="muted small">${xs.length}</span></h3><ul class="test-list">${xs.slice(0, 40).map(row).join("")}</ul>${xs.length > 40 ? `<details class="small"><summary class="muted">${xs.length - 40} more</summary><ul class="test-list">${xs.slice(40, 400).map(row).join("")}</ul>${xs.length > 400 ? `<p class="muted">and ${xs.length - 400} more</p>` : ""}</details>` : ""}`).join("")}`;
 }
 

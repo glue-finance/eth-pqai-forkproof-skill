@@ -1,35 +1,28 @@
 {
-  "about": "A fixture of the self-test: an app with all four properties, once its builder has answered what a scan cannot decide.",
-  "complete": true,
+  "about": "A fixture of the self-test: an app with all four properties, once the questions a scan cannot decide have an answer.",
   "dependencies": [],
   "crops": {
-    "O-PUBLIC": {
-      "answer": "yes",
-      "why": "The source is verified at its address on two public explorers."
-    },
     "P-KEY": {
       "answer": "yes",
-      "why": "No viewing key exists: only the note's owner holds its secret."
+      "why": "No viewing key exists: a withdrawal shows a proof and the mark of the note, and nothing in the contract reads which deposit it was.",
+      "lines": ["src/Shield.sol:36", "src/Shield.sol:37"],
+      "by": "an AI"
     },
     "P-DEFAULT": {
       "answer": "yes",
-      "why": "Every deposit is a note: there is no public way through the app."
+      "why": "Every deposit is a note of the same size: there is no public way through the app.",
+      "lines": ["src/Shield.sol:27"],
+      "by": "an AI"
     },
     "P-SET": {
       "answer": "yes",
-      "why": "The site shows the number of unspent notes, and the README says what stays public."
-    },
-    "P-THIRD": {
-      "answer": "yes",
-      "why": "There is no website and no relay: each user sends their own transaction through a node they choose."
-    },
-    "S-AGE": {
-      "since": "2024-03-01",
-      "why": "Live on mainnet at the address of the README since that day, unchanged."
+      "why": "Every deposit adds one note and logs it, so anybody can count the notes that hide a withdrawal.",
+      "lines": [{ "file": "src/Shield.sol", "line": 29, "says": "one event for each note" }],
+      "by": "an AI"
     },
     "S-AUDIT": {
       "answer": "yes",
-      "why": "Audited at the deployed commit by a firm that wrote none of it; the report is public."
+      "why": "A firm that wrote none of the code read this version of it and left no finding open: https://firm.invalid/reports/shield.pdf"
     }
   }
 }

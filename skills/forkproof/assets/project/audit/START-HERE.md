@@ -42,4 +42,5 @@ test that shows it on the commit in scope; and who loses what. Do not open a pub
 somebody's money is.
 
 What happens then: each report gets an entry in [`FINDINGS.md`](FINDINGS.md), with a test that proves the harm and a test of
-the promise. You are told the outcome: fixed, accepted with its reason, or not reproducible with the reason why.
+the promise. You are told the outcome: fixed, accepted with its reason, or not reproducible with the reason why. An accepted
+finding stays in that file, with how bad it is.

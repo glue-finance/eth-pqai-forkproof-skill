@@ -21,10 +21,19 @@ const hasPart = (d, part) => part.split(".").reduce((x, k) => (x == null ? x : x
 /* a review lacks a part because the version that made it did not have it yet */
 const tooOld = (d, part) => !!d && !hasPart(d, part) && !!madeWith(d) && vCmp(madeWith(d), sinceOf(part)) < 0;
 /* what a review cannot have, by this app's record: the parts of every version after the one that made it */
-const cameLater = d => ours().record.filter(v => vCmp(v.version, madeWith(d)) > 0).flatMap(v => v.adds.map(a => Object.assign({ version: v.version }, a)));
+const cameLater = d => ours().record.filter(v => vCmp(v.version, madeWith(d)) > 0).flatMap(v => v.adds.filter(a => !a.gone).map(a => Object.assign({ version: v.version }, a)));
+/* questions of CROPS that older versions asked about a website, a server or a deployment. Forkproof reviews the contracts of a
+   folder, so it asks none of them any more: a review that still holds one shows it as such, and says nothing about how to raise it */
+const RETIRED_QUESTIONS = ["C-SITE", "O-PARTS", "P-THIRD", "O-PUBLIC", "S-AGE"];
 /* a review written by an older version lacks the lists the pages learned to show since. Each is given empty, so that a page
-   draws what the review has and never stops at what it has not */
+   draws what the review has and never stops at what it has not. What it holds and no page shows any more (1.2.0 to 1.3.0
+   prepared sentences for a person to confirm: `say`, and `confirm` on a question) is left out */
 function olderShape(d) {
+  if (d) delete d.say;
+  for (const p of (d && d.crops && d.crops.properties) || []) for (const q of p.questions || []) {
+    delete q.confirm; delete q.ask;
+    if (RETIRED_QUESTIONS.includes(q.id)) q.retired = true;
+  }
   const g = d && d.gas;
   if (g) {
     for (const k of ["reads", "unsure", "foreign", "series"]) if (!Array.isArray(g[k])) g[k] = [];
@@ -47,7 +56,7 @@ const cmdLine = text => `<span class="copy"><code>${esc(text)}</code><button typ
 function laterPage(m, sign, title, part) {
   const since = sinceOf(part), who = D.of ? esc(D.of.name) : "this project", made = madeWith(D);
   const why = tooOld(D, part)
-    ? `<b>This page came with Forkproof ${esc(since)}.</b><p>The review of ${who} was made with Forkproof ${esc(made)}, so it has nothing to show here. ${D.of ? "It fills when that project writes its review again with a newer Forkproof." : "Write the review again with this version and it fills."}</p>`
+    ? `<b>This page came with Forkproof ${esc(since)}.</b><p>The review of ${who} was made with Forkproof ${esc(made)}, so it has nothing to show here. ${D.of ? "It fills when that project writes its review again with a newer Forkproof." : "It fills when the review is written again with this version."}</p>`
     : `<b>The review of ${who} holds nothing for this page.</b><p>It was made with Forkproof ${esc(made || "of a version it does not say")}, which writes this part. The review may have been written or changed by hand.</p>`;
   m.innerHTML = `<div class="page">${sectionTitle(sign, title)}<div class="notice version-note">${icon("version", 20)}<div>${why}<a href="#/version">What each version added</a></div></div></div>`;
 }
@@ -134,8 +143,8 @@ function pageVersion(parts, m) {
     return `<tr class="click" data-href="#/compare/${esc(o.id)}"><td>${esc(o.name)}<br><span class="small muted">${esc(o.who)}</span></td><td class="mono">${esc(o.version || "not said")}</td><td>${!o.version ? st("quiet", "-", "not said") : !way ? st("good", OKG, "the same version") : way < 0 ? st("warning", "?", "older: some pages are not in it") : st("serious", "!", "newer: update this app")}</td></tr>`;
   }).join("")}</tbody></table></div>` : "";
   const record = v.record.slice().reverse().map(r => `<li class="${r.version === v.app ? "on" : ""}"><div class="version-head"><b>Forkproof ${esc(r.version)}</b><span>${esc(longDay(r.date))}</span>${r.version === v.app ? st("good", OKG, "this app") : ""}${r.version === p.version && v.state !== "same" ? st("warning", "?", "this project") : ""}</div>
-    ${r.adds.length ? `<p class="small muted">Added to a review:</p><ul>${r.adds.map(a => `<li>${esc(a.what)}</li>`).join("")}</ul>` : `<p class="small muted">The first version: the code, the map, the audit checks, the auditors' lists, CROPS, the coming forks, gas, the tests and the documents.</p>`}
-    ${r.once.length ? `<p class="small muted">${plural(r.once.length, "thing")} to do once in a project that comes from an older version.</p>` : ""}</li>`).join("");
+    ${r.adds.length ? `<p class="small muted">Added to a review:</p><ul>${r.adds.map(a => `<li>${esc(a.what)}${a.gone ? ` <span class="muted">(taken out in ${esc(a.gone)})</span>` : ""}</li>`).join("")}</ul>` : `<p class="small muted">The first version: the code, the map, the audit checks, the auditors' lists, CROPS, the coming forks, gas, the tests and the documents.</p>`}
+    ${r.once.filter(o => !o.gone).length ? `<p class="small muted">${plural(r.once.filter(o => !o.gone).length, "thing")} to do once in a project that comes from an older version.</p>` : ""}</li>`).join("");
   m.innerHTML = `<div class="page version">${sectionTitle("version", "Versions")}
     <p class="lead">Which Forkproof wrote what is on the screen. A project says its version in a small file, the stamp. The app reads a project of any older version as that version wrote it, and says here what is left to do once.</p>
     ${cards}${body}${theirs}${open}

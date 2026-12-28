@@ -101,7 +101,7 @@ function mixLive() {
       <div class="mix-sum"><span></span><span>${plural(calls, "transaction")} together</span><span class="small muted">${n0(sum("regular"))} to run, ${n0(sum("state"))} for new state${sum("refund") ? `, ${n0(sum("refund"))} given back` : ""}</span><b>${priced(total)}${HEAT.unit === "gas" ? "" : `<small>${n0(total)} gas</small>`}</b><span></span></div></div>
       <div class="legend"><span><i class="sw run2"></i>running the calls</span><span><i class="sw made2"></i>state that stays</span></div><div class="toolbar"><button type="button" data-mix-empty>Start again</button></div>`
       : `<p class="small muted" style="margin:0">Nothing is in it. ${mx.scenarios.length ? "Pick a ready-made one, or click" : "Click"} a cell above and put it in.</p>`}
-    ${mx.scenarios.length ? "" : `<p class="small muted" style="margin:12px 0 0">Ready-made scenarios are read from <span class="mono">${esc(mx.file)}</span>. ${mx.exists ? "It has none." : "The project has no such file yet."} One looks like this: <span class="mono">{"scenarios": [{"name": "A first day", "why": "...", "items": [["${esc(gasKey(heatRows()[0].rows[0]))}", 3]]}]}</span></p>`}
+    ${mx.scenarios.length ? "" : `<p class="small muted" style="margin:12px 0 0">Ready-made scenarios are read from <span class="mono">${esc(mx.file)}</span>. ${mx.exists ? "It has none." : "The project has no such file yet."}</p>`}
     ${mx.missing.length ? `<div class="notice bad">${mx.missing.map(esc).join("<br>")}</div>` : ""}`;
 }
 
@@ -133,7 +133,7 @@ function whatIfAt(s, n, most) {
   const line = (a, b, cls) => `<path class="${cls}" d="M${x(a)} ${y(onLine(s.points, a, "paid")[0])}L${x(b)} ${y(onLine(s.points, b, "paid")[0])}"/>`;
   return `<div class="what-if-say"><b>${priced(paid)}${HEAT.unit === "gas" ? " gas" : ""}</b>${st(...HOW[how])}<span class="small">${few(100 * regular / ONE_TX, 1)}% of what one transaction may use</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`From ${n0(first.r.paid)} gas at ${first.n} to ${n0(last.r.paid)} gas at ${last.n}`)}"><path class="base" d="M${P} ${H - P}H${W - P}"/>${line(0, first.n, "guess")}${s.points.slice(1).map((p, i) => line(s.points[i].n, p.n, "known")).join("")}${line(last.n, most, "guess")}${s.points.map(p => `<circle cx="${x(p.n)}" cy="${y(p.r.paid)}" r="4"${tipOf(`${p.n}: ${n0(p.r.paid)} gas, measured (${p.r.id})`)}/>`).join("")}<path class="now" d="M${x(n)} ${P}V${H - P}"/></svg>
-    <p class="small muted">Measured at ${s.points.map(p => n0(p.n)).join(", ")}. ${Math.abs(each) < 1 ? "The size does not change what it costs." : `Between the last two, one more costs ${n0(each)} gas.`}${fits && fits > last.n ? ` On that line, about ${n0(fits)} would fit in one transaction: measure it before you rely on it.` : ""}</p>`;
+    <p class="small muted">Measured at ${s.points.map(p => n0(p.n)).join(", ")}. ${Math.abs(each) < 1 ? "The size does not change what it costs." : `Between the last two, one more costs ${n0(each)} gas.`}${fits && fits > last.n ? ` On that line, about ${n0(fits)} would fit in one transaction. That number is worked out, not measured.` : ""}</p>`;
 }
 
 /* ── the three parts on the page, and what the reader does with them ── */

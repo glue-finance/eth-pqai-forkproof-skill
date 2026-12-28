@@ -50,7 +50,6 @@ const upTo = (a, b, say = kGas) => (say(a) === say(b) ? say(a) : `${say(a)}\u201
 /* against one call: "62%", "245\u2013664%", "38\u2013110x" */
 const spanOf = (a, b, of) => (b >= 10 * of ? `${upTo(a / of, b / of, x => (x < 10 ? x.toFixed(1) : n0(x)))}x` : `${upTo(pctOf(a, of), pctOf(b, of), n0)}%`);
 const GAS_FILE = ".forkproof/gas.json";
-const gasTie = (name, says) => `<span class="mono">${esc(JSON.stringify({ functions: { [name]: says } }))}</span>`;
 const gasNames = (xs, most = 4) => xs.slice(0, most).join(", ") + (xs.length > most ? ` and ${xs.length - most} more` : "");
 /* what a row says of how its call ended, when that is not that it landed */
 const gasEnd = r => (r.outcome === "refused" ? "a call that was refused" : r.outcome === "unknown" ? "the row does not say whether this call landed" : "");
@@ -104,15 +103,15 @@ function gasRoad(f) {
 }
 /* why a function has no figure: only calls that were refused, a row that may be another contract's, or no row at all */
 const gasMaybe = f => D.gas.unsure.filter(u => u.ids.includes(f.id)).map(u => `\u201c${`${u.row.id} ${u.row.what}`.trim()}\u201d`);
-const gasWhyNone = f => (gasMaybe(f).length ? `${gasNames(gasMaybe(f))} may measure it, and several functions have this name, so ${gasMaybe(f).length === 1 ? "the row counts" : "these rows count"} for none until ${gasMaybe(f).length === 1 ? "it names" : "they name"} the contract, and the parameter types when one contract has the name twice.` : (f.rows.amsterdam || []).length ? `Its ${plural(f.rows.amsterdam.length, "measured call was", "measured calls were")} refused, so what a call that lands costs is not known.` : "No row of the gas ledger begins with its name, and the project ties none to it, so there is no figure.");
+const gasWhyNone = f => (gasMaybe(f).length ? `${gasNames(gasMaybe(f))} may measure it. Several functions have this name, and ${gasMaybe(f).length === 1 ? "the row does not say which one it means, so it counts" : "these rows do not say which one they mean, so they count"} for none.` : (f.rows.amsterdam || []).length ? `Its ${plural(f.rows.amsterdam.length, "measured call was", "measured calls were")} refused, so what a call that lands costs is not known.` : "No row of the gas ledger begins with its name, and the project ties none to it, so there is no figure.");
 function gasCard(f, step) {
   const g = gasSpan(f, step), at = gasAt(f, step), marks = gasMarks(step), rows = f.rows.amsterdam || [], calls = f.calls.amsterdam;
-  if (!g) return `<section class="card gas-card empty" id="gas-${f.id}"><header><h3>${fnLink(f.id, f.name)}</h3>${st("quiet", "-", "not measured")}</header><p class="small muted">${esc(gasWhyNone(f))}${gasMaybe(f).length ? "" : ' Write a test in <span class="mono">test/gas/</span> whose line begins with its name.'}</p></section>`;
+  if (!g) return `<section class="card gas-card empty" id="gas-${f.id}"><header><h3>${fnLink(f.id, f.name)}</h3>${st("quiet", "-", "not measured")}</header><p class="small muted">${esc(gasWhyNone(f))}${gasMaybe(f).length ? "" : ' A test in <span class="mono">test/gas/</span> whose line begins with its name gives it a figure.'}</p></section>`;
   const max = Math.max(1, ...rows.map(r => r.paid)), untold = gasEnd(g.low);
   const what = at.from === "tests" ? "The middle one of the calls the tests make. The gas tests do not measure it yet." : !g.one ? `${g.n} situations measured. The cheapest: ${esc(g.low.what)}. The dearest: ${esc(g.high.what)}. The project does not say which one is usual`
     : g.n > 1 ? `${g.n} situations measured, all at this figure` : `${esc(g.low.what)}${at.pick === "named" ? ". The project names it as the usual call" : ""}`;
   return `<section class="card gas-card" id="gas-${f.id}"><header><h3>${fnLink(f.id, f.name)}</h3><span class="small muted">${f.open ? "anyone may call it" : `only ${esc(guardText(F(f.id)))}`}</span><strong>${upTo(g.low.paid, g.high.paid, n0)} <small>gas</small></strong></header>
-    <p class="small muted gas-what">${what}${untold ? `. Read it with care: ${untold}` : ""}${at.worked ? `${at.from === "tests" ? " " : ". "}Worked out, not measured` : ""}</p>
+    <p class="small muted gas-what">${what}${untold ? `. Not sure: ${untold}` : ""}${at.worked ? `${at.from === "tests" ? " " : ". "}Worked out, not measured` : ""}</p>
     <div class="gas-dials">${marks.map(m => gasDial(m, g)).join("")}</div>
     ${gasRoad(f)}
     ${rows.length > 1 || calls ? `<details class="fold"><summary>${rows.length ? plural(rows.length, "situation") + " measured" : "The tests' own calls"}</summary><div class="body">${rows.length ? gasBars(rows, max) : ""}
@@ -130,9 +129,9 @@ function gasInside() {
   const xs = D.gas.functions.filter(f => f.inside).sort(gasFirst);
   if (!xs.length) return "";
   const what = f => {
-    const { rows, maybe } = f.inside, name = F(f.id) ? F(f.id).short : f.short;
-    const asks = maybe.length ? `<p class="small">Does ${maybe.length === 1 ? "this row" : "any of these rows"} measure ${rows.length ? "another" : "a"} call it runs in? ${esc(gasNames(maybe.map(r => `\u201c${r.id} ${r.what}\u201d`), 3))}. If so, write it in <span class="mono">${GAS_FILE}</span>, with every other row that does: ${gasTie(name, { inside: [`${maybe[0].id} ${maybe[0].what}`] })}</p>` : "";
-    return (rows.length ? `<p class="small">${rows.length === 1 ? "The measured call it runs in costs" : `The ${n0(rows.length)} measured calls it runs in cost`} <b>${upTo(Math.min(...rows.map(r => r.paid)), Math.max(...rows.map(r => r.paid)), n0)}</b> gas, its own work included.</p><details class="fold"><summary>${plural(rows.length, "call")} it runs in</summary><div class="body">${gasBars(rows)}</div></details>` : "") + asks;
+    const { rows, maybe } = f.inside;
+    const open = maybe.length ? `<p class="small muted">Not decided: whether ${maybe.length === 1 ? "this row measures" : "any of these rows measures"} ${rows.length ? "another" : "a"} call it runs in. ${esc(gasNames(maybe.map(r => `\u201c${r.id} ${r.what}\u201d`), 3))}. The gas log does not say it, so ${maybe.length === 1 ? "the row is" : "they are"} not counted here.</p>` : "";
+    return (rows.length ? `<p class="small">${rows.length === 1 ? "The measured call it runs in costs" : `The ${n0(rows.length)} measured calls it runs in cost`} <b>${upTo(Math.min(...rows.map(r => r.paid)), Math.max(...rows.map(r => r.paid)), n0)}</b> gas, its own work included.</p><details class="fold"><summary>${plural(rows.length, "call")} it runs in</summary><div class="body">${gasBars(rows)}</div></details>` : "") + open;
   };
   return `<h2>What runs inside another call</h2><p class="lead">Nobody calls these functions by their name. Each one runs inside a call sent to something else, or when the coin or a call the contract does not know arrives. The gas of that call holds the gas of the function, so none of them owes a figure of its own.</p>
     ${longList({ id: "gas-inside", rows: xs, first: 2, few: 4, noun: ["function", "functions"], text: f => `${f.short} ${f.inside.why}`, key: f => f.id, wrap: ['<div class="grid gas-grid">', "</div>"],
@@ -145,18 +144,18 @@ function gasReads() {
     ${own.length ? `<div class="card"><p class="small muted" style="margin-top:0">Measured by the gas tests, each one as a transaction of its own: the figure holds at least the 15,000 gas a transaction pays before any code runs (EIP-2780). A contract that makes the read inside its own call pays less.</p>${longBars({ id: "gas-reads", noun: ["read", "reads"], wrap: BARE_BARS, rows: own.flatMap(r => r.rows.map(x => ({ html: `<span class="mono">${esc(r.short)}</span> <small class="muted">${esc(x.what)}</small>`, value: x.paid, show: n0(x.paid), cls: "tone", href: ask(r), tip: `${x.id ? `${x.id}: ` : ""}${n0(x.regular)} to run` }))).sort((a, b) => b.value - a.value) })}</div>` : ""}
     ${asked.length ? `<div class="card"><p class="small muted" style="margin-top:0">What a read added to the contract that made it, in the tests' own calls: the middle one of them.</p>${longBars({ id: "gas-asked", noun: ["read", "reads"], wrap: BARE_BARS, rows: asked.map(r => ({ label: r.name, value: r.calls.median, show: n0(r.calls.median), cls: "tone", href: ask(r), tip: `the middle one of ${n0(r.calls.calls)} calls in the tests` })).sort((a, b) => b.value - a.value) })}</div>` : ""}`;
 }
-/* rows that begin with a name several contracts have: the page does not choose, it asks */
+/* rows that begin with a name several contracts have: the page does not choose, and says so */
 function gasUnsure() {
   const xs = D.gas.unsure;
   if (!xs.length) return "";
-  return `<div class="notice" id="gas-unsure"><b>${plural(xs.length, "row counts", "rows count")} for no function, because several functions have the name ${xs.length === 1 ? "it begins" : "they begin"} with.</b> Begin the row's text with the contract's name, and write the parameter types after the function's when one contract has the name twice (<span class="mono">deposit(uint256)</span>). For example <span class="mono">${esc(`${xs[0].names[0].split(" ")[0]}, ${xs[0].row.what.replace(/^(read|view)\s+/, "").replace(/^[\w$.]+(\([^()]*\))?[,:]?\s*/, "") || "the usual call"}`)}</span>.
-    ${longList({ id: "gas-unsure", rows: xs, first: 6, noun: ["row", "rows"], wrap: ["<ul>", "</ul>"], row: u => `<li>\u201c${esc(`${u.row.id} ${u.row.what}`.trim())}\u201d, ${n0(u.row.paid)} gas: is it ${u.names.map(n => `<span class="mono">${esc(n)}</span>`).join(" or ")}?</li>` })}</div>`;
+  return `<div class="notice" id="gas-unsure"><b>${plural(xs.length, "row counts", "rows count")} for no function, because several functions have the name ${xs.length === 1 ? "it begins" : "they begin"} with.</b> A row counts for the function it names in full: the contract's name before the function's, and the parameter types after it when one contract has the name twice.
+    ${longList({ id: "gas-unsure", rows: xs, first: 6, noun: ["row", "rows"], wrap: ["<ul>", "</ul>"], row: u => `<li>\u201c${esc(`${u.row.id} ${u.row.what}`.trim())}\u201d, ${n0(u.row.paid)} gas: ${u.names.map(n => `<span class="mono">${esc(n)}</span>`).join(" or ")}, not decided</li>` })}</div>`;
 }
 /* the rows of no function of the project: what it inherits from a library it did not write, and the rest of the ledger */
 function gasBeside() {
   const g = D.gas, rest = (g.others.amsterdam || []).filter(r => !/^coin transfer\b/.test(r.what));
   return `${g.foreign.length ? `<h2>Functions a library wrote</h2><p class="lead">The project's contracts have these functions, and the code is a library's.</p>${longBars({ id: "gas-foreign", plain: true, noun: ["situation", "situations"], rows: gasBarOf(g.foreign.flatMap(x => x.rows)) })}` : ""}
-    ${rest.length ? `<h2>Beside the functions</h2><p class="lead">Rows whose text begins with no function of the project. If one of them measures a function, tie it to that function in <span class="mono">${GAS_FILE}</span>: ${gasTie("Contract.function", { rows: [`${rest[0].id} ${rest[0].what}`.trim()] })}</p>${longBars({ id: "gas-beside", plain: true, noun: ["row", "rows"], rows: gasBarOf(rest) })}` : ""}`;
+    ${rest.length ? `<h2>Beside the functions</h2><p class="lead">Rows whose text begins with no function of the project, and that the project ties to none in <span class="mono">${GAS_FILE}</span>. They count for no function.</p>${longBars({ id: "gas-beside", plain: true, noun: ["row", "rows"], rows: gasBarOf(rest) })}` : ""}`;
 }
 
 /* one line about a function's gas, for the code page */
@@ -185,7 +184,7 @@ const gasCards = () => longList({ id: "gas-cards", rows: gasDoors().filter(f => 
 function gasRest(xs) {
   const only = xs.filter(f => (f.rows.amsterdam || []).length), maybe = xs.filter(f => gasMaybe(f).length), plain = xs.length - only.length - maybe.filter(f => !only.includes(f)).length;
   return xs.length ? `<section class="card gas-card empty gas-restcard"><header><h3>${plural(xs.length, "function")} not measured</h3></header>
-    <p class="small muted">${plain ? `No row of the gas ledger begins with the name of ${plain === xs.length ? "any of them" : `${plain} of them`}, and the project ties none to ${plain === 1 ? "it" : "them"}, so there is no figure. ` : ""}${maybe.length ? `A row begins with the name of ${esc(gasNames(maybe.map(f => f.name)))} and could be another contract's: the notice above the bars asks which. ` : ""}${only.length ? `Of ${esc(gasNames(only.map(f => f.name)))} only calls that were refused are measured, so what a call that lands costs is not known. ` : ""}A test in <span class="mono">test/gas/</span> whose line begins with a function's name gives it a figure.</p>
+    <p class="small muted">${plain ? `No row of the gas ledger begins with the name of ${plain === xs.length ? "any of them" : `${plain} of them`}, and the project ties none to ${plain === 1 ? "it" : "them"}, so there is no figure. ` : ""}${maybe.length ? `A row begins with the name of ${esc(gasNames(maybe.map(f => f.name)))} and could be another contract's: the notice above the bars names them. ` : ""}${only.length ? `Of ${esc(gasNames(only.map(f => f.name)))} only calls that were refused are measured, so what a call that lands costs is not known. ` : ""}A test in <span class="mono">test/gas/</span> whose line begins with a function's name gives it a figure.</p>
     <div class="chips">${xs.map(f => `<a class="chip mono" id="gas-${f.id}" href="#/fn/${f.id}"${tipOf(`${f.short}: ${f.open ? "anyone may call it" : "only a role may call it"}. ${gasWhyNone(f)}`)}>${esc(f.name)}${f.open ? "" : '<i class="keyed"></i>'}</a>`).join("")}</div></section>` : "";
 }
 
@@ -199,8 +198,8 @@ function pageGas(parts, m) {
   const q = g.quality, marks = gasMarks("amsterdam");
   if (!measured.length) {
     m.innerHTML = `<div class="page">${sectionTitle("gas", "Gas")}<p class="lead">What every function costs from Glamsterdam on, beside a token transfer, a Uniswap swap and an OpenSea sale.</p>
-      ${g.oldRules ? `<div class="notice bad">The gas was measured under the rules before Glamsterdam, so it is not shown. Run <span class="mono">gas_table.py</span> again: it measures under Glamsterdam's.</div>` : ""}
-      <div class="card gas-none">${icon("gas", 26)}<div><h3>Nothing is measured yet</h3><p>${gasDoors().length ? `The ${plural(gasDoors().length, "function that changes", "functions that change")} state ${gasDoors().length === 1 ? "has" : "have"} no gas figure, and this page makes none up. Ask your AI to write the gas tests, or read what every call of your tests costs:` : "The contracts have no function that changes state yet."}</p>
+      ${g.oldRules ? `<div class="notice bad">The gas was measured under the rules before Glamsterdam, so it is not shown. <span class="mono">gas_table.py</span> measures under Glamsterdam's.</div>` : ""}
+      <div class="card gas-none">${icon("gas", 26)}<div><h3>Nothing is measured yet</h3><p>${gasDoors().length ? `The ${plural(gasDoors().length, "function that changes", "functions that change")} state ${gasDoors().length === 1 ? "has" : "have"} no gas figure, and this page makes none up. The gas tests of a project give them. What every call of its tests costs is measured by this command:` : "The contracts have no function that changes state yet."}</p>
       ${gasDoors().length ? '<pre class="codeline">python3 scripts/gas_table.py . --functions</pre><p class="small muted" style="margin:0">It runs the whole suite on Glamsterdam\'s rules. The page fills in by itself.</p>' : ""}</div></div>
       ${gasKnown()}</div>`;
     return;
@@ -213,7 +212,7 @@ function pageGas(parts, m) {
   const old = Object.values(g.when).some(w => w.ledgerOld || w.testsOld);
   m.innerHTML = `<div class="page gas-page">${sectionTitle("gas", "Gas")}<p class="lead">${lead}</p>
     ${g.readFrom ? `<div class="notice">The project has no ledger file, <span class="mono">audit/gas/ledger.txt</span>, so these figures are read from the tables of <a href="#/doc/${esc(g.readFrom)}">${esc(g.readFrom)}</a>. Those tables do not say which code they measured. <span class="mono">gas_table.py</span> writes the file, and this page then says when a figure is old.</div>` : ""}
-    ${old ? `<div class="notice bad">The contracts changed since these figures were measured. Run <span class="mono">gas_table.py</span> again before you rely on one.</div>` : ""}
+    ${old ? `<div class="notice bad">The contracts changed since these figures were measured. A figure below may be out of date until <span class="mono">gas_table.py</span> measures them again.</div>` : ""}
     <div class="grid g4">
       ${q ? `<div class="card tile" data-tone="gas"><div class="label">${icon("gas")}${q.basis === "mixes" ? "A call, as people use the app" : "The middle function"}</div><div class="value">${esc(q.title)}</div><div class="sub">${q.low === q.high ? `${n0(q.share)}%` : `From ${n0(q.low)}% to ${n0(q.high)}%`} of a Uniswap swap</div></div>` : ""}
       <div class="card tile" data-tone="map"><div class="label">${icon("swap")}Functions under a swap</div><div class="value">${under} <span class="muted small">of ${spans.length}</span></div><div class="sub">of the measured functions anyone may call cost no more than a Uniswap swap in every situation measured${partly ? `, and ${partly} more in some of them` : ""}</div></div>
@@ -227,14 +226,14 @@ function pageGas(parts, m) {
     <div class="card" id="gas-live">${gasLive()}</div>
     ${heatRows().length ? heatSection() : ""}
     <h2>Function by function</h2>
-    <p class="lead">Each ring is one comparison. A full ring is 100%; what goes past it starts a second ring inside. Under them, the same call on its way through the upgrades.${ranged ? ` Where there are two figures, the pale part lies between the cheapest situation and the dearest. A project that knows its usual call names that row in <span class="mono">${GAS_FILE}</span>, and one figure stands in place of the two: ${gasTie(ranged.short, { usual: (r => `${r.id} ${r.what}`.trim())(gasSpan(ranged, "amsterdam").low) })}` : ""}</p>
+    <p class="lead">Each ring is one comparison. A full ring is 100%; what goes past it starts a second ring inside. Under them, the same call on its way through the upgrades.${ranged ? ` Where there are two figures, the pale part lies between the cheapest situation and the dearest. A project can say in <span class="mono">${GAS_FILE}</span> which call is the usual one, and one figure then stands in place of the two.` : ""}</p>
     <div id="gas-cards">${gasCards()}</div>
     ${gasInside()}
     <h2>What can move these prices next</h2>
     <p class="lead">After Glamsterdam no price is final. This is what is on the roadmap today, and which of this project's functions each one meets. A figure is given only where a proposal sets one. A change that meets every function, or nearly every one, is said here once for the whole project, and not again on the card of each function.</p>
     <div class="card gas-moves">${g.moves.map(x => `<div class="${x.meets ? "" : "off"}"><span class="gas-when"><b>${esc(x.fork ? (x.fork === "Hegota" ? "Hegot\u00e1" : x.fork) : "No fork")}</b><small>${esc(x.level)}</small></span><i class="${x.way === "up" ? "up" : "open"}">${x.way === "up" ? "\u2191" : "?"}</i><div><b>${esc(x.title)}</b> ${x.eip ? `<span class="mono small muted">EIP-${esc(x.eip)}</span>` : ""}<p>${esc(x.says)}</p></div>${gasMeets(x, doors)}</div>`).join("")}</div>
     <h2>Good gas habits</h2>
-    <p class="lead">What keeps a contract cheap and its figures true through the upgrades, read from this project's own records.${g.habits.some(h => h.state === "unknown") ? " \u201cNot found\u201d says that this page knows one form of the record and did not see it. The project may keep it in another form: the line says how to name it." : ""}</p>
+    <p class="lead">What keeps a contract cheap and its figures true through the upgrades, read from this project's own records.${g.habits.some(h => h.state === "unknown") ? " \u201cNot found\u201d says that this page knows one form of the record and did not see it. The project may keep it in another form." : ""}</p>
     <div class="card gas-habits">${g.habits.map(h => `<div>${h.state === "good" ? st("good", OKG, "holds") : h.state === "warning" ? st("warning", "?", "to do") : h.state === "unknown" ? st("quiet", "?", "not found") : h.state === "own" ? st("quiet", "i", "own evidence") : st("quiet", "-", "does not apply")}<b>${esc(h.what)}</b><span>${ticked(h.says)}</span></div>`).join("")}</div>
     ${g.fits.length ? `<h2>The longest list that fits one transaction</h2><div class="card">${bars(g.fits.map(x => ({ label: x.what, value: x.regular, show: `${n0(x.most)} at most`, cls: "tone", tip: `${n0(x.regular)} of the 16,777,216 regular gas one transaction may use` })), { plain: true, wide: true, max: 16777216 })}</div>` : ""}
     ${gasBeside()}

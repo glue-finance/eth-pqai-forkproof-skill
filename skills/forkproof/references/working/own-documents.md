@@ -16,6 +16,7 @@ All of them are optional keys of `.forkproof/config.json`.
   "src": "src",
   "test": "test",
   "sizeLimits": "eip-7954",
+  "repository": "https://github.com/owner/name",
   "documents": {
     "security": "docs/SECURITY-REVIEW.md",
     "findings": "docs/ISSUES.md",
@@ -39,6 +40,7 @@ All of them are optional keys of `.forkproof/config.json`.
 | `ids.finding` | the prefix of the project's finding ids: `"BUG"` reads `BUG-1` | `F` |
 | `registry` | the project's own registry of Ethereum's coming changes, in the shape of the skill's `data/roadmap/eips.json`. A row that names its tests (`tests`, `existing`) is answered by them, with no line in `test/roadmap/ties.json`; its `limit` is shown as what the test engine cannot show | the skill's registry, answered in `test/roadmap/ties.json` |
 | `sizeLimits` | `"eip-7954"` when the project ships only on chains with the larger contract size. A runtime between 24,576 and 65,536 bytes is then a note, not a place to read | today's limit, 24,576 bytes |
+| `repository` | the web address of the project's own repository, for `check_public.py`. Name it when the folder's git remote is another place (a fork, a private mirror) | the git remote `origin`, then `package.json` |
 | `gasLedger` | the log of the project's own gas tests, when it is not `audit/gas/ledger.txt`. `file` is its path, `line` the word in capital letters that opens each row, `columns` the name of each whole number of a row, in order. A row is `MEASURED\|G1 deposit, new holder\|50000\|97920\|0\|147920\|…`: the word, the row's id and its text (in one cell or in two), then the numbers. The four names `regular`, `state`, `refund`, `paid` must be there; `cold`, `changed`, `created`, `cleared` are read when named; any other name is a number the page skips. A column named `outcome` holds a word: `landed`, `refused` (the measured call reverted), or nothing. A line `+ Contract 0x…` under a row is a storage slot its call created. The Gas page and the plan then read this file, with the reasons a call is dear and the slots it created | `audit/gas/ledger.txt`, written by `gas_table.py`; without it the tables of `audit/GAS-COSTS.md` |
 | `otherIds` | files or folders whose ids belong to somebody else (another firm's report) | every id is the project's own |
 

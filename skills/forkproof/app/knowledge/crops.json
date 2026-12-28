@@ -1,5 +1,5 @@
 {
- "about": "CROPS: censorship resistance, open source, privacy, security. The level goes from 0 to 4: how many of the four hold. Each property is rated the way ETHBEAT's CROPS guide rates it (good, medium, bad, not reviewed, and for privacy also fully transparent), by the criteria that guide publishes; the four words and the mandate's sentences in `says` are the Ethereum Foundation's. Each property is asked as questions, answered in server/crops.py from what the scan reads. `no` and `partly` say what that answer makes of the property; `counts: false` marks a question that is shown and changes no rating; `judged` marks one a scan cannot decide, which the builder may answer in .forkproof/dependencies.json under `crops`; `own` marks one that is this skill's and not in the guide. The method and its limits are in references/design/crops.md.",
+ "about": "CROPS: censorship resistance, open source, privacy, security. The level goes from 0 to 4: how many of the four hold. Each property is rated the way ETHBEAT's CROPS guide rates it (good, medium, bad, not reviewed, and for privacy also fully transparent), by the criteria that guide publishes; the four words and the mandate's sentences in `says` are the Ethereum Foundation's. Each property is asked as questions, answered in server/crops.py from what the scan reads. `no` and `partly` say what that answer makes of the property; `counts: false` marks a question that is shown and changes no rating; `judged` marks one a scan cannot always decide: the AI that runs the skill reads the code and writes the answer, with its reason and the lines it read, in .forkproof/dependencies.json under `crops`. Such an answer never raises what the code shows. `own` marks one that is this skill's and not in the guide. The questions are about the source code of the project's own contracts and nothing else: the guide also asks about code that is deployed and about what surrounds the contracts, and those questions are left out. The method and its limits are in references/design/crops.md.",
  "source": {
   "title": "The CROPS guide, by ETHBEAT",
   "url": "https://ethbeat.org/crops",
@@ -12,13 +12,35 @@
   "published": "2026-03-13",
   "read": "2026-12-25"
  },
- "limits": { "notice_days": 30, "young_days": 35, "aged_days": 365 },
+ "limits": {
+  "notice_days": 30
+ },
  "ratings": [
-  { "id": "good", "title": "Good", "text": "The property holds. It counts one towards the level." },
-  { "id": "medium", "title": "Medium", "text": "The property mostly holds, and something is missing. The page says what." },
-  { "id": "bad", "title": "Bad", "text": "The property does not hold. ETHBEAT lists no project with a Bad rating." },
-  { "id": "unknown", "title": "Not reviewed", "text": "Nothing speaks against it, and a question only a person can answer is still open." },
-  { "id": "transparent", "title": "Fully transparent", "text": "For privacy only: the app claims no privacy, and everything it does is public. It is no failure, and it does not count towards the level." }
+  {
+   "id": "good",
+   "title": "Good",
+   "text": "The property holds. It counts one towards the level."
+  },
+  {
+   "id": "medium",
+   "title": "Medium",
+   "text": "The property mostly holds, and something is missing. The page says what."
+  },
+  {
+   "id": "bad",
+   "title": "Bad",
+   "text": "The property does not hold. ETHBEAT lists no project with a Bad rating."
+  },
+  {
+   "id": "unknown",
+   "title": "Not reviewed",
+   "text": "Nothing speaks against it, and one of its questions is not decided yet: the page says which one, and what is known about it."
+  },
+  {
+   "id": "transparent",
+   "title": "Fully transparent",
+   "text": "For privacy only: the app claims no privacy, and everything it does is public. It is no failure, and it does not count towards the level."
+  }
  ],
  "properties": [
   {
@@ -29,34 +51,49 @@
    "plain": "Can anybody use it, and take their money out, with nobody's leave?",
    "questions": [
     {
-     "id": "C-ANYONE", "title": "Permissionless", "judged": true, "no": "bad", "partly": "medium",
-     "q": "Can anybody use it: no list of who may, no identity check, nobody whose approval is needed?",
-     "raise": "Remove the list or the identity check that decides who may call. If the need is only to make abuse expensive, ask for a deposit instead of a permission."
+     "id": "C-ANYONE",
+     "title": "Permissionless",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
+     "q": "Can anybody use it: no list of who may, no identity check, nobody of the project whose leave is needed?",
+     "raise": "Remove the list or the identity check that decides who may use it, and let anybody open the entry (a pool, a market, a lock) its holder is asked for. If the need is only to make abuse expensive, ask for a deposit instead of a permission."
     },
     {
-     "id": "C-UPGRADE", "title": "Not upgradeable", "judged": true, "no": "bad", "partly": "medium",
+     "id": "C-UPGRADE",
+     "title": "Not upgradeable",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
      "q": "Is the code fixed for good, or does every change wait at least 30 days, so that people can leave first?",
      "raise": "Deploy the contract itself, with no proxy, no beacon, no diamond and no `delegatecall` to an address that can change. To ship a new version, deploy a new contract beside the old one and let each user move by their own choice. If it must be upgradeable, put a delay of at least 30 days in front of every change, in the code."
     },
     {
-     "id": "C-STOP", "title": "Unstoppable", "judged": false, "no": "bad", "partly": "medium",
+     "id": "C-STOP",
+     "title": "Unstoppable",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
      "q": "Is there no switch that stops it?",
      "raise": "Leave the pause off every way out. A pause that only closes new deposits holds nobody's money; no pause at all is better."
     },
     {
-     "id": "C-OUT", "title": "Walkaway test", "judged": true, "no": "bad", "partly": "medium",
-     "q": "If the team, its website and every relay disappeared today, could a user still take their funds out?",
-     "raise": "Give every user one way out that needs no feed, no signature of a server, no message and no key of the app."
+     "id": "C-OUT",
+     "title": "Walkaway test",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
+     "q": "If the team disappeared, could people still take their funds out?",
+     "raise": "Give every user one way out that needs no feed, no message, no signature of somebody else and no key of the app, and let anybody press a step it waits for."
     },
     {
-     "id": "C-KEY", "title": "Limited powers", "judged": true, "no": "bad", "partly": "medium",
+     "id": "C-KEY",
+     "title": "Limited powers",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
      "q": "Is every power that is left written down and limited, the same for everybody, and unable to touch a payment or a way out?",
-     "raise": "Fix the settings at the creation, or bound each one in the code and give the role a way to be given up. Let no role send people's money anywhere. Then write down each power that is left and its limit, and answer this question with that list."
-    },
-    {
-     "id": "C-SITE", "title": "No website needed", "judged": false, "no": "medium", "partly": "medium",
-     "q": "Can people use it without the project's website, indexer or server?",
-     "raise": "Make every argument of a way out something the chain itself tells (an event, a public read), so that a person can send the call from a terminal. Then confirm the list of the parts in the box \"Only you can say this\"."
+     "raise": "Fix the settings at the creation, or bound each one in the code and give the role a way to be given up. Let no role send people's money anywhere. Then write down each power that is left, with its limit, where users can read it."
     }
    ]
   },
@@ -68,32 +105,47 @@
    "plain": "Can anybody read it, build it, run it and make their own?",
    "questions": [
     {
-     "id": "O-LICENCE", "title": "Open licence", "judged": false, "no": "bad", "partly": "medium",
-     "q": "Does the project carry a licence that gives anybody the right to run, change and fork it?",
-     "raise": "Add a `LICENSE` file with a licence approved by the Open Source Initiative (MIT, Apache-2.0, GPL, AGPL). A source-available licence such as BUSL counts only from the day it converts into one of them."
+     "id": "O-REPO",
+     "title": "Repository open and complete",
+     "judged": false,
+     "no": "bad",
+     "partly": "medium",
+     "q": "Can anybody read the project's repository without an account, and is all the code of the app in it?",
+     "raise": "Push every source file as it stands here, make the repository public, and run `check_public.py`: it asks as a visitor with no account and writes down what it saw."
     },
     {
-     "id": "O-FILES", "title": "Every file open", "judged": false, "no": "bad", "partly": "medium",
-     "q": "Does every contract file name such a licence?",
-     "raise": "Write the same open licence in the `SPDX-License-Identifier` line of every contract file."
+     "id": "O-LICENCE",
+     "title": "A licence",
+     "judged": false,
+     "no": "medium",
+     "partly": "medium",
+     "q": "Is it written down what others may do with the code, and may everybody use it, now or from a day the licence names?",
+     "raise": "Add a `LICENSE` file. An open source one (MIT, Apache-2.0, GPL, AGPL) lets everybody use the code at once; the Business Source License lets everybody read it now and use it from its change date."
     },
     {
-     "id": "O-PARTS", "title": "Every part published", "judged": true, "no": "medium", "partly": "medium",
-     "q": "Is every part a user needs published: the contracts, and the website, the indexer or the server if there is one?",
-     "raise": "Publish the source of every part a user needs, under an open licence, with how to run it."
+     "id": "O-FILES",
+     "title": "Every file under it",
+     "judged": false,
+     "no": "medium",
+     "partly": "medium",
+     "q": "Does every contract file name its licence?",
+     "raise": "Write the licence in the `SPDX-License-Identifier` line of every contract file."
     },
     {
-     "id": "O-PUBLIC", "title": "Verified", "judged": true, "no": "bad", "partly": "medium",
-     "q": "Is the source public and, from the day it is live, is the code at its address verified against it?",
-     "raise": "Publish the repository, and verify the source of each deployed contract on a public explorer or on Sourcify."
-    },
-    {
-     "id": "O-BUILD", "title": "Builds from source", "judged": false, "no": "medium", "partly": "medium",
+     "id": "O-BUILD",
+     "title": "Builds from source",
+     "judged": false,
+     "no": "medium",
+     "partly": "medium",
      "q": "Can anybody build it on their own computer?",
      "raise": "Keep every file the build needs in the repository, and pin the compiler and the libraries."
     },
     {
-     "id": "O-SPEC", "title": "Nothing hidden", "judged": false, "counts": false, "own": true,
+     "id": "O-SPEC",
+     "title": "Nothing hidden",
+     "judged": false,
+     "counts": false,
+     "own": true,
      "q": "Is it written down what each entry point does?",
      "raise": "Give every external and public function a `@notice` that says what it does and what it promises."
     }
@@ -107,37 +159,60 @@
    "plain": "How much privacy does a person who uses it have?",
    "questions": [
     {
-     "id": "P-HIDE", "title": "Hides something", "judged": true, "no": "transparent", "partly": "medium",
+     "id": "P-HIDE",
+     "title": "Hides something",
+     "judged": true,
+     "no": "transparent",
+     "partly": "medium",
      "q": "Does it hide who did what, or how much?",
      "raise": "Nothing has to be raised: an app that claims no privacy is fully transparent, which is no failure. To hide something, pay to stealth addresses (ERC-5564), take deposits into a shielded set whose withdrawals prove membership without naming the deposit, or keep amounts encrypted. Each is a large change: read references/design/crops.md first."
     },
     {
-     "id": "P-ALL", "title": "For everybody", "judged": true, "no": "bad", "partly": "medium", "ifPrivate": true,
-     "q": "Does everybody get the same privacy: no list, no provider and no approval that decides who does?",
-     "raise": "Take the screening out of every part of the app, also where it is not switched on."
+     "id": "P-ALL",
+     "title": "For everybody",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
+     "ifPrivate": true,
+     "q": "Does everybody get the same privacy: no list and no approval that decides who does?",
+     "raise": "Take the screening out of the contracts, also where it is not switched on."
     },
     {
-     "id": "P-KEY", "title": "No back door", "judged": true, "no": "bad", "partly": "medium", "ifPrivate": true,
+     "id": "P-KEY",
+     "title": "No back door",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
+     "ifPrivate": true,
      "q": "Is there no key that can read what is hidden, now or later?",
      "raise": "Give every viewing key to the user alone. Where a committee can decrypt, say who sits in it and how many of them it takes."
     },
     {
-     "id": "P-DEFAULT", "title": "Private by default", "judged": true, "no": "medium", "partly": "medium", "ifPrivate": true,
+     "id": "P-DEFAULT",
+     "title": "Private by default",
+     "judged": true,
+     "no": "medium",
+     "partly": "medium",
+     "ifPrivate": true,
      "q": "Is the private way the ordinary way, and not an option?",
      "raise": "Make the private way the only one, or the one a person gets without choosing."
     },
     {
-     "id": "P-SET", "title": "Crowd size published", "judged": true, "no": "medium", "partly": "medium", "ifPrivate": true,
+     "id": "P-SET",
+     "title": "Crowd size published",
+     "judged": true,
+     "no": "medium",
+     "partly": "medium",
+     "ifPrivate": true,
      "q": "Is it published how many people a user hides among, and what stays public?",
-     "raise": "Show the size of the crowd beside every private action, and write down what everybody can still see."
+     "raise": "Let the contract answer how many people an action hides among, and write in the README what everybody can still see."
     },
     {
-     "id": "P-THIRD", "title": "Nobody else learns it", "judged": true, "no": "medium", "partly": "medium", "ifPrivate": true,
-     "q": "Does no third party (the website, a relay, the node provider, trusted hardware) learn who does what?",
-     "raise": "Let a user send their own transaction or choose the relay and the node, keep no log, load no analytics, and make no promise that rests on trusted hardware."
-    },
-    {
-     "id": "P-PUBLISH", "title": "What it publishes", "judged": true, "counts": false, "own": true,
+     "id": "P-PUBLISH",
+     "title": "What it publishes",
+     "judged": true,
+     "counts": false,
+     "own": true,
      "q": "Does it publish no more about a person than the app needs?",
      "raise": "Leave out of an event what no reader needs, and never write a name, an e-mail or a document on the chain, hashed or not. Say why each published fact is needed."
     }
@@ -151,42 +226,69 @@
    "plain": "Can people lose their funds?",
    "questions": [
     {
-     "id": "S-FIXED", "title": "Nobody swaps the code", "judged": false, "no": "bad", "partly": "medium", "as": "C-UPGRADE",
+     "id": "S-FIXED",
+     "title": "Nobody swaps the code",
+     "judged": false,
+     "no": "bad",
+     "partly": "medium",
+     "as": "C-UPGRADE",
      "q": "Can nobody replace the code that holds people's money, or only after at least 30 days?",
      "raise": "The same change as \"Not upgradeable\", under censorship resistance."
     },
     {
-     "id": "S-OUTSIDE", "title": "No trusted outsider", "judged": true, "no": "bad", "partly": "medium",
+     "id": "S-OUTSIDE",
+     "title": "No trusted outsider",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
      "q": "Is there nobody the app has to trust who could mint, move or misprice people's funds: a price feed, a bridge, a signer, a key?",
      "raise": "Design the feed, the signer or the message away, or have several that anybody can join, bound what each can do, and keep the ways out independent of them."
     },
     {
-     "id": "S-AGE", "title": "Time without a change", "judged": true, "no": "bad", "partly": "medium",
-     "q": "Has the deployed code run for about a year with no critical change?",
-     "raise": "Only time raises this one. Write the day the code went live, or of its last critical change, in `since`."
+     "id": "S-CHECKS",
+     "title": "Audit checks",
+     "judged": false,
+     "no": "bad",
+     "partly": "medium",
+     "own": true,
+     "q": "Does no audit check find a broken rule or a place that nobody has read yet?",
+     "raise": "Open the page \"Audit checks\" and change the code at each place that breaks a rule. A place that is only marked to be read is settled when the AI that runs the skill has read it. A broken rule for which somebody wrote a reason stays on the list, with that reason."
     },
     {
-     "id": "S-CHECKS", "title": "Audit checks", "judged": false, "no": "bad", "partly": "medium", "own": true,
-     "q": "Does no audit check stand open?",
-     "raise": "Open the page \"Audit checks\": fix each place, or write why it is right."
+     "id": "S-AUDIT",
+     "title": "Audited",
+     "judged": true,
+     "no": "bad",
+     "partly": "medium",
+     "own": true,
+     "q": "Was the code audited, with no finding left open?",
+     "raise": "Do the audit of references/audit/method.md to its end: every class of the sweep and every question of the auditors' lists has an answer, and every finding is fixed in the code. A report by somebody outside the project belongs in the folder `audits/`, and it counts beside the project's own audit."
     },
     {
-     "id": "S-AUDIT", "title": "Audited", "judged": true, "no": "bad", "partly": "medium", "own": true,
-     "q": "Did somebody who did not write the code audit it, with no finding left open?",
-     "raise": "Do the audit of references/audit/method.md and write its result in `audit/FINDINGS.md`. Then have somebody who did not write the code audit it, and name them, the commit and the report in the answer."
-    },
-    {
-     "id": "S-TESTS", "title": "Tests", "judged": false, "no": "medium", "partly": "medium", "own": true,
+     "id": "S-TESTS",
+     "title": "Tests",
+     "judged": false,
+     "no": "medium",
+     "partly": "medium",
+     "own": true,
      "q": "Does a test reach every function that changes state?",
-     "raise": "Open the page \"Tests\" and write the lines the plan still owes."
+     "raise": "Write a test for each function that the page \"Tests\" lists without one."
     },
     {
-     "id": "S-FORKS", "title": "Ready for the forks", "judged": false, "no": "medium", "partly": "medium", "own": true,
+     "id": "S-FORKS",
+     "title": "Ready for the forks",
+     "judged": false,
+     "no": "medium",
+     "partly": "medium",
+     "own": true,
      "q": "Does every scheduled change of Ethereum that touches the code have an answer?",
-     "raise": "Open the page \"Coming forks\" and answer each change with a test or a written reason."
+     "raise": "Open the page \"Coming forks\". Each change it lists without an answer needs a test that shows how the code behaves under it, or a written reason why it does not matter."
     },
     {
-     "id": "S-LOSS", "title": "Largest loss stated", "judged": true, "counts": false,
+     "id": "S-LOSS",
+     "title": "Largest loss stated",
+     "judged": true,
+     "counts": false,
      "q": "Is there a limit on what one bug could cost, or a clear statement of it?",
      "raise": "Say in the README what one bug could cost at most, and whether anything limits it: a cap, a rate limit, funds kept apart."
     }

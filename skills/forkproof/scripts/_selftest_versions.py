@@ -200,6 +200,7 @@ def version_layer(bad):
             must(a.get("part") and a.get("what"), f"data/versions.json, {v['version']}: something it added has no part or no words")
         for o in v.get("once", []):
             must(o.get("id") and o.get("do"), f"data/versions.json, {v['version']}: a step to do once has no id or no words")
+            must(not o.get("gone") or versions.order(v["version"]) < versions.order(o["gone"]) <= versions.order(running), f"data/versions.json, {v['version']}: the step `{o['id']}` is gone since a version that is not there")
             if o.get("run"):
                 must(os.path.isfile(os.path.join(SCRIPTS, o["run"].split(" ")[0])), f"data/versions.json, {v['version']}: `{o['run']}` names a script that does not exist")
             if o.get("npx") and command:
@@ -218,8 +219,11 @@ def version_layer(bad):
             V = versions.run(old)
             older = versions.order(versions.FIRST) < versions.order(running)
             must(V["project"] == {"version": versions.FIRST, "stamped": False, "at": "", "history": [], "setUp": True} and V["state"] == ("behind" if older else "same")
-                 and V["once"] == [dict(o, version=v["version"]) for v in record[1:] for o in v["once"]] and V["app"] == running,
+                 and V["once"] == [dict(o, version=v["version"]) for v in record[1:] for o in v["once"] if not o.get("gone")] and V["app"] == running,
                  "a project that was set up and carries no stamp was written with the first version, and is told every step since")
+            told = json.dumps([V["once"], V["gains"]])
+            must(any(x.get("gone") for v in record for x in v["adds"] + v["once"]) and not any(x.get("gone") for x in V["once"] + V["gains"]) and "Only you can say" not in told,
+                 "a part or a step that a later version took out is still offered to an older project")
             for text in ('{"forkproof": "newest"}', '{"forkproof": 2}', "[]", "{"):
                 _put(old.root, ".forkproof/version.json", text)
                 must(not versions.of_project(old)["stamped"], f"a stamp that says `{text}` is no version")

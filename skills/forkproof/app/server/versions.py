@@ -45,6 +45,11 @@ def since(part):
     return next((v["version"] for v in RECORD for a in v["adds"] if a["part"] == part), FIRST)
 
 
+def stands(x):
+    """A part or a step that no later version took out again. One that is gone is told in the history of the versions, and nowhere else."""
+    return not x.get("gone")
+
+
 def of_project(project):
     """{"version", "stamped", "at", "history", "setUp"}: the version a project's files are in step with.
 
@@ -67,9 +72,9 @@ def run(project):
     return {
         "app": RUNNING, "released": (entry(RUNNING) or {}).get("date", ""), "file": STAMP.replace(os.sep, "/"),
         "project": mine, "state": state,
-        "once": [dict(o, version=v["version"]) for v in later for o in v["once"]],
+        "once": [dict(o, version=v["version"]) for v in later for o in v["once"] if stands(o)],
         "keeps": [k for v in later for k in v["keeps"]],
-        "gains": [dict(a, version=v["version"]) for v in later for a in v["adds"]],
+        "gains": [dict(a, version=v["version"]) for v in later for a in v["adds"] if stands(a)],
         "record": [{"version": v["version"], "date": v["date"], "standard": v["standard"], "adds": v["adds"], "keeps": v["keeps"], "once": v["once"]} for v in RECORD],
     }
 

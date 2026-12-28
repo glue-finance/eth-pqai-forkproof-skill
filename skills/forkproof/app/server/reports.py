@@ -145,6 +145,20 @@ def _cited(text):
     return m.group(1).lower() if m else ""
 
 
+def own_names(project):
+    """The contracts and libraries the project's own source declares, by a look at the text."""
+    out = set()
+    for p in project.sources(project.src):
+        try:
+            with open(os.path.join(project.root, p), encoding="utf-8", errors="replace") as fh:
+                text = fh.read(1_000_000)
+        except OSError:
+            continue
+        text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+        out |= {m.group(1) for m in re.finditer(r"^\s*(?:abstract\s+)?(?:contract|library)\s+([\w$]+)", text, re.M)}
+    return out
+
+
 def _known(tree, remotes, contracts):
     """The project's own words, in small letters: its folder's name, its repository's, its contracts'."""
     out = set()
@@ -159,9 +173,11 @@ def find(tree, remotes=(), contracts=()):
     `remotes`: the addresses of the project's repository, to tell a report about this repository from one about another.
     Each report: {file, who: [names], sure, whoFrom, when, whenFrom, commit, repos: {owner/name: commit}, here, draft, locked}.
     `sure`: the name is one of the firms above, or the document itself says who wrote it; otherwise it is a word of the file's
-    name. `here`: "links" when the report links to this repository, "name" when it links to none and is named after it or a
-    contract of it, "elsewhere" when it links to other repositories only, "" when nothing ties it to any. `own`: documents of
-    the audit folders that are no report; `lists`: the lists of firms' public questions among them."""
+    name. `here`: "links" when the report links to this repository, by its owner and its name; "name" when it links to none and is
+    named after it or a contract of it, or links to a repository of the same name under another owner (a repository can move, and
+    many are called `contracts`: nobody can tell which it was); "elsewhere" when it links to other repositories only; "" when
+    nothing ties it to any. `own`: documents of the audit folders that are no report; `lists`: the lists of firms' public
+    questions among them."""
     project, out = tree.project, {"reports": [], "own": [], "lists": [], "unplaced": []}
     kept = {project.doc(k) for k in compiler.DOCUMENTS} | set(compiler.DOCUMENTS.values())
     lists = {project.doc("firms").rstrip("/") + "/", compiler.DOCUMENTS["firms"] + "/"}
@@ -212,11 +228,11 @@ def find(tree, remotes=(), contracts=()):
             out["unplaced"].append({"file": name, "why": "its name says that it is something else than a report" if OTHER.search(stem) else
                                     ("it does not say when the code was read, or at which commit" if who else "it does not say who read the code") + (" (the file is encrypted)" if got["locked"] else "")})
             continue
-        same = {h.split("/")[-1] for h in here}
-        mine = [r for r in repos if r.lower() in here or r.split("/")[1].lower() in same]          # a repository that moved to another owner keeps its name
+        mine = [r for r in repos if r.lower() in here]
+        moved = [r for r in repos if r.split("/")[1].lower() in {h.split("/")[-1] for h in here}]
         tied = any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", stem.lower()) for t in titles if len(t) > 2)
         out["reports"].append({"file": name, "who": who, "sure": sure, "whoFrom": how, "when": day, "whenFrom": dayFrom if day else "", "commit": commit, "repos": repos,
-                               "here": "links" if mine else "elsewhere" if repos and here else "name" if tied and not repos else "", "draft": bool(re.search(r"\bDRAFT\b", words[:3000])), "locked": got["locked"]})
+                               "here": "links" if mine else "name" if moved else "elsewhere" if repos and here else "name" if tied and not repos else "", "draft": bool(re.search(r"\bDRAFT\b", words[:3000])), "locked": got["locked"]})
     out["reports"].sort(key=lambda r: (r["when"], r["file"]))
     return out
 

@@ -1,5 +1,5 @@
 {
-  "about": "Every released version of the skill, the oldest first. `adds` is what a version put into a review that the versions before it did not have: the app uses it to read a review made by an older version, and to say which page came later. `keeps` is what this version still reads of a project written with an older one. `once` is what such a project does one time to be in step with this version. `standard` is the shape of the published folder forkproof/. version.py, the review app and the published review read this file; CHANGELOG.md says the same in sentences. `run` is the script of the skill with its arguments, `npx` the same through npm.",
+  "about": "Every released version of the skill, the oldest first. `adds` is what a version put into a review that the versions before it did not have: the app uses it to read a review made by an older version, and to say which page came later. `keeps` is what this version still reads of a project written with an older one. `once` is what such a project does one time to be in step with this version. `gone` names the version that took a part, or a step, out again: it is told in the history of the versions and nowhere else. `standard` is the shape of the published folder forkproof/. version.py, the review app and the published review read this file; CHANGELOG.md says the same in sentences. `run` is the script of the skill with its arguments, `npx` the same through npm.",
   "versions": [
     {
       "version": "1.0.0",
@@ -164,7 +164,8 @@
         {
           "part": "say",
           "page": "",
-          "what": "The box \"Only you can say this\" on the Overview: the few facts that are in no contract, no run and no file"
+          "what": "The box \"Only you can say this\" on the Overview: the few facts that are in no contract, no run and no file",
+          "gone": "1.4.0"
         },
         {
           "part": "crops.powers",
@@ -224,17 +225,15 @@
         },
         {
           "id": "left",
-          "do": "Let your AI work through what is left for it. The command prints every place no proof settled with its code and the command that writes the answer, and at the end the lines only you can say.",
+          "do": "Let your AI work through what is left for it. The command prints every place no proof settled, with its code and the command that writes the answer.",
           "run": "review.py . --left",
-          "says": "it prints what is left, sorted by who answers it",
+          "says": "it prints what is left, with the code to read",
           "npx": "npx forkproof review --left"
         },
         {
           "id": "only-you",
-          "do": "Open the Overview and look at the box \"Only you can say this\". Each line is filled in from what the folder shows (where the source is published, since when the code is live, who audited it, the parts outside the contracts). Confirm or correct each line with one click: nobody else can.",
-          "run": "review.py . --no-open",
-          "says": "it starts the app; the box is on the first page",
-          "npx": "npx forkproof review"
+          "do": "Confirm the lines of the box \"Only you can say this\" on the Overview.",
+          "gone": "1.4.0"
         },
         {
           "id": "run-tests",
@@ -246,6 +245,68 @@
         {
           "id": "website",
           "do": "If the project publishes its review (a folder `forkproof/`), write the folder again, so that the published copy has the pages of this version.",
+          "run": "website.py .",
+          "says": "until then `check_docs.py` names the folder as made with an older version",
+          "npx": "npx forkproof website",
+          "gone": "1.4.0"
+        }
+      ]
+    },
+    {
+      "version": "1.4.0",
+      "date": "2026-12-28",
+      "standard": 1,
+      "adds": [
+        {
+          "part": "depend.projects",
+          "page": "crops",
+          "what": "The projects the contracts depend on, by name, each with a link to its source and how it was found"
+        },
+        {
+          "part": "docs.findings.accepted",
+          "page": "crops",
+          "what": "The findings the builder accepted, named with how severe each one is, because they are still in the code"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 to 1.3.0 is read where it is and as it is. Nothing has to be renamed or moved.",
+        "Answers to the questions this version took out (a website, the parts beside the contracts, a link to the published source, since when the code is live) may stay in `.forkproof/dependencies.json`. They are read over, and nothing is said about them.",
+        "The other answers about CROPS are read as before. One that says better than the code shows is kept in the file and shown beside the answer of the code, with the reason it does not count.",
+        "Every answer to an audit check stays in `.forkproof/review.json`. A place that breaks a rule and has a written reason is named and counted as a broken rule with a reason; the gate does not fail on it.",
+        "An accepted finding is read from the ledger as it is written. When its line does not say how severe it is, `review.py --left` names it."
+      ],
+      "once": [
+        {
+          "id": "covered",
+          "do": "Let your AI read what is left once more. Under CROPS the command names every written answer that no longer counts because it says better than the code shows, or names no line. For an answer that is really a yes, the AI reads the code and adds the `lines` it read to that answer in `.forkproof/dependencies.json`. A \"no\" changes only when the code changes: do not write around it.",
+          "run": "review.py . --left",
+          "says": "it prints each answer that does not count, with the reason",
+          "npx": "npx forkproof review --left"
+        },
+        {
+          "id": "projects",
+          "do": "Name the projects your contracts depend on. The app names the ones your folder proves. For each of the others your AI finds out which protocol it is, searches online for that project's own repository, and writes it under `projects` in `.forkproof/dependencies.json`; an address nobody could confirm stays empty, with the reason.",
+          "run": "review.py . --left",
+          "says": "it lists the contracts whose project is not named yet, with the lines that call them",
+          "npx": "npx forkproof review --left"
+        },
+        {
+          "id": "checks",
+          "do": "Look at the places that break a rule and have a written reason: they are now counted and named as broken rules. Fix the ones the code can fix.",
+          "run": "review.py . --check",
+          "says": "it names each of them on a line of its own, and does not fail because of them",
+          "npx": "npx forkproof review --check"
+        },
+        {
+          "id": "public",
+          "do": "Ask whether your repository is open and complete. The script asks the place where it lives, as a visitor with no account, and the page CROPS compares what it saw with your files. It says which address it asks first, and sends nothing else. A repository that is not open yet stays yours to open, and the page says so until then.",
+          "run": "check_public.py .",
+          "says": "it prints whether the repository can be read, and names each source file that is missing there or differs",
+          "npx": "npx forkproof public"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review (a folder `forkproof/`), write the folder again: the pages of the older version still hold the questions this version took out.",
           "run": "website.py .",
           "says": "until then `check_docs.py` names the folder as made with an older version",
           "npx": "npx forkproof website"

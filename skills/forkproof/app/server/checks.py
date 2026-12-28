@@ -164,7 +164,7 @@ def run(index, project):
                 if k == "downcast":
                     msg = f"{f.get('frm', '?')} to {f.get('to', '?')}"
                     if f.get("near") and not ((f.get("by") or {}).get("MATH-3") or {}).get("decided"):
-                        msg += f"; the value is compared with `{f['near'][1]}` on line {f['near'][0]}: read whether that bound fits the narrower type"
+                        msg += f"; the value is compared with `{f['near'][1]}` on line {f['near'][0]}: whether that bound fits the narrower type is not decided"
                 elif k in ("muldiv", "divmul"):
                     msg = f.get("text", "")
                 elif k == "create":

@@ -5,10 +5,11 @@ the entry points, the guarantees with the tests that hold them, the open finding
 **Open next:** [`WHY.md`](WHY.md) for the reason behind each choice, [`FINDINGS.md`](FINDINGS.md) for the full
 entry of each finding, `TESTS-LIST.md` for every test by id.
 
-`init.py` filled sections 1 to 3 from the code, on the day it made this file. A scan sees shapes and not intentions: read
-each row against the code and correct it. `not answered yet` marks what only a person can say; replace it. A filled
-example of every part is in `references/working/filled-documents.md` of the forkproof skill. This file states what is
-true of the commit in section 1, with no history.
+`init.py` filled sections 1 to 3 from the code, on the day it made this file. A scan sees shapes and not intentions:
+read each row against the code and correct it. `not answered yet` marks what the scan could not read: answer it from the
+code, the tests and the git history, and ask the person in the chat for what no file says. A filled example of every
+part is in `references/working/filled-documents.md` of the forkproof skill. This file states what is true of the commit
+in section 1, with no history.
 
 ## 1. Scope
 
@@ -54,8 +55,9 @@ states the invariant is about; without it, an invariant can be true only because
 
 ## 6. Open findings
 
-One row for each finding of [`FINDINGS.md`](FINDINGS.md) that is open. Its guarantee test is red, and no other test
-is. "State" is `OPEN` and what the finding waits for. The row is removed when the finding is fixed or accepted.
+One row for each finding of [`FINDINGS.md`](FINDINGS.md) that is open. Its guarantee test is red, and no other test is.
+"State" is `OPEN` and what the finding waits for. The row is removed when the finding is fixed. When the builder accepts
+one, it moves to section 7 under its id, with who can lose what: it is still in the code.
 
 | Id | Severity | State | What happens |
 | --- | --- | --- | --- |

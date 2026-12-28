@@ -25,9 +25,9 @@ function coverPoints(d) {
   }
   const openHits = waitingOf(d.checks), marked = new Set(d.checks.hits.filter(isOpen).map(x => x.rule)).size;
   out.push({ key: "checks", name: "Audit checks", say: openHits.length ? `${openHits.length} open` : "none open", share: c.rulesRun ? (c.rulesRun - marked) / c.rulesRun : 0, href: "#/checks",
-    tip: `${c.rulesRun - marked} of ${c.rulesRun} rules have nothing left to answer` });
+    tip: `${c.rulesRun - marked} of ${c.rulesRun} rules have nothing left to read` });
   const done = p.held + p.read;
-  out.push({ key: "tests", name: "Tests", say: `${d.index.tests.length}`, share: p.items ? p.held / p.items : 0, href: "#/tests", tip: `${plural(d.index.tests.length, "test")}. ${p.held} of ${p.items} lines of the test plan are held by one, ${done - p.held} more to read` });
+  out.push({ key: "tests", name: "Tests", say: `${d.index.tests.length}`, share: p.items ? p.held / p.items : 0, href: "#/tests", tip: `${plural(d.index.tests.length, "test")}. ${p.held} of ${p.items} lines of the test plan are held by one, ${done - p.held} more not decided` });
   return out;
 }
 
@@ -68,7 +68,7 @@ function expiryWords(d) {
   const h = d.roadmap.horizon, at = h.gates.find(g => g.key === h.expiry), last = h.gates[h.gates.length - 1];
   if (h.ready) return { state: "ready", over: "Fork security", big: "Ready for ossification", say: `Every change of Ethereum on the registry that touches this code has an answer, up to the day its base layer stops changing (${last.when}). There is no expiry date.${besideDate(d)}` };
   const left = namesLeft(d, at), names = left.all;
-  if (!answersWritten(d)) return { state: "unknown", over: "Expiry date", big: "No date yet", say: `Nobody has written yet what this code answers to Ethereum's changes. ${plural(h.open - (h.openPoints || 0), "change")} of the registry ${h.open - (h.openPoints || 0) === 1 ? "touches" : "touch"} it. Answer them, one by one or a group at a time, and the date appears here.${besideDate(d)}` };
+  if (!answersWritten(d)) return { state: "unknown", over: "Expiry date", big: "No date yet", say: `Nobody has written yet what this code answers to Ethereum's changes. ${plural(h.open - (h.openPoints || 0), "change")} of the registry ${h.open - (h.openPoints || 0) === 1 ? "touches" : "touch"} it. The date appears here once each of them has an answer.${besideDate(d)}` };
   if (!h.until) return { state: at.broken.length ? "breaks" : "unknown", over: "Expiry date", big: at.broken.length ? "Broken today" : "No date yet", say: at.broken.length ? `A change that is live on Ethereum now breaks this code: ${names}.` : `The date appears once every change that is live on Ethereum now has an answer that holds. Still open: ${names}${at.open.length === 1 && !left.points ? `, because ${at.open[0].why}` : ""}.${besideDate(d)}` };
   return { state: at.broken.length ? "breaks" : "dated", over: "Expiry date", big: `Secure until ${h.expiry}`, when: at.when + (DATED[at.dated] ? `, ${DATED[at.dated]}` : ""),
     say: `Every change planned before ${h.expiry} that touches this code has an answer that holds. ${at.broken.length ? `${h.expiry} is the first upgrade that breaks it: ${names}.` : left.points ? `${h.expiry} is the first upgrade with something left open.${left.changes ? ` Changes with no answer that holds: ${left.changes}.` : ""} Written down by the project as still to check: ${left.points}.` : `${h.expiry} is the first upgrade with one that has none: ${names}.`}${besideDate(d)}` };

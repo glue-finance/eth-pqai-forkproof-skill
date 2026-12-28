@@ -21,7 +21,7 @@ function proofLines(lines) {
   return `<ol class="proof">` + lines.map(l => `<li><span class="proof-says">${said(l.says || "")}</span>` +
     (l.file ? (/\.(sol|vy)$/.test(l.file) ? ` <a class="small muted" href="${codeHref(l.file, l.line)}">${esc(l.file)}${l.line ? ":" + l.line : ""}</a>`
       : ` <span class="small muted mono">${esc(l.file)}${l.line > 1 ? ":" + l.line : ""}</span>`) : "") +
-    (l.text ? `<a class="codeline" href="${codeHref(l.file, l.line)}">${highlightSol(l.text)}</a>` : "") + `</li>`).join("") + `</ol>`;
+    (!l.text ? "" : /\.(sol|vy)$/.test(l.file || "") ? `<a class="codeline" href="${codeHref(l.file, l.line)}">${highlightSol(l.text)}</a>` : `<span class="codeline">${esc(l.text)}</span>`) + `</li>`).join("") + `</ol>`;
 }
 
 /* One automatic answer: its chip, its sentence and its lines; or, when the reader could not decide, the one line it
@@ -30,8 +30,8 @@ function proofBlock(p, open) {
   if (!p) return "";
   if (p.decided === false) {
     const s = p.stuck || {};
-    return `<div class="proofbox stuck">${originChip(p.from || "code")}<span class="st warning"><i aria-hidden="true">?</i>not decided</span>
-      <p class="small">The reader could not follow one step: ${said(s.says || "")}</p>${proofLines([Object.assign({}, s, { says: "the line it stopped at" })])}</div>`;
+    return `<div class="proofbox stuck"><span class="st warning"><i aria-hidden="true">?</i>not decided</span>
+      <p class="small">The scan could not follow one step: ${said(s.says || "")}</p>${proofLines([Object.assign({}, s, { says: "the line it stopped at" })])}</div>`;
   }
   const n = (p.lines || []).length;
   return `<div class="proofbox">${originChip(p.from || "code")}<p class="proof-sentence">${said(p.says || "")}</p>` +

@@ -40,14 +40,17 @@ const cell = (cls, tip, href) => (href ? `<a class="cell ${cls}" href="${esc(hre
 const wall = rows => `<div class="wall">${rows.map(r => `<div><span class="w-label">${r.html || esc(r.label)}</span><span class="w-cells">${r.cells.join("")}</span>${r.show != null ? `<span class="b-value">${esc(r.show)}</span>` : ""}</div>`).join("")}</div>`;
 
 /* ── overview: who may call what, where the code is, what the tests reach ── */
+/* the groups a person asks about: may I, may I for what is mine, a key alone, or no person at all */
+const CALLERS = [["anyone", "Anybody"], ["own", "Anybody, for an entry of theirs"], ["key", "A key alone"], ["unknown", "A key, holder not decided"], ["app", "Another part of the app"], ["outside", "Another protocol, calling back"], ["self", "The contract itself"]];
 function whoMayCall() {
-  const by = new Map();
+  const by = new Map(), who = Object.fromEntries(D.depend.entries.map(e => [e.fn, e.who])), names = Object.fromEntries(CALLERS);
   for (const f of Object.values(D.index.functions).filter(f => f.entry && f.where === "src")) {
-    const who = guardText(f), had = by.get(who) || by.set(who, [0, 0]).get(who);
+    const label = names[who[f.id]] || guardText(f), had = by.get(label) || by.set(label, [0, 0]).get(label);   // a review of an older version says no `who`
     had[f.mutating ? 0 : 1]++;
   }
-  const rows = [...by].sort((a, b) => (b[0] === "anyone") - (a[0] === "anyone") || b[1][0] - a[1][0]).map(([who, n]) => ({ label: who === "anyone" ? "Anyone" : who, parts: [["entry", n[0], "change state"], ["view", n[1], "only read"]] }));
-  return chartCard("Who may call it", "Entry points, by who the code lets in", rows.length ? stacks(rows) + `<div class="legend"><span><i class="role entry"></i>changes state</span><span><i class="role view"></i>reads only</span></div>` : none("No entry point yet."));
+  const at = l => { const i = CALLERS.findIndex(x => x[1] === l); return i < 0 ? CALLERS.length : i; };
+  const rows = [...by].sort((a, b) => at(a[0]) - at(b[0]) || b[1][0] - a[1][0]).map(([label, n]) => ({ label: label === "anyone" ? "Anybody" : label, parts: [["entry", n[0], "change state"], ["view", n[1], "only read"]] }));
+  return chartCard("Who calls it", "Entry points, by who calls them", rows.length ? stacks(rows) + `<div class="legend"><span><i class="role entry"></i>changes state</span><span><i class="role view"></i>reads only</span></div>` : none("No entry point yet."));
 }
 function whereTheCodeIs() {
   const cs = Object.values(D.index.contracts).filter(c => c.where === "src" && ["contract", "library", "interface"].includes(c.kind)).map(c => ({ c, n: c.endLine - c.line + 1 })).sort((a, b) => b.n - a.n);
@@ -86,7 +89,7 @@ function trace(root) {
   if (!steps.length) return none("It checks nothing, writes nothing and calls nobody.");
   const lastWrite = steps.map(s => s.kind).lastIndexOf("write"), firstOut = steps.findIndex(s => s.kind === "out" && !s.view), asks = steps.some(s => s.view);
   const note = firstOut < 0 ? (asks ? "It only asks other contracts for a value; it makes no call that could change them." : "No step leaves the contract.") : lastWrite < 0 ? "It writes nothing itself." : lastWrite > firstOut
-    ? `It writes state after a call that left the contract (step ${firstOut + 1}). Read whether that contract could call back in between.` : "Every write is made before the first call that leaves the contract.";
+    ? `It writes state after a call that left the contract (step ${firstOut + 1}). A contract that calls back in between would find the state as it was before that write.` : "Every write is made before the first call that leaves the contract.";
   return `<div class="trace" style="--deep:${deep + 1}">${steps.map((s, i) => `<a class="${s.kind}${s.view ? " view" : ""}" href="${esc(s.href)}" style="--d:${s.depth}"${tipOf(`Step ${i + 1}: ${s.text}`)} aria-label="${esc(s.text)}">${icon(STEP[s.kind][0], 13)}</a>`).join("")}</div>
     <div class="legend trace-key">${Object.entries(STEP).map(([k, v]) => `<span><i class="${k}">${icon(v[0], 11)}</i>${v[1]}</span>`).join("")}<span><i class="out view">${icon("arrow", 11)}</i>asks another contract, and changes nothing there</span><span class="muted">Left to right: the order they run in. Lower: a function inside a function.</span></div>
     <p class="small" style="margin:10px 0 0">${esc(note)}</p>${steps.cut ? `<p class="small muted" style="margin:4px 0 0">The line stops after ${steps.length} steps: the call has more, and the sentence above speaks of the ones shown.</p>` : ""}`;
@@ -111,9 +114,10 @@ function stateGrid(fns) {
 function ruleState(r) {
   const hs = D.checks.hits.filter(h => h.rule === r.id), open = hs.filter(isOpen);
   if (!hs.length) return ["good", "found nothing"];
-  if (open.some(h => h.sev === "fail")) return ["critical", `${plural(open.length, "place breaks", "places break")} it`];
+  const broken = hs.filter(h => h.sev === "fail").length, why = hs.filter(h => h.sev === "fail" && answeredAs(h, "ok")).length;
+  if (broken) return [why < broken ? "critical" : "serious", `${plural(broken, "place breaks", "places break")} it${why ? `, ${why} with a written reason` : ""}`];
   const asked = waitingOf({ hits: open, asks: D.checks.asks }).length;
-  if (open.length) return ["warning", `${plural(open.length, "place")} to read${asked < open.length ? `, as ${plural(asked, "question")}` : ""}`];
+  if (open.length) return ["warning", `${plural(open.length, "place")} not read yet${asked < open.length ? `: ${plural(asked, "reading")} would settle ${open.length === 1 ? "it" : "them"}` : ""}`];
   if (hs.some(h => h.together === "issue" || (h.answer && h.answer.state === "issue" && !h.answer.stale))) return ["serious", "marked as an issue"];
   if (hs.every(h => h.sev === "note")) return ["note", plural(hs.length, "note")];
   return ["good done", `${plural(hs.length, "place")}, each settled`];
@@ -121,7 +125,7 @@ function ruleState(r) {
 const rulesWall = () => wall(D.checks.groups.map(g => {
   const rs = D.checks.rules.filter(r => r.group === g.id);
   return { label: g.title, cells: rs.map(r => { const [cls, say] = ruleState(r); return cell(cls, `${r.id} ${r.title}: ${say}`, D.checks.perRule[r.id] ? `#/checks/${enc(r.id)}` : `#/ref/${enc(r.ref)}`); }), show: String(rs.length) };
-}).filter(r => r.cells.length)) + key([["good", "found nothing"], ["good done", "found something, settled"], ["note", "a note"], ["warning", "to read"], ["serious", "marked as an issue"], ["critical", "breaks a rule"]]);
+}).filter(r => r.cells.length)) + key([["good", "found nothing"], ["good done", "found something, settled"], ["note", "a note"], ["warning", "not read yet"], ["serious", "an issue, or a broken rule with a written reason"], ["critical", "breaks a rule"]]);
 function whereMarks() {
   const by = new Map();
   for (const h of D.checks.hits) { const k = h.fn != null ? h.fn : h.contract || h.file || "the project", had = by.get(k) || by.set(k, { open: 0, done: 0, note: 0 }).get(k); had[h.sev === "note" ? "note" : isOpen(h) ? "open" : "done"]++; }
@@ -135,7 +139,7 @@ function sizeBars() {
 
 /* ── the coming forks: the upgrades in a line, and what each touches ── */
 const ROW_CLS = { tied: "good", answered: "good", owed: "serious", read: "warning", untouched: "quiet", nothing: "none" };
-const ROW_KEY = [["good", "answered"], ["serious", "touches this code, no answer"], ["warning", "to read by hand"], ["quiet", "touches nothing found"], ["none", "no answer needed"]];
+const ROW_KEY = [["good", "answered"], ["serious", "touches this code, no answer"], ["warning", "not read yet"], ["quiet", "touches nothing found"], ["none", "no answer needed"]];
 function forkLine() {
   const R = D.roadmap, forks = R.forks.filter(f => f.rows.length), top = Math.max(...forks.map(f => f.rows.length));
   return `<div class="scroll"><div class="fork-line">${forks.map(f => {
@@ -172,17 +176,21 @@ function forkGrid() {
 /* ── tests: the steps of the framework, and the plan as a wall ── */
 const stepPath = () => `<ol class="path">${D.plan.ladder.map(x => `<li class="${esc(x.state)}"${tipOf(`${x.n}. ${x.title}: ${LADDER[x.state][2]}`)}><b>${x.state === "done" ? OKG : x.n}</b><span>${esc(x.title)}</span></li>`).join("")}</ol>`;
 const PLAN_CLS = { held: "good", read: "warning", owed: "none" };
-const planWall = () => (D.plan.entries.length ? wall(D.plan.entries.map(e => ({ html: `<a class="mono" href="#/tests/${e.fn}">${esc(e.short)}</a>`, cells: e.items.map(i => cell(PLAN_CLS[i.state], `${i.text.replace(/`/g, "")} (${PLAN[i.state][2]})`, `#/tests/${e.fn}`)), show: `${e.held}/${e.items.length}` }))) + key([["good", "held by a test"], ["warning", "tests reach it, read them"], ["none", "owed"]]) : none("No entry point changes state."));
+const planWall = () => (D.plan.entries.length ? wall(D.plan.entries.map(e => ({ html: `<a class="mono" href="#/tests/${e.fn}">${esc(e.short)}</a>`, cells: e.items.map(i => cell(PLAN_CLS[i.state], `${i.text.replace(/`/g, "")} (${PLAN[i.state][2]})`, `#/tests/${e.fn}`)), show: `${e.held}/${e.items.length}` }))) + key([["good", "held by a test"], ["warning", "tests reach it, not decided"], ["none", "owed"]]) : none("No entry point changes state."));
 
 /* ── documents ── */
-const docCards = () => `<div class="doc-cards">${D.docs.expected.map(e => { const [cls, say] = !e.exists ? ["none", "not written yet"] : e.placeholders ? ["warning", `${e.placeholders} not answered yet`] : ["good", "written"]; const name = e.path.split("/").pop();
+const docCards = () => `<div class="doc-cards">${D.docs.expected.map(e => { const [cls, say] = !e.exists ? ["none", "not written yet"] : e.placeholders ? ["warning", `${plural(e.placeholders, "part")} not filled in yet`] : ["good", "written"]; const name = e.path.split("/").pop();
   return `<${e.exists ? `a href="#/doc/${enc(e.path)}"` : "div"} class="${cls}" title="${esc(e.path)}">${icon("docs", 20)}<b>${esc(name)}</b><span>${esc(e.what)}</span>${st(...(cls === "good" ? ["good", OKG] : cls === "warning" ? ["warning", "?"] : ["quiet", "-"]), say)}</${e.exists ? "a" : "div"}>`; }).join("")}</div>`;
 function guaranteeBars() {
   const gs = D.docs.guarantees;
   return gs.length ? columns(gs.map(g => ({ label: g.id, value: (g.tests || []).length, cls: g.red ? "serious" : "pink", tip: `${g.id}. ${g.promise} Held by ${plural((g.tests || []).length, "test")}.` }))) : none("No guarantee is written yet.");
 }
+/* the findings the builder accepted: the ledger does not call them open, and they are still in the code. A review of an older
+   version lists them among the closed ones, by their state */
+function keptFindings(d) { const f = d.docs.findings; return f.accepted || f.closed.filter(x => /^\W*(accepted|by design)\b/i.test(x.state || "")); }
+const endedFindings = d => { const ids = new Set(keptFindings(d).map(x => x.id)); return d.docs.findings.closed.filter(x => !ids.has(x.id)); };
 function findingBars() {
-  const f = D.docs.findings, sevs = ["critical", "high", "medium", "low"], n = s => f.open.filter(x => (x.sev || "") === s).length, other = f.open.filter(x => !sevs.includes(x.sev || "")).length;
+  const f = D.docs.findings, kept = keptFindings(D), sevs = ["critical", "high", "medium", "low"], n = s => f.open.filter(x => (x.sev || "") === s).length, other = f.open.filter(x => !sevs.includes(x.sev || "")).length;
   return bars([...sevs.map(s => ({ label: `${s[0].toUpperCase()}${s.slice(1)}, open`, value: n(s), cls: s === "critical" || s === "high" ? "critical" : s === "medium" ? "serious" : "warning" })),
-    ...(other ? [{ label: "No severity, open", value: other, cls: "warning" }] : []), { label: "Closed", value: f.closed.length, cls: "good" }], { plain: true });
+    ...(other ? [{ label: "No severity, open", value: other, cls: "warning" }] : []), ...(kept.length ? [{ label: "Accepted, in the code", value: kept.length, cls: "serious" }] : []), { label: "Closed", value: endedFindings(D).length, cls: "good" }], { plain: true });
 }
