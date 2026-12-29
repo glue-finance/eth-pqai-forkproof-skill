@@ -318,7 +318,8 @@ result by a little.
 | SURVIVED | every owning test is green | write the missing test, or show that it is equivalent |
 | EQUIVALENT | nothing anybody can observe changes: no return value, no balance, no event, no stored word that is read later, no refusal | write the reason beside it |
 | NOT REACHED | you know no input that reaches the changed line | say so. The line may be dead code: remove it, or say what it guards |
-| HANG, DROPPED | the run never ended, or the text was not found | repair the mutant and run it again |
+| HANG, DROPPED | the run never ended, or the mutant does not build | repair the mutant and run it again |
+| LINE GONE | the function is still there and the line is not | write the mutant again on the line of today, or take it out. It counts as no result |
 
 **To tell an equivalent mutant**, try to write the input that shows the difference. Walk from the changed line to
 every place its result is used. If each use gives the same outcome for every value the input can take, that walk is
@@ -333,5 +334,12 @@ next reader needs the promise.
 
 - `audit/MUTATION.md` says when the kills were measured: a kill is a fact about the code of that day. Run the mutants
   of a file again when the file changes.
+- A mutant whose function was removed shows nothing any more. `check_docs.py` names each one after every change, with the
+  total that still counts it, and `mutate.py --fix` takes them out of the list and writes the totals again. It runs
+  nothing.
+- A record you keep by hand, as tables in Markdown, is read for the same thing: put the name of the function between
+  backticks, in a column headed `Function` or `Where`. The script names the row and the number the total should be, and
+  you change them. A row you want to keep as history is struck through (`~~Vault.sweep~~`) or stands under a heading
+  "No longer in the code", and is not counted.
 - It says which files and functions hold no mutant. That list is the best place for a reviewer to begin.
 - A test that checks a test helper (the self-test of an oracle) is no kill.

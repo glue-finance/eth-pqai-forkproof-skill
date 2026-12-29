@@ -74,7 +74,19 @@ It checks, without touching any project:
   28. the project's proofs: every tool is found by what its files say and never by a folder's name; a hole, a condition, a bound
       and a model that nothing ties to the contract are said; what a tool printed is read for what it is worth; a result and a
       pin end with the change of what they rest on; no command of a project's settings runs before a person agreed; and the
-      page draws a project's words as text.
+      page draws a project's words as text;
+  29. a project that does not stand still: an error in the source starts no whole build and is said with its place, a file that
+      changes under the compiler is read again and never kept as it was, the page keeps the last review that was read whole
+      until the files compile again, a reading that is stopped, by a change or by the end of the app, leaves no process behind,
+      and the same files give the same answer every time, to the last byte;
+  30. what is said of the repository itself: a planted bug whose file, function or line is gone is named with the total that
+      counts it, and one that only moved is not; the suite that compares the documents with the build is offered for what a
+      project has, asks for no key and no private page, stays green when a page is worded in another way, and is red for each
+      thing that is wrong.
+  31. the two tests a script writes from the build (absent.py, arguments.py): a function's number is found in the three forms the
+      compiler writes and never across two instructions; on small apps the tests are green on the code they were written from
+      and red on each thing planted in it; what was not tried is skipped, and a person's lines are kept (run only where forge is
+      installed).
 
 The self-test never reads or writes the cache of the person's own account.
 
@@ -93,6 +105,7 @@ import urllib.request
 
 from _common import SKILL, read
 import _documents
+import _selftest_absent
 import _selftest_folder
 import _selftest_forks
 import _selftest_gas
@@ -107,6 +120,8 @@ import _selftest_public
 import _selftest_published
 import _selftest_lists
 import _selftest_reader
+import _selftest_reading
+import _selftest_repository
 import _selftest_runs
 import _selftest_scripted
 import _selftest_sides
@@ -908,6 +923,7 @@ def main():
 
     # 17 and 18
     _selftest_versions.run(bad)
+    _selftest_reading.run(bad)
 
     # 28
     _selftest_proofs.run(bad)
@@ -918,6 +934,12 @@ def main():
     _selftest_map.run(bad)
     _selftest_places.run(bad)
     _selftest_lists.run(bad)
+
+    # 30
+    _selftest_repository.run(bad)
+
+    # 31
+    _selftest_absent.run(bad)
 
     if bad:
         for b in bad:

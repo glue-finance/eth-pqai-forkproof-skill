@@ -157,7 +157,8 @@ foundry.toml                 step 0
 src/                         the contracts
 script/                      the deployment plan, and the script that broadcasts it (step 1)
 test/kit/                    Kit.sol, HostileTokens.sol, HostileActors.sol, HostileFeed.sol, GasMeter.sol,
-                             StateDiff.sol, TouchList.sol, HandlerBase.sol, Reference.sol
+                             StateDiff.sol, TouchList.sol, HandlerBase.sol, Reference.sol; Compiled.sol, Absent.sol and
+                             Arguments.sol, on which the two tests a script writes stand (absent.md)
 test/base/                   the project's own fixture, helpers and oracles, built on the kit (steps 1 and 6)
 test/<area>/<Topic>.t.sol    the suites, one folder per area of the app (steps 2 to 6)
 test/invariant/              the campaigns and their handlers (step 7)
@@ -368,6 +369,11 @@ both happened. The details are in [invariants.md](invariants.md).
 
 **Done when.** `forge test --match-test testFuzz_` is green, and every `testFuzz_` function has its control in the
 same file.
+
+**Two more that a script writes.** Once the tests of steps 2 to 5 call your entry points, `absent.py . --write` writes the test that
+holds each part the app does not have, and `arguments.py . --write` the one that exchanges two arguments of every such call and writes
+every setting at its two ends ([absent.md](absent.md)). Both take their calls from your own tests, so run them again when
+those have grown.
 
 ## Step 6. Independent oracles and differential tests
 

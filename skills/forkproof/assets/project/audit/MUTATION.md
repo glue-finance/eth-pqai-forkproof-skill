@@ -18,4 +18,6 @@ No bug has run yet.
 - **Killed:** the test named beside the bug is green on the contracts and red on the bug.
 - **Survived:** every test stayed green. A test is missing, or the change can be observed by nobody: then its reason is
   written in `audit/mutants.json`, and it is listed as equivalent.
+- **Line gone:** the function is still there and the line the bug was planted in is not. It counts as no result until
+  somebody writes the bug on the line of today.
 - **Where no bug is planted** is the best place for a reviewer to begin.

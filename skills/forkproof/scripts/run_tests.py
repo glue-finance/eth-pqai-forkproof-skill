@@ -11,7 +11,8 @@ back, which events were logged. The test plan then says of a line "Seen in a run
   --threads N    threads of forge (default 2)        --part N    tests in one call of forge (default 100)
 
 THIS RUNS THE PROJECT'S CODE. Its tests run as `forge test` runs them, under the default profile, except that no test can
-call another program (`ffi` is off) or write a file. Do not run it on a project you downloaded and did not read.
+call another program (`ffi` is off) or write a file: one that gives itself leave to write, in a comment forge reads, is not run
+and is named. Do not run it on a project you downloaded and did not read.
 
 It writes .forkproof/seen.json and, when the tests showed calls no source line shows, .forkproof/seen-edges.json: commit
 both, the published copy of the app shows them. forge writes its build folders as always. No file of the contracts or of
@@ -74,6 +75,15 @@ def older(kept):
             f"it writes {'it' if n == 1 else 'them'} down as this version counts, and runs no test for {'it' if n == 1 else 'them'}."] if n else []
 
 
+def apart(kept):
+    """The test contracts that are not run, because they let themselves write files."""
+    groups = {}
+    for k, p in kept["apart"].items():
+        groups.setdefault(p, []).append(k.rsplit(":", 1)[1])
+    return [f"not run here, and not counted: {', '.join(sorted(names)[:6])}" + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+            + f". A line of {p} (`forge-config: ... fs_permissions`) lets {'it' if len(names) == 1 else 'them'} write files, or could not be read. With `access = \"read\"` there, they run" for p, names in sorted(groups.items())]
+
+
 def unsure(kept, most=8):
     """The lines that make a test rest on everything, because the name of what they load could not be read."""
     lines = {}
@@ -107,6 +117,8 @@ def main():
     try:
         kept, todo, parts = run.plan(index, **how)
         print(head(kept, todo, parts, a, how["only"]))
+        for line in apart(kept):
+            print(line)
         if a.plan or a.check:
             for line in why(kept) + (cut(parts) + unsure(kept) if a.plan else []) + older(kept):
                 print(line)

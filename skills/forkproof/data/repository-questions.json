@@ -1,0 +1,67 @@
+{
+  "about": "The questions about a repository that a test can answer by reading its files and its build. `repository_tests.py` writes one test for each question the project has the files for. `rows` are the rows of the audit firms' lists and of the sweep that the test answers; `left`, when it is not empty, is what the test does not say about that row, and such a row is held in part only.",
+  "questions": [
+    {"key": "compiler", "asks": "one compiler and one set of settings built every contract", "rows": [
+      {"id": "CDS-15", "left": "that the audit and the deployment used this build (check_deployed.py compares what stands on the chain)"},
+      {"id": "CYF-69", "left": "whether the compiler's list of known bugs has one that this code can meet"},
+      {"id": "TOB-67", "left": "whether every warning of a clean build is fixed or explained"},
+      {"id": "QS-40", "left": "that somebody else built the same code on another machine, and that the deployed code is that one"}]},
+    {"key": "helpers", "asks": "no test, mock, test library or console is compiled into a contract", "rows": [
+      {"id": "CDS-22", "left": ""},
+      {"id": "PAN-14", "left": "whether a function of the contracts themselves was made for a test"},
+      {"id": "TOB-24", "left": "whether the contracts have a free mint or a shortcut of their own, and whether a placeholder stands in the place of a real holder"}]},
+    {"key": "alone", "asks": "no outside library is compiled into a contract", "rows": [
+      {"id": "CYF-70", "left": ""},
+      {"id": "OZ-22", "left": "two copies of a library that only the tests use"},
+      {"id": "CDS-7", "left": "the versions of the libraries that only the tests use"},
+      {"id": "CDS-9", "left": "whether a library that only the tests use was edited"},
+      {"id": "TOB-68", "left": "whether code was copied into the project's own files"},
+      {"id": "C12-13", "left": "whether code was copied into the project's own files"}]},
+    {"key": "libraries", "asks": "every outside library in the contracts is named with the version that is installed", "rows": [
+      {"id": "CDS-7", "left": "that a fresh copy of the project gets exactly that code"},
+      {"id": "CYF-70", "left": "whether that version has a published security advisory, and whether it is the branch the contract needs"},
+      {"id": "TOB-68", "left": "whether the files are the ones of that release, and whether its authors still maintain it"},
+      {"id": "C12-13", "left": "whether the files are the ones of that release, line by line"}]},
+    {"key": "licence", "asks": "every file of the contracts states its licence", "rows": [
+      {"id": "CDS-24", "left": "whether the licence fits the code a file was copied from"}]},
+    {"key": "leftovers", "asks": "no file of the contracts holds a mark of work that is not done", "rows": [
+      {"id": "CDS-21", "left": ""}]},
+    {"key": "architecture", "asks": "the architecture page names every contract of the build", "rows": [
+      {"id": "CDS-26", "left": "whether what the page says of the calls and of where the funds rest is so"}]},
+    {"key": "entry-points", "asks": "the security page names every function that can change state", "rows": [
+      {"id": "CDS-31", "left": "the commit, the contracts and the chains that are part of an audit"},
+      {"id": "PAN-14", "left": "whether each of those functions is needed"},
+      {"id": "KRT-80", "left": "whether what the page says of each function is what the function does"},
+      {"id": "PSH-55", "left": "which of those functions each role has, what waits for a delay, and which reach the users' funds"}]},
+    {"key": "outside-parts", "asks": "the dependency page names every interface of an outside contract", "rows": [
+      {"id": "PSH-56", "left": "who can change each outside contract, what happens to users when it stops, and an interface that is imported from a library"},
+      {"id": "TOB-52", "left": "what the contracts suppose of each part, what happens when that is wrong, and the people and keepers off the chain"},
+      {"id": "CDS-27", "left": "the worst that each of them could do"}]},
+    {"key": "rules", "asks": "every numbered rule of the security page names a test that exists", "rows": [
+      {"id": "CDS-28", "left": "a rule that has no number, and whether the named test turns red when the rule is broken (mutate.py measures that)"},
+      {"id": "PSH-61", "left": "whether a sentence with `always` or `never` elsewhere is one of those rules (claims_map.py lists the ones of the comments)"}]},
+    {"key": "roles", "asks": "the security page says of every role what it can do and what it cannot", "rows": [
+      {"id": "CDS-27", "left": "whether the table has every role, and the worst that each could do"},
+      {"id": "TOB-54", "left": "whether the table has every role, and whether users find the page"},
+      {"id": "PSH-55", "left": "whether the table has every role, and what each can do only after a delay"},
+      {"id": "C15-6", "left": "whether the table has every power, and whether each `cannot` is true: a test for each says so"}]},
+    {"key": "switched-off", "asks": "no test is switched off in silence", "rows": [
+      {"id": "CDS-40", "left": "that every test passes on a clean copy (the project's gate builds and runs them all), and a test that the settings of forge leave out"},
+      {"id": "PSH-63", "left": "whether each past fix has a test that fails without it"}]},
+    {"key": "live-block", "asks": "every test on a live chain names its block", "rows": [
+      {"id": "CDS-40", "left": "that every test passes on a clean copy (the project's gate builds and runs them all), and a test that the settings of forge leave out"},
+      {"id": "KRT-85", "left": "whether every stand-in of an outside contract has a test on the real one"}]},
+    {"key": "deploy-keys", "asks": "no script that deploys reads a private key or runs an outside program", "rows": [
+      {"id": "CYF-65", "left": "the history of the repository, and how the key is given on the day of the deployment"},
+      {"id": "QS-39", "left": "the documents, the files of the CI, and who can change them"},
+      {"id": "QS-41", "left": "an address that a script takes from the settings of the machine it runs on"}]}
+  ],
+  "gates": [
+    {"asks": "whether each attack that was tried names a test that exists, or the reason it has none", "by": "check_docs.py", "reads": "attackMap"},
+    {"asks": "whether every function, test and finding a document names is still there", "by": "check_docs.py", "reads": ""},
+    {"asks": "whether every sentence of the comments that promises something has a test", "by": "claims_map.py --check", "reads": "claimsMap"},
+    {"asks": "whether a contract holds code that nobody runs", "by": "check_dead_code.py", "reads": ""},
+    {"asks": "whether a contract fits the size limit of the chain", "by": "check_sizes.py", "reads": ""},
+    {"asks": "whether a visitor finds the whole code in the public repository", "by": "check_public.py", "reads": ""}
+  ]
+}

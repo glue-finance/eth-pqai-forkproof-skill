@@ -175,7 +175,7 @@ the vault, and `withdraw` pays them back.
 | | What was done for `withdraw` |
 | --- | --- |
 | **The promise** | One sentence: *a holder can withdraw whatever the owner wrote, and whatever the price feed and the yield source do.* |
-| **The tests** | 92 tests reach it. In one of them, the person who is being paid calls the vault back to be paid twice. The vault refuses, and pays once. |
+| **The tests** | 95 tests reach it. In one of them, the person who is being paid calls the vault back to be paid twice. The vault refuses, and pays once. |
 | **Are the tests any good?** | 20 bugs were planted in it, in a copy and one at a time: it pays the wrong person, a check is gone, the shares are not taken off. The tests caught all 20. |
 | **The price** | About 90,000 gas under the rules of the next upgrade: 46% of a Uniswap swap. |
 | **The future** | Ethereum is giving ordinary accounts code of their own. A test shows that a holder whose account gets code can still withdraw. |
@@ -426,7 +426,7 @@ The same few marks stand on every page and beside the names in the menu:
 | 🟩 **✓** | nothing was found, or it was read and is right | nothing |
 | ⬜ **i** | a note, or a subject your app does not have | nothing |
 
-**A number in the menu** is what is open on that page, or how far you are: `57/117` beside **Tests** means that 57 of the 117
+**A number in the menu** is what is open on that page, or how far you are: `65/117` beside **Tests** means that 65 of the 117
 things your functions have to be tested for are surely covered.
 
 > [!TIP]
@@ -544,11 +544,15 @@ Twelve firms publish what they look for. This page shows their questions with yo
 
 - **The wall of squares** is the sweep. An empty square means that nobody looked yet.
 - **The bars** show each firm's list: held by a test, read, right on purpose, not in this app, or still open.
+- **Held by a test, or only read?** The tiles count both. A test turns red on the day its answer stops being true, and a sentence
+  does not, so a row that names a test is worth more, whatever its verdict.
 - **Pick a list, then "No answer yet"**, and you see what is left. Each row says what must hold, what to try, and links to the
   firm's own file.
 - **A question about something your code does not have is answered by the code.** With no trace of a signature, a price
   feed, a bridge or a proxy, the rows about it say what was looked for and that nothing was found. Such a row comes back on
   the day your code gets what it is about.
+- **Some questions have to wait.** What only the day of the deployment can show, or only the people behind the keys, stands apart and is
+  not counted as work.
 
 > [!WARNING]
 > No firm audited your project. These are their public questions, answered by you and your AI.
@@ -780,6 +784,7 @@ plain text file in your project.
 | **the reason why a marked place is right** | "This place is right because ... Check it, and write it down." | `npx forkproof review --answer`, which `--left` prints ready to use |
 | **a price feed, a bot, a key** | "Our contracts also need ..." | [`.forkproof/dependencies.json`](#add-something-your-app-needs-from-outside) |
 | **the name of a protocol you build on** | "Find out which protocols we depend on, and name them." | [the same file](#add-something-your-app-needs-from-outside) |
+| **the tests Forkproof can write by itself** | "Write the tests that need nobody's answer." | [`absent`, `repository` and `arguments`](#add-the-tests-that-write-themselves) |
 | **the auditors' lists** | "Start the auditors' lists and answer them." | [`npx forkproof auditors --start`](#add-the-auditors-lists) |
 | **an answer to an upgrade** | "Answer the changes of the next upgrade." | [`.forkproof/ties.json`](#add-an-answer-to-an-upgrade) |
 | **the price of a function** | "Measure the gas of ..." | [a gas test](#add-a-gas-figure) |
@@ -858,6 +863,18 @@ There are 15 kinds of things to need, among them `oracle`, `role`, `press`, `aut
 itself. Your AI finds out the others, and searches online for the project's own repository. An address nobody could
 confirm stays empty, with the reason.
 
+#### Add the tests that write themselves
+
+```bash
+npx forkproof absent --write      # one test for each part your app does not have: no price feed, no loan, no vote, no proxy ...
+npx forkproof arguments --write   # two arguments of the same type exchanged, and both ends of every setting
+npx forkproof repository          # your documents and settings, compared with the build
+```
+
+Each command reads your build and writes one test file beside your own tests. Such a test is red on the day its sentence stops
+being true: somebody adds a loan, a setting takes a number it refused before, a new function is missing on your security page.
+The rows of the auditors' lists that these tests hold then count as held by a test, and nobody has to answer them. They need Foundry.
+
 #### Add the auditors' lists
 
 ```bash
@@ -875,12 +892,13 @@ three empty cells:
 | --- | --- | --- |
 | `ALREADY SAFE` | a test holds it already | the test |
 | `NEW COVERAGE` | it holds, and you just wrote the test that says so | the test |
-| `READ` | no test can say it | what was read, and what it showed |
+| `READ` | no test can say all of it | what was read, and what it showed |
 | `BY DESIGN` | it does not hold, on purpose | the reason in `audit/WHY.md` |
-| `N/A` | your app has no such thing | why |
+| `N/A` | your app has no such thing | why, or the test that proves it |
 | `OPEN FINDING` | it is a problem | the finding in `audit/FINDINGS.md` |
 
-`npx forkproof auditors --check` refuses an answer that does not stand, such as a test that does not exist. A row you leave empty
+Name a test beside any verdict, when there is one: a row that names a test counts as held by it. `npx forkproof auditors --check`
+refuses an answer that does not stand, such as a test that does not exist. A row you leave empty
 stays "no answer yet", and the app shows it.
 
 #### Add an answer to an upgrade
@@ -987,7 +1005,7 @@ with `npx forkproof places --use security=docs/SECURITY-AUDIT.md` or in `.forkpr
 
 | When | What happens |
 | --- | --- |
-| **You save a file** | The open app reads the project again, within two seconds: checks, CROPS, upgrades, tests, documents. |
+| **You save a file** | The open app starts reading the project again within two seconds: checks, CROPS, upgrades, tests, documents. While your code does not compile it keeps the last whole review, and shows the error with its file and line. |
 | **A change is finished** | Your AI runs `.forkproof/check.sh` before it says "done". The setup writes that rule into your project. |
 | **You push to GitHub** | GitHub runs the same command, once you have added the workflow. |
 | **You prepare a release** | The same again, with long random runs, and with bugs planted in a copy to see whether the tests notice. |
@@ -1442,8 +1460,11 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | `npx forkproof plan --next` | names the next step of the tests, and the tests still missing, each with the file it goes into |
 | `npx forkproof run-tests` | runs your tests with forge and keeps what they really did: the test plan then says which line was seen in a run. `--plan` runs no test and says which would run |
 | `npx forkproof proofs` | what is proved about your contracts, and what each proof leaves out. `--run` runs the tools you have, `--check` says which proof is older than your code |
-| `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--check` finds answers that do not stand |
-| `npx forkproof mutate` | plants bugs in a copy, and says which test noticed. `--propose` writes the first list |
+| `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--no-test` the answers no test holds, `--check` finds answers that do not stand |
+| `npx forkproof absent` | the parts your app does not have. `--write` writes the test that holds each |
+| `npx forkproof arguments` | calls in which two arguments of one type can be exchanged, and the lowest and highest value of each setting. `--write` writes the test that tries them |
+| `npx forkproof repository` | writes the tests that compare your documents and settings with the build. `--dry-run` shows the questions first |
+| `npx forkproof mutate` | plants bugs in a copy, and says which test noticed. `--propose` writes the first list, `--fix` takes out the bugs whose code is gone |
 | `npx forkproof forks` | the coming changes that touch the code and have no answer, and the expiry date |
 | `npx forkproof gas` | measures the gas. `--diff` names every call that became more expensive |
 
@@ -1618,7 +1639,8 @@ upgrades come from proposals, and can still move.
 - **It reads for a long time:** the page shows which of its five steps runs, and for how long. A project with thousands of
   tests takes about a minute the first time. After that the last review opens at once.
 - **Another project is open already:** yours opens beside it, at the next free address. The terminal prints which one.
-- **"The contracts do not compile":** the page shows what the compiler said. Fix it and save, and the page reads it again.
+- **"The contracts do not compile":** the page shows what the compiler said, with the file and the line, and keeps the last
+  review that was read whole under it. Fix it and save, and the page reads it again.
 - **Anything else:** `npx forkproof selftest` says what is missing on your computer.
 
 </details>

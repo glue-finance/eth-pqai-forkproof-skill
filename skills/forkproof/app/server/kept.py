@@ -5,7 +5,9 @@ Three things, each in one file:
   the index of the code     the compiler's reading of the contracts and the tests, with the walk of every function. It is
                             used again only for exactly the same files: every file the compiler read has the same bytes,
                             the folders hold the same files, the settings are the same, and the same code of this skill
-                            reads them. One byte of difference and the project is read again.
+                            reads them. One byte of difference and the project is read again. A file that changes while the
+                            compiler reads would leave the tree of one text under the name of another, so the files are taken
+                            before the reading and compared after it (`before`, `changed`): what differs is not kept.
   the last review           what the app showed last. The app shows it while it reads the project again, under a line
                             that says from when it is; it is never shown as the project of now.
   how long a reading took   the seconds of each step, so that the page that waits can say how far it is.
@@ -22,6 +24,8 @@ import os
 import shutil
 import sys
 import time
+
+import compiler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DAYS = 30                                   # a project nobody opened for this long is forgotten
@@ -149,19 +153,59 @@ def index_get(project, with_tests):
     return index if isinstance(index, dict) and index.get("ok") is True else None
 
 
-def index_put(project, with_tests, index, read):
-    """Keep an index, with the name of every file it was built from. `read` is every file the compiler read."""
+def _mark(path):
+    """What tells one state of a file from another: its bytes, its size, and the two times the system writes. A file that was changed
+    and put back while the compiler read it has the bytes of before and another time."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return ("", 0, 0, 0)
+    return (_sha(path), s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+
+def before(project, with_tests, also=()):
+    """The state of the project as a reading begins: every file its folders hold, every file `also` names, and the settings. The
+    files a library adds are known only once the compiler has read them, so the time is taken too: a library file that is newer
+    than that was written during the reading."""
+    began = time.time_ns()
+    listed = _listed(project, with_tests)
+    return {"at": began, "listed": listed, "settings": _settings(project, with_tests),
+            "files": {p: _mark(_full(project, p)) for p in dict.fromkeys([*listed, *also])}}
+
+
+def changed(project, with_tests, was, read):
+    """What is not as it was when the reading began, each as a path or as words. An empty list: the index is of one state."""
+    now = compiler.Project(project.root)                        # nothing this process remembers of the folders: they are read again
+    out = [p for p, mark in was["files"].items() if _mark(_full(project, p)) != mark]
+    for path in read:
+        if path not in was["files"]:
+            at = _mark(_full(project, path))
+            wrote = at[2] if os.name == "nt" else at[3]          # when its bytes or its name last changed, as the system wrote it
+            since = was["at"] if wrote % 10**9 else was["at"] // 10**9 * 10**9      # a file system that counts whole seconds
+            if not at[0] or wrote >= since:
+                out.append(path)
+    listed = _listed(now, with_tests)
+    out += sorted((set(listed) ^ set(was["listed"])) - set(out))
+    if not out and _settings(now, with_tests) != was["settings"]:
+        out.append("the settings of the build")
+    return out
+
+
+def index_put(project, with_tests, index, read, was=None):
+    """Keep an index, with the name of every file it was built from. `read` is every file the compiler read, `was` the state the
+    reading began from (`before`), which `changed` has compared with the state after it."""
     at = folder(project)
     if not at or not index.get("ok") or not read:
         return False
     # also the files of the folders the compiler did not read: tests that do not compile are left out of a reading, and
     # the index is another one once they are mended
-    files = {path: _sha(_full(project, path)) for path in dict.fromkeys(list(read) + _listed(project, with_tests))}
+    was = was or before(project, with_tests)
+    files = {path: (was["files"].get(path) or _mark(_full(project, path)))[0] for path in dict.fromkeys([*read, *was["listed"]])}
     if not all(files.values()):
         return False                                             # a file is gone already: this index is of no state to keep
     raw = json.dumps(index, separators=(",", ":")).encode("utf-8")
     name = os.path.join(at, "index-tests" if with_tests else "index-src")
-    meta = {"skill": skill(), "settings": _settings(project, with_tests), "listed": _listed(project, with_tests), "files": files,
+    meta = {"skill": skill(), "settings": was["settings"], "listed": was["listed"], "files": files,
             "sha256": hashlib.sha256(raw).hexdigest(), "at": time.time(), "root": project.root}
     try:
         os.remove(name + ".meta.json")                          # never a new index under the name of the one before

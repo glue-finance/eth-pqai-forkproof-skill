@@ -9,7 +9,10 @@
                                                     and the tests that ran the code in question
   python3 auditors.py [project] --check             exit 1 for an answer that does not stand (a test that does not exist, a
                                                     finding without its entry, `N/A` without a reason)
-  python3 auditors.py [project] --strict            also exit 1 for a row without an answer in a list that was started
+  python3 auditors.py [project] --strict            also exit 1 for a row without an answer in a list that was started, unless no test and
+                                                    no reading of the code can answer it (below)
+  python3 auditors.py [project] --no-test [n]       the next rows that a person answered and that name no test: one may still be written
+  python3 auditors.py [project] --later             the rows without an answer that are about the deployment or about people
   python3 auditors.py [project] --index             write .forkproof/firms/README.md: the count of each list
   python3 auditors.py [project] --fetch [lists]     download the firms' own files, at the commit each list was written from, into
                                                     .forkproof/firms/.cache/ (git ignores it), to read a row in its context
@@ -25,10 +28,17 @@ Each row gets one verdict:
 
   ALREADY SAFE   a test holds it: name the test, after you read what it asserts
   NEW COVERAGE   it holds and no test said so: write the test, then name it
-  READ           no test can say it: write what you read and what it showed
+  READ           write what you read and what it showed
   BY DESIGN      it does not hold, on purpose: name the entry WHY-n of audit/WHY.md
   N/A            the app has no such thing: write why
   OPEN FINDING   it is false today: name the entry F-n of audit/FINDINGS.md
+
+The column `Tests` takes tests beside every verdict: a test can show that a part is not there, or how far a choice goes. A test
+that is named must exist, whatever the verdict. The counts go by what a row names: "by test" are the answered rows that name a
+test, "by reading" the ones a person answered that name none.
+
+Some rows ask about people, keys or a deployment that has not happened. No test and no reading of the code holds them: they are counted
+apart, --next leaves them out, --later lists them, and --strict does not wait for them.
 
 One row `all` with `N/A` and the reason answers a whole topic, when the app has nothing the topic is about.
 
@@ -146,7 +156,7 @@ def show_next(lists, state, n):
         if x["key"] not in data or not x["started"]:
             continue
         for r in x["rows"]:
-            if r["state"] != "open" or not left:
+            if r["state"] != "open" or r.get("later") or not left:
                 continue
             left -= 1
             full = data[x["key"]][r["id"]]
@@ -163,12 +173,44 @@ def show_next(lists, state, n):
                 print(f"    in the code     {f['file']}:{f['line']}  {f['says']}")
             if r.get("propose"):
                 print("    tests to read   " + ", ".join(f"{t} (it runs {f})" for t, f in r["propose"]) + ". They ran the code in question: read what they assert before you write ALREADY SAFE")
+            part_of(r)
             print(f"    where it stands {full['from']}" + ("" if x["key"] == "sweep" else f"   (in {x['sources'][0]['repo'] if len(x['sources']) == 1 else 'the firm’s repository'}; --fetch {x['key']} downloads it)"))
             if x["key"] != "sweep" and full["class"] != "new":
                 print(f"    the class       {next((t['file'] for k, t in firmlists.sweep()['topics'].items() if k == full['class']), 'references/audit/bug-classes/18-method-classes.md')}")
             print(f"    answer it in    {x['file']}")
     if left == n:
-        print("every row of the lists that were started has an answer" if any(x["started"] for x in state["lists"]) else "no list was started yet: auditors.py --start")
+        after = firmlists.later_text(state["summary"]["later"])
+        print("every row of the lists that were started has an answer" + (f", but for the ones no test can hold: {after} (--later)" if after else "") if any(x["started"] for x in state["lists"]) else "no list was started yet: auditors.py --start")
+
+
+def part_of(r):
+    """A test that answers a part of the row, with what it leaves."""
+    if r.get("part"):
+        print(f"    held in part    by {', '.join(r['part']['tests'])}. What is left to read: {r['part']['left']}")
+
+
+def show_no_test(lists, state, n):
+    """The rows a person answered without a test, for who wants to write one."""
+    keys, rows = {x["key"] for x in lists}, []
+    for x in state["lists"]:
+        rows += [(x, r) for r in x["rows"] if x["key"] in keys and r["state"] not in ("open", "finding") and not r["tests"] and not r.get("byCode")]
+    for x, r in rows[:n]:
+        verdict = next(k for k, v in firmlists.VERDICTS.items() if v == r["state"])
+        print(f"\n{r['id']}  {r['check']}\n    answered        {verdict}: {r['why']}\n    what to try     {r['try']}\n    it stands in    {x['file']}")
+        part_of(r)
+    print(f"\n{len(rows)} rows are answered and name no test" + (f"; the first {n} are above" if len(rows) > n else "") if rows else "every answered row names a test, or is answered by the code")
+
+
+def show_later(lists, state):
+    keys = {x["key"] for x in lists}
+    for when, title in (("deploy", "Answered on the day you deploy"), ("person", "Answered by a person")):
+        rows = [(x, r) for x in state["lists"] for r in x["rows"] if x["key"] in keys and r["state"] == "open" and r.get("later") == when]
+        if rows:
+            print(f"\n{title}: {len(rows)}")
+            for x, r in rows:
+                print(f"  {r['id']:<8} {r['check']}  ({x['file']})")
+    if not firmlists.later_text(state["summary"]["later"]):
+        print("no row without an answer is about the deployment or about people")
 
 
 def look(project, tests_too):
@@ -227,7 +269,9 @@ def main():
     ap.add_argument("project", nargs="?", default=".")
     ap.add_argument("--start", nargs="*", metavar="LIST")
     ap.add_argument("--next", nargs="?", const="5", metavar="N")
-    ap.add_argument("--only", default="", metavar="LISTS", help="with --next: these lists only")
+    ap.add_argument("--no-test", nargs="?", const="5", metavar="N")
+    ap.add_argument("--later", action="store_true")
+    ap.add_argument("--only", default="", metavar="LISTS", help="with --next, --no-test and --later: these lists only")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--index", action="store_true")
@@ -252,6 +296,10 @@ def main():
         return None
     if a.next is not None:
         return show_next(lists, state, int(a.next) if a.next.isdigit() else 5)
+    if a.no_test is not None:
+        return show_no_test(lists, state, int(a.no_test) if a.no_test.isdigit() else 5)
+    if a.later:
+        return show_later(lists, state)
     if a.index:
         if not state["read"]:
             sys.exit(1)
@@ -263,14 +311,19 @@ def main():
     stale = firmlists.index_problem(project, state)
     if stale:
         print("OUT OF DATE   " + stale)
-    print(f"\n{'key':<7} {'list':<26} {'rows':>5} {'safe':>5} {'new':>5} {'read':>5} {'design':>7} {'n/a':>5} {'finding':>8} {'open':>5} {'by code':>8}")
+    print(f"\n{'key':<7} {'list':<26} {'rows':>5} {'safe':>5} {'new':>5} {'read':>5} {'design':>7} {'n/a':>5} {'finding':>8} {'open':>5} {'by code':>8} {'by test':>8}")
     for x in state["lists"]:
         c = x["count"]
-        print(f"{x['key']:<7} {x['firm']:<26} {x['total']:>5} " + (f"{c['safe']:>5} {c['new']:>5} {c['read']:>5} {c['design']:>7} {c['na']:>5} {c['finding']:>8} {c['open']:>5} {x['byCode'] or '':>8}"
+        print(f"{x['key']:<7} {x['firm']:<26} {x['total']:>5} " + (f"{c['safe']:>5} {c['new']:>5} {c['read']:>5} {c['design']:>7} {c['na']:>5} {c['finding']:>8} {c['open']:>5} {x['byCode'] or '':>8} {x['held']['test']:>8}"
                                                                    if x["started"] else f"      not started (--start {x['key']})" + (f"; the code answers {x['byCode']}" if x["byCode"] else "")))
     s = state["summary"]
-    print(f"\n{s['answered']} of {s['total']} rows answered in the lists that were started" + (f", {s['byCode']} of them by the code alone" if s["byCode"] else "") if s["total"] else "\nno list was started yet: auditors.py --start")
-    if (a.check or a.strict) and (state["problems"] or stale) or a.strict and (s["open"] or not s["sweep"]):
+    print(f"\n{s['answered']} of {s['total']} rows answered in the lists that were started" + (f", {s['byCode']} of them with no line in the files" if s["byCode"] else "") if s["total"] else "\nno list was started yet: auditors.py --start")
+    if s["total"]:
+        print(f"{s['test']} held by a test, {s['reading']} answered by reading and with no test" + (" (--no-test)" if s["reading"] else "") + (f", {s['code']} by the code alone" if s["code"] else "") + (f", {n_} false today" if (n_ := sum(x["count"]["finding"] for x in state["lists"] if x["started"])) else ""))
+        print(f"{firmlists.waits(s)} rows wait for an answer (--next)" if firmlists.waits(s) else "no row waits for work")
+        if firmlists.later_text(s["later"]):
+            print(f"no test can hold these, and they are not counted as work: {firmlists.later_text(s['later'])} (--later)")
+    if (a.check or a.strict) and (state["problems"] or stale) or a.strict and (firmlists.waits(s) or not s["sweep"]):
         sys.exit(1)
     return None
 

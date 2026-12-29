@@ -50,6 +50,13 @@ function waitForReading() {
   return { stop() { on = false; } };
 }
 
+/* what was saved last does not compile, so the page keeps the review from before: what the compiler said, and where */
+const BEHIND_WHY = { code: "The contracts do not compile as they are now", tests: "The tests do not compile as they are now, and the contracts are the ones shown here", app: "The project could not be read as it is now" };
+function behindLine(b, reading) {
+  const at = MINE && (MINE.asOf ? MINE.asOf.at : MINE.readAt), more = b.more ? ` and ${count(b.more)} more` : "";
+  return `<span>${icon("alert", 16)}<b>${BEHIND_WHY[b.what] || BEHIND_WHY.app}.</b> ${b.place ? `<span class="mono">${esc(b.place)}</span> ` : ""}${esc(b.said.replace(/[.\s]+$/, ""))}${more}. This page keeps the last review that was read whole${at ? `, from <b>${esc(dayTime(at))}</b>` : ""}. ${reading ? "The change is being read now." : "It turns to the new one when the files compile again."}</span>`;
+}
+
 /* a review is on the screen and the project is being read again: the sign in the header, and the line under it */
 function readingSign(r) {
   const watch = $("#watch"), line = $("#before"), from = MINE && MINE.asOf, now = r && r.steps ? r.steps.find(s => s.state === "now") : null;
@@ -59,7 +66,9 @@ function readingSign(r) {
     watch.replaceChildren(document.createElement("i"), r ? `Reading the change${r.share != null ? ` \u00b7 ${Math.round(100 * r.share)}%` : now ? ` \u00b7 ${clock(r.seconds)}` : "\u2026"}` : "Auto-refresh on");
   }
   if (!line) return;
-  line.hidden = !from;
+  line.hidden = !from && !BEHIND;
+  line.classList.toggle("behind", !!BEHIND);
+  if (BEHIND) { line.innerHTML = behindLine(BEHIND, !!r); return; }
   if (!from) return;
   const share = r && r.share != null ? Math.round(100 * r.share) : null;
   line.innerHTML = `<span>${icon("changes", 16)}This is the review as it was on <b>${esc(dayTime(from.at))}</b>. ${r ? `The project is being read again now${now ? `: ${esc(now.title.charAt(0).toLowerCase() + now.title.slice(1))}${now.of ? `, ${count(now.done)} of ${count(now.of)}` : ""}` : ""} (${clock(r.seconds)}).` : "The project is being read again."} This page turns to the new review by itself.</span>

@@ -13,7 +13,8 @@ What it may touch. It runs the project's own tests, which is the project's own c
 none of the shell's `FOUNDRY_` settings, without `ffi` and with every file permission of the build configuration reduced
 to reading: a test that calls another program or writes a file fails here, and shows nothing. When the configuration
 allows either, forge gets a private copy of `foundry.toml` with both taken out, and forge itself is asked whether they
-are. Gas snapshots are neither written nor compared. So a run writes in the project's build folders (forge's `out` and
+are. A test that lets itself write files, with a list of its own in a comment (`forge-config:`), is not run: forge puts that
+list above every setting of a run. Gas snapshots are neither written nor compared. So a run writes in the project's build folders (forge's `out` and
 `cache`) and under .forkproof/, and nowhere else. A test that asks a live chain for data still asks for it.
 
 When it refuses. Two `forge` in one folder overwrite each other's build. A run holds a lock, so a second run of this kind
@@ -269,22 +270,27 @@ class Run:
         """(the kept results, the test contracts to run, their parts). `every`: also those whose result is up to date. Beside the
         results stand, for the whole project whatever `only` names: `all`, how many test contracts there are; `current`, how many
         have an up-to-date result; `older`, how many of these were kept under the hash of an earlier version, and are to be written
-        down under the new one; `why`, for each contract to run, why its result is out of date; and `unsure`, {test file: the lines
-        that load something by a name that could not be read}: such a file rests on everything a test can load."""
+        down under the new one; `why`, for each contract to run, why its result is out of date; `apart`, {test contract: the file that
+        lets it write files}, which are not run and are in none of the counts; and `unsure`, {test file: the lines that load something by
+        a name that could not be read}: such a file rests on everything a test can load."""
         if self.project.kind != "foundry":
             raise Refused("The tests are run with forge, and this is not a Foundry project.")
         if not index.get("testsOk") or not index.get("tests"):
             raise Refused(("There is no test in Solidity to run." + (" Its other tests are run with the project's own command." if (index.get("scripted") or {}).get("tests") else "")) if index.get("testsOk") else "The tests do not compile, so none can run. The compiler's first words: " + str((index.get("testErrors") or [""])[0])[:300])
         fns, all_, kept, rests = index["functions"], seen.suites(index), seen.load(self.project), seen.Rests(self.project, index)
+        file = lambda k: k.rsplit(":", 1)[0]
+        kept["apart"] = {k: rests.writes(file(k)) for k in all_ if rests.writes(file(k))}
+        same = {k.rsplit(":", 1)[1]: p for k, p in kept["apart"].items()}      # forge picks by the name alone, so one of the same name goes with them
+        kept["apart"].update({k: same[k.rsplit(":", 1)[1]] for k in all_ if k not in kept["apart"] and k.rsplit(":", 1)[1] in same})
+        all_ = {k: v for k, v in all_.items() if k not in kept["apart"]}
         names = {k: [fns[str(i)]["name"] for i in ids] for k, ids in all_.items()}
         if only:
             all_ = {k: v for k, v in all_.items() if any(o in (k, k.rsplit(":", 1)[1]) for o in only)}
-            lost = [o for o in only if not any(o in (k, k.rsplit(":", 1)[1]) for k in all_)]
+            lost = [o for o in only if not any(o in (k, k.rsplit(":", 1)[1]) for k in [*all_, *kept["apart"]])]
             if lost:
                 raise Refused(f"There is no test contract named {', '.join(lost)}.")
         unread = bool(kept.get("older"))
         kept["contracts"] = {k: c for k, c in kept["contracts"].items() if k in names}
-        file = lambda k: k.rsplit(":", 1)[0]
         today = {k for k, c in kept["contracts"].items() if rests.current(file(k), c)}
         older = [k for k in today if not kept["contracts"][k]["hash"].startswith(seen.rests.FORMULA)]
         for k in older:

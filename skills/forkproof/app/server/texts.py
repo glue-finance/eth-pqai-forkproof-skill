@@ -59,7 +59,7 @@ class Texts:
         """The line that says a function answers text and nothing else, or None."""
         n, f = self.w.fns[e], self.w.file_of[e]
         ps = (n.get("returnParameters") or {}).get("parameters") or []
-        if not ps or n.get("kind") in ("fallback", "receive") or self.functions[e]["contractKind"] == "library" or any(hands_back(self.w.fns.get(i) or {}) for i in self.after.reaches(e)):
+        if not ps or n.get("kind") in ("fallback", "receive") or self.functions[e]["contractKind"] == "library" or any(hands_back(self.w, i) for i in self.after.reaches(e)):
             return None
         for p in ps:
             if not TEXT.match(tstr(p)) and not (re.match(r"bytes( |$)", tstr(p)) and not self.builds(e)):

@@ -6,15 +6,18 @@ declaration), which takes about a second for a mid-sized project. Two ways, trie
 1. `solc --standard-json` with `outputSelection: ast`, using the solc the project pins (found where Foundry's svm or
    Hardhat keeps its compilers, or on PATH). Foundry downloads a compiler only at its first build, so a machine where it
    was just installed has none: forge is then asked to fetch it, by building one empty contract in a temporary folder;
-2. `forge build --ast`, reading the trees out of the build artifacts (slower: it is a whole build). It serves the
-   projects one solc cannot read, such as one whose files name different versions. It builds into a temporary folder:
-   reading a project writes nothing in it.
+2. `forge build --ast`, reading the trees out of the build artifacts. It is a whole build, with the project's own optimiser
+   settings: minutes, and many gigabytes, on a large project. So it runs only for what Foundry can solve and one solc cannot:
+   files that ask for different compiler versions, an import that only Foundry can find, a machine with no solc that starts.
+   An error in the source is no such thing: a build would meet it again, so the error is returned at once, with its file and
+   line. The build goes into a temporary folder: reading a project writes nothing in it.
 """
 import glob
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +40,45 @@ LOCK_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "foundry.lock"
 _IMPORT = re.compile(r"""\bimport\b[^"';]*?["']([^"'\n]+)["']""")
 _DECLARES = re.compile(r"\b(?:abstract\s+)?(?:contract|library)\s+([A-Za-z_$][\w$]*)")
 _COMMENT = re.compile(r'"(?:[^"\\\n]|\\.)*"|' r"'(?:[^'\\\n]|\\.)*'|" r"//[^\n]*|/\*.*?\*/", re.S)
+
+
+def stop_tree(pid, itself=True):
+    """Stop a program with every program it started, and what those started: a build runs a compiler for each version of the code,
+    and a compiler goes on when only the build is stopped. With `itself=False` only what it started."""
+    found = [pid]
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=30)
+            return
+        under = {}
+        for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid="], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30).stdout.split("\n"):
+            two = line.split()
+            if len(two) == 2 and two[0].isdigit() and two[1].isdigit():
+                under.setdefault(int(two[1]), []).append(int(two[0]))
+        for one in found:                                       # the list grows while it is read: the ones below, then the ones below those
+            found += under.get(one, [])
+    except (OSError, subprocess.SubprocessError):               # no `ps` here: the program itself, then
+        pass
+    for one in found if itself else found[1:]:
+        try:
+            os.kill(one, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def run_whole(cmd, cwd, timeout, given=None, env=None):
+    """(exit code, output, errors) of a program. When its time is over, or this program is interrupted, everything it started
+    ends with it."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE if given is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", env=env)
+    try:
+        out, err = p.communicate(given, timeout=timeout)
+        return p.returncode, out, err
+    except BaseException:                                       # its time is over, or Ctrl-C: nothing is left running behind
+        if p.poll() is None:
+            stop_tree(p.pid)
+        p.communicate()
+        raise
 
 
 def _no_comments(text):
@@ -703,49 +745,144 @@ class Project:
         if not solc and shutil.which("forge"):
             why = self._fetch_solc()
             solc, ver = self.solc()
+        build = ""                                              # why Foundry can read what this solc could not, or nothing
         if solc:
-            settings = {"remappings": self.remappings, "outputSelection": {"*": {"": ["ast"]}}}
-            inp = {"language": "Solidity", "sources": {p: {"urls": [p]} for p in files}, "settings": settings}
-            cmd = [solc, "--standard-json", "--base-path", self.root, "--allow-paths", ",".join(self._allowed())]
-            nm = os.path.join(self.root, "node_modules")
-            if os.path.isdir(nm):
-                cmd += ["--include-path", nm]
-            try:
-                p = subprocess.run(cmd, input=json.dumps(inp), capture_output=True, text=True, cwd=self.root, timeout=600)
-                out = json.loads(p.stdout)
-                errors = [e.get("formattedMessage", e.get("message", "")) for e in out.get("errors", [])
-                          if e.get("severity") == "error"]
-                if not errors or out.get("sources"):
-                    return out, errors, f"solc {ver}"
-                first = errors
-            except (OSError, ValueError, subprocess.SubprocessError) as e:
-                first = [f"solc could not be run: {e}"]
+            out, first, build = self._ask_solc(solc, files)
+            if out is not None and (not first or out.get("sources")):
+                return out, [self._said(e) for e in first], f"solc {ver}"
+            first = [self._said(e) for e in first]
         else:
             first = [why or "No solc was found (looked where Foundry's svm and Hardhat keep compilers, and on PATH)."]
-        if self.kind == "foundry" and shutil.which("forge"):
-            # the fallback builds the whole project, which can take minutes on a large one: say so before it starts
-            why = first[0].strip().split("\n")[0][:200] if first else "no error text"
-            if "requires different compiler version" in why:
-                why = "its files ask for different compiler versions, which is no error"
-            gone = re.search(r'Source "([^"]+)" not found', why)
-            if gone:
-                lib = gone.group(1).split("/")[0]
-                repo = " (forge install foundry-rs/forge-std)" if lib == "forge-std" else ""
-                print(f"`{gone.group(1)}` is imported and is not in the project: install the library `{lib}`{repo}. Until then "
-                      "`forge build` fails too, and only what compiles without it is read", file=sys.stderr, flush=True)
+            build = "no solc was found"
+        gone = next((m.group(1) for m in (re.search(r'Source "([^"]+)" not found', e) for e in first) if m), "")
+        if gone and not build:
+            lib = gone.split("/")[0]
+            if self._imported_by_place(first, gone):
+                print(f"`{gone}` is imported by its place and there is no such file", file=sys.stderr, flush=True)
             else:
-                print(f"The compiler could not read the whole project in one run ({why}). Foundry builds it instead, which can "
-                      "take minutes on a large project", file=sys.stderr, flush=True)
-            out, errs = self._forge_ast()
+                repo = " (forge install foundry-rs/forge-std)" if lib == "forge-std" else ""
+                print(f"`{gone}` is imported and is not in the project: install the library `{lib}`{repo}. Until then "
+                      "`forge build` fails too, and only what compiles without it is read", file=sys.stderr, flush=True)
+        if build and self.kind == "foundry" and shutil.which("forge"):
+            # this builds the project, which can take minutes on a large one: say so before it starts
+            print(f"The compiler could not read the project in one run ({build}). Foundry builds it instead, which can "
+                  "take minutes on a large project", file=sys.stderr, flush=True)
+            out, errs = self._forge_ast(files)
             if out["sources"]:
                 return out, errs, "forge build --ast"
             return out, first + errs, "none"
         return {"sources": {}}, first, "none"
 
+    @staticmethod
+    def _said(e):
+        return e.get("formattedMessage") or e.get("message") or "" if isinstance(e, dict) else str(e)
+
+    def _ask_solc(self, solc, files):
+        """(what one run of solc answered or None, its errors, why Foundry can read what it could not or "")."""
+        settings = {"remappings": self.remappings, "outputSelection": {"*": {"": ["ast"]}}}
+        if re.match(r"^[a-zA-Z]+$", self.profile.get("evm_version") or ""):
+            settings["evmVersion"] = self.profile["evm_version"].lower()      # an instruction of a later fork is an error without it
+        cmd = [solc, "--standard-json", "--base-path", self.root, "--allow-paths", ",".join(self._allowed())]
+        nm = os.path.join(self.root, "node_modules")
+        beside = list(dict.fromkeys(([nm] if os.path.isdir(nm) else []) + self._listed_paths("include_paths")))
+        for at in beside:
+            cmd += ["--include-path", at]
+        while True:
+            inp = {"language": "Solidity", "sources": {p: {"urls": [p]} for p in files}, "settings": settings}
+            try:
+                code, said, err = run_whole(cmd, self.root, 600, json.dumps(inp))
+                out = json.loads(said)
+            except subprocess.TimeoutExpired:
+                return None, ["solc read for ten minutes and had not ended, so it was stopped."], ""
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                return None, [f"solc could not be run: {e}"], "solc could not be run"
+            errors = [e for e in out.get("errors", []) if e.get("severity") == "error"]
+            if "evmVersion" in settings and any("EVM version" in self._said(e) and not e.get("sourceLocation") for e in errors):
+                del settings["evmVersion"]                      # this solc does not know that name: its own latest rules read the code
+                continue
+            self._placed(out, beside)
+            return out, errors, self._for_foundry(errors) if errors and not out.get("sources") else ""
+
+    def _placed(self, out, beside):
+        """A file that solc found in a folder of libraries has the name of its import (`@acme/token/Token.sol`). Give it the name of
+        its place (`node_modules/@acme/token/Token.sol`), as every other file has one: by it the text is read and kept."""
+        named = {}
+        for name in out.get("sources") or {}:
+            if not os.path.isabs(name) and not os.path.isfile(os.path.join(self.root, name)):
+                at = next((x for x in (os.path.join(top, name) for top in beside) if os.path.isfile(x)), None)
+                if at:
+                    rel = os.path.relpath(at, self.root).replace(os.sep, "/")
+                    named[name] = at if rel.startswith("../") else rel
+        if named:
+            out["sources"] = {named.get(name, name): s for name, s in out["sources"].items()}
+            for s in out["sources"].values():
+                ast = s.get("ast") or {}
+                for n in [ast, *(n for n in ast.get("nodes") or [] if n.get("nodeType") == "ImportDirective")]:
+                    if n.get("absolutePath") in named:
+                        n["absolutePath"] = named[n["absolutePath"]]
+
+    def _for_foundry(self, errors):
+        """Why Foundry can read what one solc could not, or "". Every error must be one that Foundry solves: a file that asks for
+        another compiler version (what else is wrong in that file can come from the wrong version), an import whose file is
+        somewhere Foundry looks, or a setting that solc refused. One error of the source among them, and a build would end in the
+        same error after minutes: then there is no build."""
+        at = lambda e: (e.get("sourceLocation") or {}).get("file") or ""
+        other = {at(e) for e in errors if "requires different compiler version" in self._said(e)} - {""}
+        why = ["its files ask for different compiler versions, which is no error"] if other else []
+        for e in errors:
+            said = self._said(e)
+            gone = re.search(r'Source "([^"]+)" not found', said)
+            if at(e) in other:
+                continue
+            if gone and not self._imported_by_place([said], gone.group(1)) and self._somewhere(gone.group(1)):
+                why.append(f"`{gone.group(1)}` is imported, and this solc does not find it")
+            elif not at(e) and e.get("type") == "JSONError":
+                why.append("solc refused the settings: " + said.strip().split("\n")[0][:160])
+            else:
+                return ""
+        return why[0] if why else ""
+
+    def _imported_by_place(self, errors, name):
+        """Is the file that is not found imported by its place, as `./Gone.sol`? No library and no remapping finds such a file."""
+        for said in errors:
+            if f'"{name}"' in said:
+                m = re.search(r"-->\s*([^\n]+?):(\d+):\d+", said)
+                lines = (self._read(os.path.join(self.root, m.group(1))) or "").split("\n") if m else []
+                # an import can take several lines: the path is on the line named, or on one of the next
+                text = "\n".join(lines[int(m.group(2)) - 1:int(m.group(2)) + 40]) if m else ""
+                path = re.search(r"[\"']([^\"'\n]+)[\"']", text)
+                if path:
+                    return path.group(1).startswith(".")
+        return False
+
+    def _somewhere(self, name):
+        """Is the file of that import in a place where Foundry looks: the project, its libraries, the folders its settings add? The
+        import names a library and a path in it (`solmate/tokens/ERC20.sol`): the file must stand at that path in a folder with
+        the library's name, or in its folder of code (`lib/solmate/src/tokens/ERC20.sol`). Another file that is called the same is
+        not it."""
+        lib, _, rest = name.strip("/").partition("/")
+        base = os.path.basename(name)
+        there = re.compile(r"/[^/]*" + re.escape(lib.lstrip("@")) + r"[^/]*(?:/(?:src|contracts|source))?/" + re.escape(rest) + "$" if rest else "/" + re.escape(lib) + "$", re.I)
+        for top in [self.root] + self._listed_paths("include_paths") + self._listed_paths("allow_paths"):
+            for folder, dirs, names in os.walk(top):
+                if base in names and there.search("/" + os.path.relpath(os.path.join(folder, base), os.path.dirname(top)).replace(os.sep, "/")):
+                    return True
+                dirs[:] = [d for d in dirs if d not in (".git", "out", "cache", "artifacts", "broadcast", self.out)]
+        return False
+
+    def _listed_paths(self, key):
+        """The folders a list of foundry.toml names, those that exist."""
+        out = []
+        for a, b in re.findall(r"\"([^\"]+)\"|'([^']+)'", self.profile.get(key) or ""):
+            at = os.path.abspath(os.path.join(self.root, os.path.expanduser(a or b)))
+            if os.path.isdir(at):
+                out.append(at)
+        return out
+
     def _allowed(self):
         """The folders solc may read: the project, and the real place of every folder of it that is a link (a `lib` or
         a `node_modules` linked from a monorepo's root). Without them solc refuses each import that resolves there."""
-        allowed = [self.root]
+        allowed = [self.root] + self._listed_paths("allow_paths") + self._listed_paths("include_paths")
         base = os.path.realpath(self.root)
         if base != self.root:
             allowed.append(base)
@@ -773,19 +910,28 @@ class Project:
                             allowed.append(r2)
         return allowed
 
-    def _forge_ast(self):
+    def _forge_ast(self, files=()):
+        """The trees of `files` and of what they import, out of a build. Only these files are asked for: a script or a test with an
+        error in it does not end the reading of the contracts."""
         # A fresh build each time: one that reuses an earlier one numbers the changed files apart from the others.
         with tempfile.TemporaryDirectory(prefix="forkproof-") as d:
             built, cache = os.path.join(d, "out"), os.path.join(d, "cache")
             try:
                 # `--build-info` keeps, for each run of a compiler, the tree of EVERY file of that run: the artifacts alone
                 # hold one tree for a file two runs compiled, and which run wrote it changes from one build to the next
-                p = subprocess.run(["forge", "build", "--ast", "--build-info", "--out", built, "--cache-path", cache], cwd=self.root,
-                                   capture_output=True, text=True, timeout=1800)
+                cmd = ["forge", "build", "--ast", "--build-info", "--out", built, "--cache-path", cache]
+                asked = list(files) if sum(len(f) + 1 for f in files) < 20_000 else \
+                    [d for d in dict.fromkeys([*self.src_folders, *(self.test_folders if any(self.in_test(f) for f in files) else [])]) if os.path.isdir(os.path.join(self.root, d))]
+                env = {**os.environ, "FOUNDRY_LINT_LINT_ON_BUILD": "false"}
+                code, said, err = run_whole(cmd + asked, self.root, 1800, env=env)
+                if code and asked and re.search(r"unexpected argument|wasn't expected", err):       # an older forge builds everything or nothing
+                    code, said, err = run_whole(cmd, self.root, 1800, env=env)
+            except subprocess.TimeoutExpired:
+                return {"sources": {}}, ["`forge build` ran for half an hour and had not ended, so it was stopped."]
             except (OSError, subprocess.SubprocessError) as e:
                 return {"sources": {}}, [f"forge could not be run: {e}"]
-            if p.returncode != 0:
-                return {"sources": {}}, [(p.stderr or p.stdout)[-4000:]]
+            if code != 0:
+                return {"sources": {}}, [(err or said)[-4000:]]
             units = self._units(built, cache)
             sources = self._merge(units)
             lost = self._unjoined(sources, self.in_src)

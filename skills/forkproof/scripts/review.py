@@ -413,11 +413,11 @@ def auditors_lines(a):
     s, L = a["summary"], ["## The sweep and the auditors' public lists", ""]
     if not s["total"]:
         code = f" The code answers {s['byCodeAll']} of them by itself." if s["byCodeAll"] else ""
-        return L + [f"None was started. The sweep and the lists of {s['lists']} firms hold {s['all']:,} questions.{code} `auditors.py --start` writes {'the others' if code else 'them'} into `audit/`. No firm audited this project.", ""]
-    code = f", {s['byCode']} of them by the code alone" if s["byCode"] else ""
-    L += [f"{s['answered']:,} of {s['total']:,} rows answered{code}. The questions are the firms' public ones; no firm audited this project.", "", "| List | Rows | Held by a test | Read | By design | Does not apply | Open finding | No answer yet |",
+        return L + [f"None was started. The sweep and the lists of {s['lists']} firms hold {s['all']:,} questions.{code} `auditors.py --start` writes {'the others' if code else 'them'} into `.forkproof/`. No firm audited this project.", ""]
+    code = f", {s['code']} of them by the code alone" if s["code"] else ""
+    L += [f"{s['answered']:,} of {s['total']:,} rows answered{code}: {s['test']:,} held by a test, {s['reading']:,} by reading. The questions are the firms' public ones; no firm audited this project.", "", "| List | Rows | Held by a test | Answered by reading | By the code alone | False today | No answer yet | Of these, on the day you deploy or by a person |",
           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    L += [f"| {x['firm']} | {x['total']} | {x['count']['safe'] + x['count']['new']} | {x['count']['read']} | {x['count']['design']} | {x['count']['na']} | {x['count']['finding']} | {x['count']['open']} |" for x in a["lists"] if x["started"]]
+    L += [f"| {x['firm']} | {x['total']} | {x['held']['test']} | {x['held']['reading']} | {x['held']['code']} | {x['count']['finding']} | {x['count']['open']} | {sum(x['later'].values()) or ''} |" for x in a["lists"] if x["started"]]
     later = [x["key"] for x in a["lists"] if not x["started"]]
     return L + ["", *([f"Not started: {', '.join(later)}.", ""] if later else []), *[f"- Does not stand: {p}" for p in a["problems"][:20]], *([""] if a["problems"] else [])]
 

@@ -4,7 +4,7 @@ description: Build, test, audit and review smart contracts for Ethereum and EVM 
 license: MIT
 metadata:
   author: lalilulel0x and Glue Finance
-  version: "1.5.0"
+  version: "1.5.5"
 ---
 
 # Forkproof
@@ -174,6 +174,8 @@ auditor from outside, and overwrites nothing.
 | "Publish the review" / "prepare my repository by the Forkproof standard" / the project goes public | [When the project goes public](#when-the-project-goes-public) | `website.py --workflow`, then ask before anything is pushed |
 | Put a design choice to the user | [references/working/decisions.md](references/working/decisions.md) | |
 | Finish any change | [references/working/docs-in-step.md](references/working/docs-in-step.md) | `bash .forkproof/check.sh` in the project: every check in one run |
+| "Test the documents and the settings too" / a firm's question about the repository and not the code | [references/working/docs-in-step.md](references/working/docs-in-step.md) | `repository_tests.py --dry-run`, then `repository_tests.py` |
+| "We have no oracle / no loan / no upgrade": hold it with a test / two arguments in the wrong order / the limits of a setting | [references/testing/absent.md](references/testing/absent.md) | `absent.py --write`, `arguments.py --write` |
 | "Where does this file go?" / a new test, mock or document / a folder was moved or is not found | [references/working/your-repository.md](references/working/your-repository.md) | `places.py`, `places.py --new <kind> <Contract>`; for the person, the page "Repository" |
 | Add the skill to a project that already has its own audit documents, findings ids, tests list or roadmap file | [references/working/own-documents.md](references/working/own-documents.md) | `places.py --use KEY=PATH`; `check_docs.py` says what is still different |
 | Work beside another AI on the same project | [assets/project/rules/agent-handoff.md](assets/project/rules/agent-handoff.md), which `init.py` copies into the project | read `AGENT-SYNC.md` first, write your entry last |
@@ -283,7 +285,8 @@ python3 <skill>/scripts/review.py [project] [--port 4680] [--no-open]
 | Repository | where the contracts, each kind of test, the documents and the gate are in this repository, how that is known, and the file a new test of each entry point goes into | find a file, or its place |
 
 The app opens at once with the review of the run before, and a line says so: while that line is there, the figures are the
-earlier ones. The page turns to the new review by itself ([versions.md](references/working/versions.md)).
+earlier ones. The page turns to the new review by itself ([versions.md](references/working/versions.md)). While a file does
+not compile, the page keeps the last review that was read whole and says so, with the compiler's error, its file and its line.
 
 An answer to a check is stored in the project, in `.forkproof/review.json`, with a hash of its function: when the function
 changes, the answer is asked again. `--check` prints the open points and exits 1 when a check fails without a written
@@ -367,7 +370,7 @@ round, or refuses), `GasMeter.sol` (the engine's own figures for a call sent as 
 longest list that lands), `StateDiff.sol` (what a call changed), `TouchList.sol` (the words a call may change; any other
 is red), `HandlerBase.sol` (the base of an invariant handler with a ghost ledger and coverage counters, with time on a
 grid of blocks when `BLOCK_SECONDS` is set), `Reference.sol` (512-bit arithmetic written independently, to compare
-against), `Kit.sol` (the base test).
+against), `Compiled.sol`, `Absent.sol` and `Arguments.sol` (what the two tests a script writes stand on), `Kit.sol` (the base test).
 
 ## Ethereum's coming changes, in ten lines
 
@@ -454,14 +457,17 @@ script reads and writes it there: `places.py <project>` prints the project's own
 | --- | --- | --- |
 | `review.py [--report [--only <section>] \| --json \| --check]` | the review app, or the same content in the terminal; `--only` prints one section (`entries`, `checks`, `crops`, `forks`, `gas`, `tests`, `proofs`, `docs`) | `--check`: a check fails without an answer, or a name is out of step |
 | `places.py [--new <kind> [<Contract>] \| --write \| --check \| --follow \| --use KEY=PATH \| --names own\|ids \| --apart PATH]` | where the contracts, each kind of test, the proofs and the documents are in this repository, and where a new one goes; moves and copies nothing | `--check`: the map, or a path the settings name, is no longer true |
+| `repository_tests.py [--dry-run \| --print] [--only <questions>] [--name <Name>] [--no-run]` | writes one Solidity suite that compares the project's documents and settings with the build, one test for each question the project has the files for, and runs it; names what it left out and why; the suite brings its own read permissions, so `foundry.toml` stays as it is | there is no `foundry.toml`, the pinned compiler is older than 0.8.13, or the file exists |
 | `init.py [--dry-run] [--documents <folder>] [--kit [<parts>] [--kit-to <folder>]] [--ci] [--auditors]` | sets a project up, the gate `.forkproof/check.sh` included, unless a script of the project does both things already; `--ci` adds a workflow that runs the gate, `--auditors` the page for an outside auditor; never overwrites | |
 | `test_plan.py [--next \| --write]` | the test plan generated from the entry points | |
 | `run_tests.py [--plan] [--all] [--only <contracts>] [--check]` | runs the project's own tests with forge and keeps what each call really did, so that the test plan says "Seen in a run"; it runs only the test contracts that changed; `--plan` says how many, and runs none | a test contract has no up-to-date result, or a test failed |
+| `absent.py [--write \| --check] [--no-build] [--no-run] [--threads <n>]` | which parts the app does not have, and writes the test that turns red when somebody adds one; Foundry only | `--check`: the test is not the one it would write now; 2 when nothing can be said |
+| `arguments.py [--write \| --check] [--no-build] [--no-run] [--threads <n>]` | writes the test that exchanges two arguments of one type and tries every setting at its two ends, in calls taken from the project's own tests; Foundry only | `--check`: a function or a setting is not in the test; 2 when nothing can be said |
 | `proofs.py [--check \| --run [<layer>] \| --record <layer> \| --pin <what> <Contract.function> --by <name> \| --vectors <layer> <file> <test> \| --forget]` | the project's proofs, in thirteen tools, wherever it keeps them: what each statement says, what it supposes, whether it still holds, and what ties a model to the code. `--run` starts provers, and asks before it runs a command of the project's settings | `--check`: a pin, a run or a hole is out of step; `--run`: something was not proved |
 | `tests_list.py [--check]` | writes `audit/TESTS-LIST.md`; reports tests without id or notice, unless the project keeps its own names | the list is out of date, or a test breaks a naming rule |
 | `claims_map.py [--add \| --prune \| --check \| --strict]` | writes `audit/CLAIMS-MAP.md`: every promise of the contracts' comments, and the test that holds it | `--check`: the map is stale or names a missing test; `--strict`: also while a promise has no answer |
 | `auditors.py [--start [lists] \| --next [n] \| --check \| --strict \| --index \| --fetch [lists] \| --newer]` | the skill's sweep and the public lists of twelve audit firms: writes the documents to answer, hands out the next rows with the tests that ran the code in question, checks every answer. A row that the code answers by itself is not written | `--check`: an answer names a test or a finding that does not exist, or gives no reason; `--strict`: also while a row has no answer |
-| `mutate.py [--propose [n]] [--only <ids>] [--all] [--check] [--jobs <n>]` | `--propose` reads the contracts and lists bugs to plant; without it, plants the bugs of `audit/mutants.json` one at a time in private copies, and records which test turned red | a bug survived or could not be planted; `--check`: one has no result on today's code |
+| `mutate.py [--propose [n]] [--only <ids>] [--all] [--check] [--fix] [--jobs <n>]` | `--propose` reads the contracts and lists bugs to plant; without it, plants the bugs of `audit/mutants.json` one at a time in private copies, and records which test turned red. `--fix` runs no test: it takes out the bugs whose file or function is gone, follows the ones that moved, and corrects the totals | a bug survived or could not be planted; `--check`: one has no result on today's code, or stands in code that is gone, also in a record kept by hand |
 | `check_dead_code.py [--json]` | names every declaration of the contracts that nothing uses | something is dead, or the list of what is kept on purpose is no longer true |
 | `gas_table.py [--functions \| --diff \| --check \| --rules <hardfork>]` | runs the gas tests under Glamsterdam's rules and writes the table of `audit/GAS-COSTS.md`; `--functions` prices every function from the whole suite's calls; `--diff` measures again, writes nothing and names each row that moved; `--rules` adds a table for a chain that has not adopted Glamsterdam | a flow is over 2^24 regular gas; `--diff`: a row is dearer and no reason is written; `--check`: a table is stale |
 | `check_sizes.py [--limits eip-170 \| eip-7954]` | the size gate and each contract's deploy cost | a contract is over its limit |

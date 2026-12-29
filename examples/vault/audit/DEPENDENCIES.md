@@ -46,8 +46,9 @@ A receiver of the zero address is the caller. A credit is read with `creditOf(ad
 ## 3. Each dependency
 
 The projects whose contracts the app uses, or is built on: none by name. The vault takes three addresses and is written for
-their interfaces: any ERC-20 as the asset, a price feed in the shape of Chainlink's aggregator (`IPriceFeed`), and a yield
-source of its own interface (`IYieldSource`). Whoever creates a vault chooses them.
+their interfaces: any ERC-20 as the asset (`IERC20`, and `IERC20Permit` for a deposit with a signature), a price feed in the
+shape of Chainlink's aggregator (`IPriceFeed`), and a yield source of its own interface (`IYieldSource`). Whoever creates a
+vault chooses them.
 
 One section per thing the app needs.
 

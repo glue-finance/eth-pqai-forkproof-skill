@@ -15,7 +15,8 @@ is the one that is never accepted. A result rests on
   `foundry.toml`, `remappings.txt`, and a file `foundry.toml` extends.
 
 Everything a test can reach is what forge lets it read: the folders of `fs_permissions` in the default profile, and forge's own
-build folder when the profile names none. The build folder stands for every source file it is built from. When the list
+build folder when the profile names none. A test can also bring a list of its own, in a comment (`forge-config:`): forge takes that one
+in the place of the first, and here both count. The build folder stands for every source file it is built from. When a list
 cannot be read for certain, or gives the project's whole folder, everything is every Solidity file the build knows and every file of the
 folders of the contracts, the tests and the scripts. A name of a contract that cannot be followed is every contract, whatever
 the list says: forge has no list for those.
@@ -61,6 +62,7 @@ SECRET = re.compile(r"\.env(?:\..*)?\Z", re.I)      # a file that is never opene
 _WHOLE = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'|#[^\n]*")
 _VIA_IR = re.compile(r"(?m)^\s*(?:[\w.-]+\.)?via_ir\s*=\s*true|[{,]\s*via_ir\s*=\s*true")
 _RULE = re.compile(r"\{([^{}]*)\}")
+_INLINE = re.compile(r"forge-config:[^\n]*?\bfs_permissions\s*=\s*([^\n]*)")
 
 
 def _sha(data):
@@ -100,18 +102,29 @@ def readable(toml, out):
             plain = _WHOLE.sub("", " ".join(rows))
             if plain.count("[") <= plain.count("]"):
                 break
-    if rows is None:
-        return [out]
-    text, got = " ".join(rows).strip(), []
+    got = [("read", out)] if rows is None else rules(" ".join(rows).strip())
+    return None if got is None else [path for access, path in got if access not in ("none", "false")]
+
+
+def rules(text):
+    """[(access, path)] of a list of permissions as the build configuration writes it, or None when it cannot be read for certain."""
+    got = []
     if not re.fullmatch(r"\[\s*(?:\{[^{}]*\}\s*,?\s*)*\]", text):
         return None
     for m in _RULE.finditer(text):
         said = {k: v or w or x for k, v, w, x in re.findall(r"([\w-]+)\s*=\s*(?:\"([^\"\\]*)\"|'([^']*)'|(true|false))", m.group(1))}
         if set(said) != {"access", "path"} or _WHOLE.sub("", m.group(1)).count("=") != 2:
             return None
-        if said["access"] not in ("none", "false"):
-            got.append(said["path"])
+        got.append((said["access"], said["path"]))
     return got
+
+
+def inline(text):
+    """The permissions a Solidity file gives its own tests, in a comment forge reads: [(access, path)], with None in the place of a list that
+    cannot be read for certain."""
+    if "fs_permissions" not in text:
+        return []
+    return [x for m in _INLINE.finditer(text) for x in (rules(re.sub(r"\s*\*/.*$", "", m.group(1)).strip()) or [None])]
 
 
 class Rests:
@@ -121,6 +134,7 @@ class Rests:
         self.project, self.imports = project, index.get("imports") or {}
         self.root, self.real = project.root, os.path.realpath(project.root)
         self.kept, self.bytes, self.trees, self.reach, self.named, self.old = {}, {}, {}, {}, {}, None
+        self.lists = {}                                         # {a Solidity file: the permissions it gives its own tests}
         toml = self._raw("foundry.toml") or b""
         toml = toml.decode("utf-8", "surrogateescape")
         self.out = self._place(project.profile.get("out") or project.out) or "out"
@@ -254,19 +268,36 @@ class Rests:
         if (self.out + "/").startswith(folder + "/"):
             self._read_text(got, self.out)
 
-    def _everything(self):
-        """Everything a test can read by a name nothing is known of, as items."""
-        if "text" not in self.reach:
-            got, own = self._Found(), [self._place(p) for p in self.allowed or []]
-            if self.allowed is None or any(p == "" or p.startswith(("/", "..")) for p in own):
+    def brings(self, file):
+        """The permissions a test file gives its own tests, and the files it imports: `inline`, with the file each stands in."""
+        if (file, "brings") not in self.reach:
+            mine = sorted(p for p in self._with_imports([file])[0] if p.endswith(".sol"))
+            for p in mine:
+                if p not in self.lists:
+                    self.lists[p] = inline((self._raw(p) or b"").decode("utf-8", "surrogateescape"))
+            self.reach[file, "brings"] = [(p, x) for p in mine for x in self.lists[p]]
+        return self.reach[file, "brings"]
+
+    def writes(self, file):
+        """The file in which a test lets itself write files, or "". No setting of a run takes that away: forge puts it above all of them."""
+        return next((p for p, x in self.brings(file) if x is None or x[0] not in ("read", "none", "false")), "")
+
+    def _everything(self, file):
+        """Everything a test of this file can read by a name nothing is known of, as items."""
+        more = [x for _, x in self.brings(file)]
+        mine, unread = tuple(sorted({self._place(x[1]) for x in more if x and x[0] not in ("none", "false")})), None in more
+        if ("text", mine, unread) not in self.reach:
+            got, own, far = self._Found(), [self._place(p) for p in self.allowed or []], lambda p: p == "" or p.startswith(("/", ".."))
+            if self.allowed is None or unread or any(far(p) for p in own + list(mine)):
                 self._read_text(got, self.out)
                 for folder in self.folders:
                     self._read_folder(got, folder)
-            else:
-                for p in own:
+                own = [p for p in mine if not far(p)]
+            for p in dict.fromkeys(own + list(mine)):
+                if not far(p):
                     self._read_text(got, p)
-            self.reach["text"] = got.items
-        return self.reach["text"]
+            self.reach["text", mine, unread] = got.items
+        return self.reach["text", mine, unread]
 
     def _follow(self, got, what, values, place, climbs):
         """Add the files that the values of one name stand for."""
@@ -328,7 +359,7 @@ class Rests:
         if got.any_code:
             mine |= set(self._build())
         if got.lost or got.any_code:
-            got.items |= self._everything()
+            got.items |= self._everything(file)
         by_text = {p for p, how in got.items if how == TEXT}
         bare = self.plain or not got.any_code and not self._sees(files)
         out = {}
@@ -358,7 +389,7 @@ class Rests:
         if key not in self.reach:
             if more:
                 out, got = dict(self.items(file)), self._Found()
-                got.items |= self._everything()
+                got.items |= self._everything(file)
                 for cheat, name in more:
                     self._follow(got, loads.LOADS.get(cheat, "all"), [(name,)], None, False)
                 files, _ = self._with_imports(set(self._build()) | got.code)

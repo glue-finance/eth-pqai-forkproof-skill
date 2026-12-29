@@ -19,6 +19,7 @@ import os
 import re
 
 import files
+import firmlists
 import origin
 import reports
 
@@ -171,20 +172,22 @@ def _outside(got, project):
 
 # ── the project's own audit ──
 def _own(au):
-    """(is every row answered, the sentence, the lines, how many rows have no answer) of the sweep and the lists that were started."""
+    """(is every row answered, the sentence, the lines, how many rows have no answer) of the sweep and the lists that were started. A row
+    that only the day of the deployment or a person can answer is no gap of an audit of the code: it is said, and not counted."""
     sweep, lists, s = au["lists"][0], [x for x in au["lists"][1:] if x["started"]], au["summary"]
-    asked = sum(x["total"] for x in lists)
+    asked, left_, after = sum(x["total"] for x in lists), firmlists.waits(s), sum(s["later"].values())
     firms = f"{_n(asked, 'public question')} of {_n(len(lists), 'audit firm')}" if lists else ""
     lines = [origin.line(x["file"], 1, f"{x['total'] - x['count']['open']:,} of {x['total']:,} " + ("classes of bugs answered" if x is sweep else f"public questions of {x['firm']} answered by the project"))
              for x in [sweep] * sweep["started"] + lists]
     if not sweep["started"]:
         return False, f"The project’s own audit is not finished: the {sweep['total']:,} classes of bugs of this skill are not answered (`{sweep['file']}` does not exist)" \
-            + (f", and {s['open']:,} of the {firms} have no answer." if s["open"] else "."), lines, sweep["total"] + s["open"]
-    if s["open"]:
-        left = [f"{x['count']['open']:,} of {x['total']:,} rows in `{x['file']}`" for x in [sweep] + lists if x["count"]["open"]]
-        return False, f"The project’s own audit is not finished: {_n(s['open'], 'row has', 'rows have')} no answer yet ({_some(left, 3)}).", lines, s["open"]
+            + (f", and {left_:,} of the {firms} have no answer." if left_ else "."), lines, sweep["total"] + left_
+    if left_:
+        left = [f"{firmlists.waits(x):,} of {x['total']:,} rows in `{x['file']}`" for x in [sweep] + lists if firmlists.waits(x)]
+        return False, f"The project’s own audit is not finished: {_n(left_, 'row has', 'rows have')} no answer yet ({_some(left, 3)}).", lines, left_
     return True, "The project’s own audit, done by the AI that runs this skill with the skill’s method, is answered to its end: " \
-        f"{sweep['total']:,} classes of bugs" + (f" and {firms}. The firms published those questions and did not read this code." if lists else ". No list of an audit firm’s public questions was started."), lines, 0
+        f"{sweep['total']:,} classes of bugs" + (f" and {firms}. The firms published those questions and did not read this code." if lists else ". No list of an audit firm’s public questions was started.") \
+        + (f" {_n(after, 'more question is', 'more questions are')} about the deployment or the people behind it, and {'waits' if after == 1 else 'wait'} for that day." if after else ""), lines, 0
 
 
 def _named(f):

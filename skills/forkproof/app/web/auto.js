@@ -6,13 +6,20 @@
 const autoOf = r => (r.key && ((D.auditors || {}).auto || {})[r.key]) || null;
 
 /* The chip in the line of a row that only the code answers. */
-const autoChip = r => r.byCode ? originChip((autoOf(r)?.proof || {}).from || "code") : "";
+const autoChip = r => r.byCode && r.byCode !== "test" ? originChip((autoOf(r)?.proof || {}).from || "code") : "";
 
 /* The tests that ran the code a row is about, the best first. They are no answer. */
 function autoTests(r, tests) {
   if (!r.propose || !r.propose.length) return "";
   const li = ([name, ran]) => { const t = tests.get(name); return `<li>${t ? `<a class="mono" href="${codeHref(t.file, t.line)}">${esc(name)}</a>` : `<span class="mono">${esc(name)}</span>`} <span class="small muted">runs <span class="mono">${esc(ran)}</span>${t && t.notice ? `: ${ticked(t.notice.split("\n")[0])}` : ""}</span></li>`; };
   return `<p class="small"><b>Tests that ran the code in question.</b> That a test ran this code does not say what it asserts.</p><ol class="proof">${r.propose.map(li).join("")}</ol>`;
+}
+
+/* A test that a script of the skill wrote answers a part of the row: which one, and what it leaves. */
+function autoPart(r, tests) {
+  if (!r.part) return "";
+  const link = i => { const t = tests.get(i); return t ? `<a class="mono" href="${codeHref(t.file, t.line)}">${esc(i)}</a>` : `<span class="mono">${esc(i)}</span>`; };
+  return `<p class="small"><b>Held in part by</b> ${r.part.tests.map(link).join(", ")}. What is left to read: ${said(r.part.left)}.</p>`;
 }
 
 /* Everything the code says about one row of the list `x`. */
@@ -31,5 +38,5 @@ function autoAnswer(x, r, tests) {
     const s = a.stuck.stuck;
     out = `<p class="small">The code does not answer this row: ${said(s.says)}.</p>${proofLines([{ ...s, says: "the place" }])}`;
   }
-  return out + (r.state === "open" ? autoTests(r, tests) : "");
+  return out + autoPart(r, tests) + (r.state === "open" ? autoTests(r, tests) : "");
 }

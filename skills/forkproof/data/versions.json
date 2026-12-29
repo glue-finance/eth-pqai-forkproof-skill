@@ -376,6 +376,74 @@
           "npx": "npx forkproof proofs"
         }
       ]
+    },
+    {
+      "version": "1.5.5",
+      "date": "2026-12-29",
+      "standard": 2,
+      "adds": [
+        {
+          "part": "auditors.summary.later",
+          "page": "auditors",
+          "what": "What holds each row of the auditors' lists: a test, a reading, or the code alone. The rows no test can hold stand apart: the ones for the day you deploy, and the ones only a person can answer"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 to 1.5.0 is read where it is and as it is. Nothing has to be renamed or moved.",
+        "An answered row of the lists keeps its verdict. A test it names now counts beside every verdict, so some rows move from \"answered by reading\" to \"held by a test\" with nobody changing them.",
+        "The generated files are optional. Without them the lists read as before."
+      ],
+      "once": [
+        {
+          "id": "repository",
+          "do": "In a Foundry project, let the script write the tests that compare your documents and settings with the build. It names each document it could not find. It brings its own read permissions, and changes no setting.",
+          "run": "repository_tests.py .",
+          "says": "it lists the questions it can answer here and the ones it left out, each with the reason; --dry-run shows that and writes nothing",
+          "npx": "npx forkproof repository"
+        },
+        {
+          "id": "absent",
+          "do": "In a Foundry project, let the script write the test that holds the parts the app does not have.",
+          "run": "absent.py . --write",
+          "says": "it names each part, the test that holds it, and what it could not decide",
+          "npx": "npx forkproof absent --write"
+        },
+        {
+          "id": "arguments",
+          "do": "In a Foundry project whose tests call its functions, let the script write the test of exchanged arguments and ends of settings. Then answer each exchange it says lands: refuse it in the contract, or write why nobody is harmed.",
+          "run": "arguments.py . --write",
+          "says": "it lists each exchange, and the two ends of each number",
+          "npx": "npx forkproof arguments --write"
+        },
+        {
+          "id": "results",
+          "do": "After the new tests are written, run the tests whose result is missing or out of date, and commit `.forkproof/seen.json`. Results that are up to date stay good.",
+          "run": "run_tests.py .",
+          "says": "`run_tests.py . --plan` runs nothing and says which ones those are",
+          "npx": "npx forkproof run-tests"
+        },
+        {
+          "id": "lists",
+          "do": "If the project answers the auditors' lists, check them once: a test that an answer names has to exist, whatever the verdict. Then write the index again, which now says what holds the rows.",
+          "run": "auditors.py . --check",
+          "says": "it names each answer whose test is gone; `auditors.py . --index` writes the index",
+          "npx": "npx forkproof auditors --check"
+        },
+        {
+          "id": "planted",
+          "do": "If the project keeps a record of planted bugs, look whether each one is still in the code.",
+          "run": "mutate.py . --check",
+          "says": "it names each bug whose file, function or line is gone; `mutate.py . --fix` corrects the list and the totals the skill wrote",
+          "npx": "npx forkproof mutate --check"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review, write the folder again, so that the published copy has the pages of this version.",
+          "run": "website.py .",
+          "says": "until then `check_docs.py` names the folder as made with an older version",
+          "npx": "npx forkproof website"
+        }
+      ]
     }
   ]
 }

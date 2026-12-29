@@ -180,7 +180,7 @@ class World:
         self.kin = {}                       # function -> the functions that replace it or that it replaces
         self.new = new_compiler             # file -> is it certain that its compiler is 0.8 or later (before it, arithmetic wraps)?
         self.done, self.running, self.const_, self.memo, self.steps = {}, set(), {}, {}, 0
-        self._time, self.after = {}, {}
+        self._time, self.after, self.ends = {}, {}, {}      # `ends`: locks.py keeps there which functions end the call themselves
         self.assume = {}                    # helper functions taken on trust, for a question that names them (see `supposing`)
         for tree, f, kind in trees:
             self._declare(tree, f, kind)

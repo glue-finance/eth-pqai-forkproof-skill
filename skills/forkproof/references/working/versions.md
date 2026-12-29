@@ -76,6 +76,14 @@ same code of the skill reads them, so an update of the skill reads every project
 - A sandbox that may not write there keeps nothing, and everything works as without it.
 - The app shows the last review while it reads the project again, under a line that says from when it is. Do not quote a
   figure from the page while that line is there: wait until it is gone, or use `review.py --report`, which reads first.
+- A file that changes while the compiler reads it would leave a reading of no moment that ever was. The bytes are compared
+  before and after: when they differ, nothing is kept and the project is read again. The app stops a reading, with every
+  program it started, as soon as a file changes.
+- While a file does not compile, the app goes on showing the last review that was read whole, under a line that says so and
+  names the error with its file and its line. When the error is in a test and the contracts did not change, everything
+  about the contracts still holds.
+- A whole build with Foundry is started only for what one run of the compiler cannot do: files that ask for different compiler
+  versions, or an import that only Foundry finds. An error in the source never starts one.
 
 ## When you change the skill itself
 

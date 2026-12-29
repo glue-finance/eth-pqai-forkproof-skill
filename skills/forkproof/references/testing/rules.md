@@ -182,6 +182,7 @@ Inherit the smallest base that holds what the test needs ([worlds.md](worlds.md)
 | gas | the flow's own world, with `GasMeter.sol`, in an isolated test, under Glamsterdam's rules (`hardfork = "amsterdam"`) |
 | a statement under random sequences | a handler on `HandlerBase.sol` |
 | a coming change of Ethereum | the fork layer ([fork-layer.md](fork-layer.md)) |
+| that the app has no part of some kind, two arguments exchanged, the ends of a setting | nothing: a script writes these ([absent.md](absent.md)) |
 
 ### e. Write the body
 

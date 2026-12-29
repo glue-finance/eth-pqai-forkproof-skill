@@ -143,6 +143,18 @@ def freeze(t):
     return frozenset(t.items()) if t else frozenset()
 
 
+def in_order(items):
+    """Origins with their forms, in one order whatever the run. The bases of parts are numbered in the order they are met, so where a
+    number is given the order must not hang on how a set is laid out in memory: two readings of the same files give the same answer
+    to the last byte."""
+    return sorted(items, key=repr)
+
+
+def thaw(t):
+    """`freeze` undone, in one order where a part is named."""
+    return dict(in_order(t)) if any(isinstance(f, tuple) for _, f in t) else dict(t)
+
+
 _LOC = re.compile(r" (memory|calldata|storage pointer|storage ref|storage)$")
 
 
@@ -815,7 +827,7 @@ class Follow:
                 continue
             here = _still(E, c.get("fresh"))
             args = [self.subst(a, P, far, here) for a in c["args"]]
-            down = () if c["far"] else tuple(sorted(dict(list(here) + [(k, freeze(self.subst(dict(t), P, far, here))) for k, t in c.get("same") or ()]).items(), key=lambda x: x[0]))
+            down = () if c["far"] else tuple(sorted(dict(list(here) + [(k, freeze(self.subst(thaw(t), P, far, here))) for k, t in c.get("same") or ()]).items(), key=lambda x: x[0]))
             ks = tuple(sorted(set(K + self._picks(c.get("picks"), P, far)), key=repr))
             explicit = set()
             for a in args:
@@ -840,7 +852,7 @@ class Follow:
         return n
 
     def _picks(self, picks, P, far):
-        return tuple((k, freeze(self.subst(dict(t), P, far))) for k, t in picks or ())
+        return tuple((k, freeze(self.subst(thaw(t), P, far))) for k, t in picks or ())
 
     def _given(self, arg, fields, P, far):
         """One argument as its function receives it: the whole and, of a struct built in memory, each field."""
@@ -878,7 +890,7 @@ class Follow:
         field of. When the place of the value is not known (an element of a list), a check on a part of the same argument is
         kept as a check whose reach was not followed (`~`): nobody then says that no line limits the value."""
         vo, out = r.get("vo"), []
-        for b in sorted(r["bounds"], key=lambda b: (b[5], b[6])):
+        for b in sorted(r["bounds"], key=lambda b: (b[5], b[6], repr(b))):
             if b[0][0] != "arg":
                 continue
             if vo is not None:
@@ -1109,7 +1121,7 @@ class Follow:
                                 # a value WORKED OUT from what the caller gives (a packed word, a sum): a check that keeps one of those
                                 # arguments under something limits it in a way this reader does not turn into a number for the stored
                                 # value (a check that only keeps an argument above something, or off zero, is no upper limit)
-                                "checked": [list(b[1:]) for b in sorted(r["bounds"], key=lambda b: (b[5], b[6]))
+                                "checked": [list(b[1:]) for b in sorted(r["bounds"], key=lambda b: (b[5], b[6], repr(b)))
                                             if how == "worked" and b[0][0] == "arg" and ("arg", b[0][1]) in data and b[1] in ("<", "<=", "==", "?", "@")]})
                 keep.add(i)
             for i in list(first.values()) + list(left):
@@ -1829,7 +1841,7 @@ class _Walk:
         ta, tb = self.ev(three[0]), self.ev(three[1])
         out = {}
         for base, tbase, share, tshare in ((three[0], ta, three[1], tb), (three[1], tb, three[0], ta)):
-            for a, f in tshare.items():
+            for a, f in in_order(tshare.items()):
                 if f == "=" and a[0] in ("s", "p") and a not in tbase:
                     bid = len(self.fw.bases)
                     bk = self.base_key(base)
@@ -2151,7 +2163,7 @@ class _Walk:
     def bind(self, taint, s, args, ats, far, afs=()):
         """What a called function hands back, said with the values this call gave it."""
         out = {}
-        for a, f in taint.items():
+        for a, f in thaw(taint.items()).items():
             if a[0] == "p":
                 src = self.fw.narrowed(list((ats[a[1]] if a[1] < len(ats) else {}).items()), a, afs[a[1]] if a[1] < len(afs) else None)
                 for a2, f2 in src:

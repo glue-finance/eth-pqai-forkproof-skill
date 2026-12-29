@@ -12,6 +12,8 @@ import sys
 import tempfile
 
 from _common import SKILL, read
+import absent
+import arguments
 import auditors
 import checks
 import compiler
@@ -20,6 +22,7 @@ import features
 import firmlists
 import indexer
 import rowanswers
+import tests_list
 
 HEAD = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n"
 TOKEN = HEAD + """interface IToken {
@@ -197,6 +200,8 @@ def run(bad):
             must(got["state"] == want and (not want or got["proof"]["from"] == "ai"), f"an answer of the audit checks {'does not answer' if want else 'that is out of date still answers'} the row TOB-12")
 
         lists(must, made, rows)
+        named(must, made)
+        by_itself(must, made)
     if len(bad) == before:
         print(f"ok    the auditors' lists: {sum(1 for r in rows.values() if r.get('needs'))} rows name the feature they need and {sum(1 for r in rows.values() if r.get('proved_by'))} the check that answers them; "
               f"{len({f for f, *_ in SNEAKY})} features are seen in {len(SNEAKY)} forms that are easy to miss, and {len(FIRES)} rows stay open when their check fires")
@@ -266,6 +271,147 @@ contract TillTest {
     after = read(rel) or ""
     must("| CYF-166 |" in after and all(x in after for x in written.split("\n") if x.startswith("| CYF-")), "auditors.py --start does not write the row that opened again, or loses one")
     must(script("--strict")[0] == 1, "auditors.py --strict passes with a row that opened again")
+
+
+def named(must, made):
+    """What an answer names: a test beside every verdict is kept and must exist, a word that only looks like a test is none, the counts go by
+    the test a row names, and the rows no test can hold wait for a day or a person."""
+    test = HEAD + """import {Till, IToken} from "../src/Till.sol";
+contract TillTest {
+    Till till;
+    /// @notice TL1: what was put in comes out.
+    function test_TL1_put() public { till.take(1); }
+    /// @notice TL2a: nothing in the till reads a price.
+    function test_TL2a_noPrice() public view { till.token(); }
+    function testTakesAll() public { till.take(2); }
+}
+"""
+    index, project = made({"test/Till.t.sol": test, "audit/WHY.md": "# Why\n\n### WHY-1. One token\n\nBecause.\n", "audit/FINDINGS.md": "# Findings\n\n## F-1. The till is short\n\nOpen.\n"}, "named")
+    lst = next(x for x in firmlists.firms() if x["key"] == "cds")
+    ids = [r["id"] for r in lst["rows"] if not r.get("later")]
+    later = {r["id"]: r["later"] for r in lst["rows"] if r.get("later")}
+    must(set(later.values()) <= {"deploy", "person"} and "CDS-13" in later, f"a row about the deployment is not marked, or its mark has another word: {later}")
+    marks = [r["later"] for x in firmlists.every() for r in x["rows"] if r.get("later")]
+    must(marks.count("deploy") > 5 and marks.count("person") > 2 and len(marks) < 40, f"the rows no test can hold are {len(marks)}: the mark is for people, keys and a deployment, not for work that is left")
+
+    def answered(cells):
+        """The state of the project with these answers: {id: (verdict, tests, why)}."""
+        by = {}
+        for r in lst["rows"]:
+            by.setdefault(r["topic"], []).append(r)
+        text = "# CD\n"
+        for topic, rs in by.items():
+            text += f"\n## {firmlists.title_of(lst, topic)}\n\n{auditors.HEAD}\n" + "\n".join(f"| {r['id']} | {r['check'].replace('|', chr(92) + '|')} | " + " | ".join(cells.get(r["id"], ("", "", ""))) + " |" for r in rs) + "\n"
+        path = os.path.join(project.root, ".forkproof", "firms", "cds.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        got = firmlists.run(index, project, checks.run(index, project), depend.run(index, project))
+        x = next(x for x in got["lists"] if x["key"] == "cds")
+        return got, x, {r["id"]: r for r in x["rows"]}
+    said = "the whole of the till was read for this row"
+    good = {ids[0]: ("BY DESIGN", "`TL1`", "WHY-1: one token on purpose"), ids[1]: ("READ", "`test_TL1_put`, TL2", said), ids[2]: ("N/A", "`TL2a`", "the till has no such part"),
+            ids[3]: ("OPEN FINDING", "`testTakesAll`", "F-1"), ids[4]: ("ALREADY SAFE", "`TL1`", ""), ids[5]: ("N/A", "", "the till has no such part")}
+    got, x, by = answered(good)
+    want = {ids[0]: ["TL1"], ids[1]: ["test_TL1_put", "TL2"], ids[2]: ["TL2a"], ids[3]: ["testTakesAll"], ids[4]: ["TL1"], ids[5]: []}
+    must(not got["problems"] and {i: by[i]["tests"] for i in want} == want, f"a row loses the test it names because of its verdict: { {i: by[i]['tests'] for i in want} } {got['problems']}")
+    must(x["held"]["test"] == 4 and x["held"]["reading"] == 1 and x["count"]["finding"] == 1, f"the rows held by a test are not counted by what they name, or a finding counts as held: {x['held']}")
+    text = firmlists.index_text(got, project)
+    must(f"| {x['firm']} | 4 | 1 |" in text and got["summary"]["test"] == 4 and got["summary"]["reading"] == 1, "the index of the lists or the summary counts the rows held by a test in another way than the list")
+    old = os.path.join(project.root, ".forkproof", "firms", "README.md")
+    for older, right in ((True, True), (False, True)):
+        with open(old, "w", encoding="utf-8") as fh:
+            fh.write(firmlists.index_text(got, project, older=older))
+        must(bool(firmlists.index_problem(project, got)) is not right, "an index written by an older version, whose counts are right, is called out of date")
+    with open(old, "a", encoding="utf-8") as fh:
+        fh.write("| changed |\n")
+    must(firmlists.index_problem(project, got), "an index whose counts are not the lists' own is not seen")
+
+    # a test that is gone, beside every verdict; and what only looks like the name of one
+    for verdict, why in (("BY DESIGN", "WHY-1: one token on purpose"), ("READ", said), ("N/A", "the till has no such part"), ("OPEN FINDING", "F-1"), ("ALREADY SAFE", ""), ("NEW COVERAGE", "")):
+        for cell in ("`TL9`", "`TL1`, `TL9`", "`test_TL9_gone`", "TL9", "`invariant_gone`", "`the till refuses a deposit of zero`"):
+            got, x, by = answered({ids[0]: (verdict, cell, why)})
+            must(by[ids[0]]["state"] == "open" and len(got["problems"]) == 1 and "in no test" in got["problems"][0], f"`{verdict}` that names the test {cell}, which does not exist, stands: {got['problems']}")
+    for cell in ("`Till.take`", "`take(uint256)`", "`src/Till.sol`", "`src/V2.sol:12`", "`WHY-1`", "`F-1`", "`ERC20`", "none: the till has no ERC4626 and no V4 pool", "-", "`IToken`", "`forge build --sizes`", "`audit/WHY.md`", "TL"):
+        got, x, by = answered({ids[0]: ("READ", cell, said)})
+        must(by[ids[0]]["state"] == "read" and not by[ids[0]]["tests"] and not got["problems"], f"{cell} is taken for the name of a test: {by[ids[0]]['tests']} {got['problems']}")
+    got, x, by = answered({ids[0]: ("READ", "`TL1`", "`TL9` stood here before, and `gone()` is a function that was read")})
+    must(by[ids[0]]["tests"] == ["TL1"] and not got["problems"], f"a word of the reason is taken for the name of a test: {got['problems']}")
+
+    # the rows that are about a deployment, about people or about keys
+    open_ = lambda x: x["count"]["open"]
+    got, x, by = answered({i: ("N/A", "", "this small till has nothing of it") for i in ids})
+    must(open_(x) == len(later) == sum(x["later"].values()) and firmlists.waits(x) == 0 and all(by[i].get("later") == w for i, w in later.items()), f"the rows no test can hold are counted as work: {open_(x)} {x['later']}")
+    got, x, by = answered({i: ("N/A", "", "this small till has nothing of it") for i in ids[1:]})
+    must(firmlists.waits(x) == 1, "a row that waits for work is hidden among the ones no test can hold")
+    got, x, by = answered({"CDS-13": ("READ", "", "each address was opened on the explorer after the deployment")})
+    must(by["CDS-13"]["state"] == "read" and x["later"]["deploy"] == list(later.values()).count("deploy") - 1, "a row about the deployment that somebody answered still waits for that day")
+    say, args = io.StringIO(), sys.argv
+    try:
+        for more, there, gone in ((["--next", "500"], ids[0], "CDS-32"), (["--later"], "CDS-32", ids[0]), (["--no-test", "9"], "CDS-13", ids[0])):
+            say = io.StringIO()
+            sys.argv = ["auditors.py", project.root, *more]
+            with contextlib.redirect_stdout(say):
+                auditors.main()
+            must(there + " " in say.getvalue() and gone + " " not in say.getvalue(), f"auditors.py {more[0]} does not name {there}, or names {gone}")
+    finally:
+        sys.argv = args
+
+
+def by_itself(must, made):
+    """A test that a script of the skill wrote holds its rows with nobody naming it: the part that is not there, and the question about the
+    repository. One that a person changed, one of two features, and one that says a part of a row, hold nothing by themselves."""
+    folder = "test/kit"
+    part = lambda n, key, title: [f"    function test_NOPART{n}_theAppHasNo{key.title()}() public {{", f'        _absent("NOPART{n}", "{title}", _{key}(), "", "");', "    }", ""]
+    sheet = absent.SHEET
+    made_of = sheet.head("test/Absent.t.sol", folder, None, absent.TOP) + ["contract AbsentTest is Absent {", *part(22, "bridge", "a bridge"), *part(20, "signature", "a signature check")] + sheet.foot(None, absent.HAND)
+    text, project = sheet.seal(made_of), made({}, "bare")[1]
+    kit = {name: want for name, want, _ in sheet.kit(project, folder)}
+    about = HEAD + """contract PagesTest {
+    /// @notice PG1: no file of the contracts holds a mark of work that is not done.
+    /// @custom:repository leftovers
+    function test_PG1_noOpenTask() public {}
+    /// @notice PG2: every file says its licence.
+    /// @custom:repository licence
+    function test_PG2_licence() public {}
+}
+"""
+    files = {**kit, "test/Absent.t.sol": text, "test/Pages.t.sol": about}
+
+    def state(name, change=None, answers=()):
+        index, project = made({**files, **(change or {})}, name)
+        index = {**index, "tests": tests_list.scan(project), "testsOk": True}
+        os.makedirs(os.path.join(project.root, ".forkproof", "firms"))
+        for key in ("cyf", "cds", "tob", "slm"):
+            lst = next(x for x in firmlists.firms() if x["key"] == key)
+            with open(os.path.join(project.root, ".forkproof", "firms", key + ".md"), "w", encoding="utf-8") as fh:
+                fh.write("# A list\n\n" + auditors.HEAD + "\n" + "\n".join(f"| {i} | - | {verdict} |  | {why} |" for i, verdict, why in answers if i in {r["id"] for r in lst["rows"]}) + "\n")
+        got = firmlists.run(index, project, checks.run(index, project), depend.run(index, project))
+        return got, {r["id"]: r for x in got["lists"] for r in x["rows"]}
+    both = "TOB-105"                                # it needs a signature, a Merkle proof or a bridge, and two of the three have a test
+    got, by = state("itself", answers=[("CYF-177", "N/A", "no message leaves the till")])
+    must(by["CYF-176"]["state"] == "na" and by["CYF-176"]["tests"] == ["NOPART22"] and by["CYF-176"]["byCode"], f"a part held absent by a generated test is not said to be held by it: {by['CYF-176']}")
+    must(by["CYF-177"]["tests"] == ["NOPART22"] and by["CYF-177"]["why"], "an answer a person wrote does not get the generated test that holds it")
+    must(by[both]["state"] == "na" and not by[both]["tests"], f"a row that needs two features counts as held when one of them has a test: {both} {by[both]}")
+    must(by["CDS-21"]["state"] == "safe" and by["CDS-21"]["tests"] == ["PG1"] and by["CDS-21"]["byCode"] == "test", f"a question about the repository that a test answers is open: {by['CDS-21']}")
+    must(by["CDS-24"]["state"] == "open" and by["CDS-24"]["part"]["tests"] == ["PG2"] and by["CDS-24"]["part"]["left"], f"a test that answers a part of a row closes it, or is not named: {by['CDS-24']}")
+    s, x = got["summary"], next(x for x in got["lists"] if x["key"] == "cds")
+    must(x["held"]["test"] == 1 and s["test"] == sum(1 for r in by.values() if r["tests"]) and s["test"] + s["reading"] + s["code"] == s["answered"], f"the rows a test holds by itself are counted twice or not at all: {s}")
+    must("also have a test that a script of the skill wrote" in firmlists.index_text(got), "the index does not say that a script wrote the tests of some rows")
+    must(not any(by[i].get("part") for i in ("TOB-31", "TOB-26")), "a row about exchanged arguments is held in part, and no test tries any")
+    turned = arguments.SHEET
+    tries = turned.seal(turned.head("test/Arguments.t.sol", folder, None, arguments.TOP) + ["contract ArgumentsTest is Arguments {", "    function test_SWAP2_twoArgumentsExchanged() public {", "    }"] + turned.foot(None, arguments.HAND))
+    more = {name: want for name, want, _ in turned.kit(project, folder)}
+    _, by = state("turned", {**more, "test/Arguments.t.sol": tries})
+    must(by["TOB-31"]["state"] == "open" and by["TOB-31"]["part"]["tests"] == ["SWAP2"] and by["TOB-31"]["part"]["left"], f"the generated test of exchanged arguments is not named beside its row, or closes it: {by['TOB-31']}")
+    must(not by["TOB-26"].get("part"), "a file with no test of the ends of a setting is named beside the row about them")
+    _, by = state("turned-by-hand", {**more, "test/Arguments.t.sol": tries.replace("test_SWAP2_two", "test_SWAP2_the")})
+    must(not by["TOB-31"].get("part"), "a generated test that a person changed is still named beside its row")
+    for what, change in (("a person changed", {"test/Absent.t.sol": text.replace('"a bridge"', '"a bridge or none"')}), ("stands on another kit", {"test/kit/Absent.sol": kit["test/kit/Absent.sol"] + "// mine\n"})):
+        _, by = state(what.split()[-1], change)
+        must(by["CYF-176"]["state"] == "na" and not by["CYF-176"]["tests"], f"a generated test that {what} still holds its rows")
+    _, by = state("bridged", {"src/Till.sol": till("\n    function lzReceive(bytes calldata message) external { }")})
+    must(by["CYF-176"]["state"] == "open" and not by["CYF-176"]["tests"], "the bridge came into the code, and the old test still answers its rows")
 
 
 if __name__ == "__main__":

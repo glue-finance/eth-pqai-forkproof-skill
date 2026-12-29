@@ -51,6 +51,8 @@
   background: color-mix(in srgb, var(--pink) 10%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--pink) 30%, transparent); }
 #before[hidden] { display: none; }
 #before svg { margin-right: 8px; vertical-align: -3px; color: var(--pink); }
+#before.behind { background: color-mix(in srgb, var(--serious) 11%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--serious) 34%, transparent); }
+#before.behind svg { color: var(--serious); }
 .before-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: transparent; }
 
 @media (max-width: 640px) { .loader-top { flex-direction: column; align-items: flex-start; gap: 14px; } .loader-top .orbit { width: 96px; height: 96px; } .loader-time .muted { margin-left: 0; } }

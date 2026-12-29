@@ -190,6 +190,16 @@ def a_new_test(want, bad):
     snake = "from ape import project\n\ndef test_shut(accounts):\n    lid = accounts[0].deploy(project.Lid)\n    lid.shut(sender=accounts[0])\n"
     want("a project tested in Python", new({**hard, "tests/test_lid.py": snake}, "unit", "BigBox"), "tests/test_big_box.py")
     want("a project with a test of its own in Solidity too", new({**hard, "test/Lid.test.ts": call, "test/Lid.t.sol": suite("LidTest", "test_shut")}, "unit"), "test/Box.t.sol")
+    # a test a script of the skill writes is no model for a person's own, and no home for one
+    mark = "// Written by forkproof absent. Digest 0123456789abcdef. It is written again from the build.\n"
+    beside = {"foundry.toml": "", "src/Box.sol": BOX, "test/Absent.t.sol": suite("AbsentTest", "test_a").replace("contract", mark + "contract", 1), "test/Put.t.sol": suite("Put", "test_put")}
+    why = lambda files: places.new(opened(files), "unit", "Box")[1]
+    want("a new test beside a generated one is told to be like a person's own", why(beside).rsplit(" ", 1)[1], "Put.t.sol")
+    pages = suite("AboutTest", "test_a").replace("    function", "    /// @custom:repository licence\n    function", 1)
+    want("nor like one that compares documents", why({**beside, "test/About.t.sol": pages}).rsplit(" ", 1)[1], "Put.t.sol")
+    want("the same file without the mark is a person's own", why({**beside, "test/Absent.t.sol": suite("AbsentTest", "test_a")}).rsplit(" ", 1)[1], "Absent.t.sol")
+    called = {"functions": {"0": {"contract": "Box", "file": "src/Box.sol", "where": "src"}}, "entryPoints": [0], "tests": [{"file": f, "calls": [0], "kind": "unit"} for f in ("test/Absent.t.sol", "test/Absent.t.sol", "test/Put.t.sol")]}
+    want("an entry point a generated test calls more often than a person's", places.homes(called, opened(beside))["0"]["file"], "test/Put.t.sol")
     # the home of an entry point: the file that is about it, not the one that calls everything
     fns = {str(n): {"contract": "Box", "file": "src/Box.sol", "where": "src"} for n in range(10)}
     test = lambda file, calls, kind="unit": {"file": file, "calls": calls, "kind": kind}

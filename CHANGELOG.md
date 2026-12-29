@@ -3,6 +3,66 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.5.5 (2026-12-29)
+
+**An answer that a test holds is worth more than a sentence, and Forkproof now writes many of those tests for you.** A test turns
+red on the day its answer stops being true. A sentence stays as it is.
+
+**In a project that uses the skill already,** nothing has to move. `version.py` (`npx forkproof version`) lists what is worth doing
+once.
+
+**Tests written for you**
+
+- **The parts your app does not have.** `absent.py` (`npx forkproof absent --write`) reads your build and writes one test for each
+  part that is not there: no price feed, no loan, no vote, no bridge, no proxy, up to 29 of them. Each is red on the day somebody adds the
+  part. The rows of the lists about such a part then count as held by a test, and you write nothing.
+- **Two arguments in the wrong order, and both ends of every setting.** `arguments.py` (`npx forkproof arguments --write`) takes the calls
+  that work in your own tests, exchanges each two arguments of one type, and writes each setting at its lowest and its highest value
+  and one past each. An exchange that lands and leaves something else waits for you: refuse it in the contract, or write one line
+  that says why nobody is harmed. What it could not try is skipped with the reason, and never passes.
+- **Your documents and your settings.** `repository_tests.py` (`npx forkproof repository`) writes one Solidity file that compares them with the
+  build: one compiler, licences, library versions, every contract and entry point on its page, rules that name a real test, no
+  test switched off in silence, no key in a deploy script. It finds each document where you keep it, and names what it left out.
+  The file brings its own list of what it may read, for its tests alone: never the whole project, a key or a private page. Your
+  `foundry.toml` stays as it is.
+- **They run your own tests as you do.** What your tests may read, a fixture for instance, can be read there too, and nothing can be written. A
+  key, an environment file and a private page are never on that list.
+- These files are yours to move. The parts between two lines "yours" are kept when a script writes its file again, and a file you
+  changed elsewhere is never written over.
+
+**The auditors' lists**
+
+- **A row keeps every test it names,** whatever its verdict. Before, a test beside `N/A`, `BY DESIGN` or `READ` was dropped, and the
+  page said that the row was only read.
+- **The counts go by what holds a row:** held by a test, answered by reading, answered by the code alone. The page, `auditors.py`
+  and the index of the lists give the same numbers. `auditors.py --no-test` hands out the rows that name no test.
+- **A test that is gone is refused beside every verdict.** Before, only two of the six were checked.
+- **Rows that no test can hold stand apart:** the ones to answer on the day you deploy, and the ones only a person can answer
+  (`auditors.py --later`). They are not counted as work.
+
+**Reading your project**
+
+- **A mistake in a file is shown at once,** with its file and its line. Before, it started a whole build with Foundry that could not
+  succeed, and on a large project that took minutes. Such a build now starts only for what one run of the compiler cannot do.
+- **The page keeps the last review that was read whole** until your files compile again, and says so.
+- **A file that changes while it is read is read again.** Before, a reading of half-changed files could be kept as if it were right.
+- **When you save again, or close the app, the running reading stops** with every program it started.
+- **A large project is read in about a quarter less time,** and the same files give the same answer to the last byte.
+- A library that comes from `node_modules` was read without its text, so the reading of such a project was never kept. It is now.
+
+**What a test may do in a run**
+
+- **A test that gives itself leave to write files is not run.** Foundry lets a test bring its own file permissions in a comment, above every
+  setting of a run, so `run_tests.py` could not take that leave away. It now names such a test and leaves it out.
+- **A kept result also rests on the files such a comment lets the test read.** Before, only the list in `foundry.toml` counted.
+
+**The record of planted bugs**
+
+- `mutate.py --check` and `check_docs.py` name each bug whose file, function or line is gone, also in a table you keep by hand. Before, such a
+  bug still counted as "on today's code".
+- `mutate.py --fix` runs no test: it corrects the list and the totals the skill wrote. A total you wrote is named with the right number and
+  left to you.
+
 ## 1.5.0 (2026-12-29)
 
 **Your repository stays as you organised it.** Up to 1.4.0 Forkproof expected the project to look like its own example: tests

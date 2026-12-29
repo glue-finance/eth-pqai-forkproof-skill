@@ -319,6 +319,14 @@ def gate(project):
 
 
 # ── where a new one goes ──
+ANY = re.compile(r"// Written by forkproof \w+\. Digest [0-9a-f]{16}")
+
+
+def ours(project, file):
+    """Whether a script of the skill wrote this test. It writes the file again whole, so nobody's own test goes there."""
+    return bool(ANY.search(project._read(os.path.join(project.root, file)) or ""))
+
+
 def _mostly(got, kind):
     """The files most of whose tests are of this kind."""
     return [p for p, k in got["files"].items() if kind in k and max(k, key=k.get) == kind]
@@ -354,7 +362,9 @@ def new(project, kind, contract="", file=""):
         return "/".join(x for x in (top, below, name) if x), "the tests here stand in the same folders as the contracts"
     if files:
         folder = _most(files)
-        like = sorted(p for p in files if os.path.dirname(p) == folder)[0].rsplit("/", 1)[-1]
+        there = sorted(p for p in files if os.path.dirname(p) == folder)
+        plain = [p for p in there if not ours(project, p) and "@custom:repository" not in (project._read(os.path.join(project.root, p)) or "")]
+        like = (plain or there)[0].rsplit("/", 1)[-1]           # a test written by a script, or one that reads documents, is no model for a test of a contract
         return f"{folder}/{name}" if folder else name, f"the {KIND[kind]} of this project are there, like {like}"
     if there:
         folder = there[0]["at"].rstrip("/")
@@ -367,9 +377,9 @@ def new(project, kind, contract="", file=""):
 def homes(index, project):
     """{an entry point's id: {"file", "new", "n", "why"}}: where a new test of it goes. The file that is most about it, then the file that is most about
     its contract, then a new file. A test that calls two functions is about each by a half, one that walks through forty says little about any; and of two
-    files with as many such tests, the one that holds little else is more about it. So a suite of random walks is not taken for the home of everything. Files of invariants, of gas and of a live chain are not offered for one call."""
+    files with as many such tests, the one that holds little else is more about it. So a suite of random walks is not taken for the home of everything. Files of invariants, of gas and of a live chain are not offered for one call, and neither is a test a script writes."""
     got = of(project)
-    apart = {p for p, k in got["files"].items() if "unit" not in k}
+    apart = {p for p, k in got["files"].items() if "unit" not in k or ours(project, p)}
     fns, size = index["functions"], collections.Counter()
 
     def tally(rows):

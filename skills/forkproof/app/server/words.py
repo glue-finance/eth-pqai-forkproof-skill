@@ -31,7 +31,7 @@ class Words:
     def __init__(self, world, trees):
         self.w = world
         self.given, self.puts, self.structs, self.struct_of = {}, [], {}, {}
-        self.rets, self.up, self.bad = {}, {}, set()
+        self.rets, self.up, self.bad, self.outside_ = {}, {}, set(), None
         self.blind = False                      # assembly writes a slot worked out by hand
         self.steps, self.runs = 0, {}
         for tree, f, _ in trees:
@@ -249,7 +249,10 @@ class Words:
         """Is every write of this place seen?"""
         if k is None or self.blind or self.lost or k == self._find("@unknown"):
             return False
-        return not any(self._find(b) == k for b in self.bad)
+        now = len(self.up), len(self.bad)                       # both only grow, so the places written from outside are found again when one did
+        if self.outside_ is None or self.outside_[0] != now:
+            self.outside_ = now, {self._find(b) for b in self.bad}
+        return k not in self.outside_[1]
 
     # ── the bits a value can fill ──
     def bits(self, e, run):

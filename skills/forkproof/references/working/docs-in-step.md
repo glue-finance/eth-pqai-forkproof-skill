@@ -54,6 +54,7 @@ left for the end is missing from every page and every document until then.
 | a contract, a stored variable, a call from one contract to another | the tables of `ARCHITECTURE.md` |
 | a sentence of a comment that promises something | its entry in `claims.json`; then run `claims_map.py` |
 | the code a planted bug stands in, or the test that killed it | run `mutate.py` again: it measures only what the change touched |
+| a function or a file is removed or moved, and bugs were planted in it | `mutate.py --fix`: it takes out the bugs that have no place any more and corrects the totals, and it runs nothing |
 | a test that `SWEEP.md` or a firm's list names, or what the app can do (a price, an owner, a new asset) | the rows that name it, and every topic answered `N/A` for a reason that is no longer true |
 | an attack somebody tried, whatever came out | a row of `ATTACK-MAP.md`; when the attack works, a finding too |
 | a choice of the design | the entry of `WHY.md`: the text of what the code does today, or a new entry after the last |
@@ -191,6 +192,32 @@ anything. A fixture that a tool generated is committed too, and it is changed on
 
 Put sources into folders by role and give each folder a `README.md` that lists its files. A new contract lands with
 its row there.
+
+### Tests that read the repository
+
+Firms ask about the project as well as about its code: is it built by one compiler, which version of each library is inside, does the security page name
+every function that can change state. `python3 <skill>/scripts/repository_tests.py .` (for a person, `npx forkproof repository`) writes one Solidity file
+whose tests answer up to thirteen of these questions by reading the documents, where this project keeps them, beside the build. It deploys nothing.
+
+- **What is written.** One test for each question the project has the files for, beside its other tests. Each of the others is named with what is
+  missing. `--dry-run` shows both and writes nothing, and a file that exists is never written over.
+- **What it may read.** Forge lets a test read only what a list allows. The file brings its own, in the line above the contract: one entry for each file or
+  folder, to read and not to write, for these tests alone. `foundry.toml` stays as it is. When you add a page, add its line there, and never `./`: one
+  changed line in any library a test calls could then read your `.env`, a keystore or an unpublished finding.
+- **What it never asks for.** A file git ignores, an environment file, a key, a keystore, the ledger of the findings, or a folder that holds one of them.
+  The question is then left out. The folder of the build is the one exception that git ignores: the compiler made it from the sources.
+- **What stays with the scripts.** The attack map, the names a document cites, the claims of the comments, dead code and sizes are checked by the gate,
+  and no test is written for them. `check_docs.py` also compares the contracts and the entry points with the pages, but it lists a missing one as
+  still to write, and only the gate runs it. The tests are red in `forge test`, for everyone who runs the suite.
+- **What a green test says.** Its own sentence and no more. A page that names a function may still describe it wrongly.
+  `data/repository-questions.json` says for each row of the firms' lists what is left to read, and most rows are held in part only.
+
+A test says which question it answers in its comment, `/// @custom:repository licence`. It may be moved and renamed. A test you wrote yourself carries
+that line too, and the script then does not offer another one. The paths, the libraries and the compiler stand at the top of the file as they were on the
+day it was written: a test that is red after one of them changed says so, and that line is what is corrected.
+
+It needs a project that forge builds. In a Hardhat project without a `foundry.toml` nothing is written, because the tests read the build in the form
+forge writes it.
 
 ## 7. The audit firms' lists
 

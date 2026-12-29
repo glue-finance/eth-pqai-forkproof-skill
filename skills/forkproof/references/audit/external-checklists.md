@@ -46,10 +46,21 @@ writes no row that the code answers by itself (section 3).
 | --- | --- | --- |
 | `ALREADY SAFE` | a test of the project already holds the property | the id of that test |
 | `NEW COVERAGE` | the property holds, and no test said so in this shape | the id of the test you wrote for it |
-| `READ` | no test can say it (a process, a document, a property of the source) | what you read, and what it showed |
+| `READ` | no test can say all of it (a process, a document, a property of the source) | what you read, and what it showed; and, in the column `Tests`, every test that holds a part of it |
 | `BY DESIGN` | it does not hold, on purpose | the `WHY-n` of `audit/WHY.md`, or section 7 of `audit/SECURITY.md` |
-| `N/A` | the row's subject does not exist in the app | the reason it cannot apply |
+| `N/A` | the row's subject does not exist in the app | the reason it cannot apply; best of all, the test that proves it is not there |
 | `OPEN FINDING` | the property is false today and the finding is recorded | the `F-n` of `audit/FINDINGS.md` |
+
+**A test counts whatever the verdict.** The verdict says what is true. The column `Tests` says what holds it, and a row keeps
+every test it names under all six verdicts: the page shows them under the answer, and the counts "held by a test" and
+"answered by reading" go by that column and never by the verdict. A test turns red the day its row stops being true; a
+sentence stays green for ever. So `auditors.py --no-test` lists the answered rows that name no test, and a named test that no
+longer exists is refused under every verdict. Only the column `Tests` is checked: a word in the text that looks like a test's id
+is left alone.
+
+**Some rows wait for a day or for a person.** A row that can only be answered on the day the app is deployed (the code on the
+chain is the code of the repository) or only by the people behind it (who holds the keys) says so in the list, stands apart from
+the open work, and is in nobody's way before that day. `auditors.py --later` prints them.
 
 **Some rows the code answers by itself.** They count as answered, the column "by code" counts them, and the page "Auditors"
 shows each one with its proof:
@@ -140,7 +151,9 @@ version may hold rows that are not here.
    `app/server/firmlists.py`, `class` is the number of the file of [`bug-classes/`](bug-classes.md) that covers it, or
    `new`. Two more fields let the code answer the row: `needs` names the features of `app/server/features.py` without which
    the row cannot apply (one trace of any of them keeps the row open), and `proved_by` names the audit checks that find
-   exactly what the row asks. Leave both out when in doubt: a row answered by mistake is worse than a row left open. Merge
+   exactly what the row asks. Leave both out when in doubt: a row answered by mistake is worse than a row left open. A third, `later`, marks a row
+   that no test and no reading of the repository can ever answer: `deploy` (only on the day the app is deployed) or `person`
+   (only by the people behind it). A row that takes work today is not one of them. Merge
    what the firm says twice. Correct what is outdated: never a `gasleft()` check, a `{gas: N}` or
    `.transfer()`, never `tx.origin == msg.sender` as a test for a person.
 3. `auditors.py --start <key>` then writes its document like any other.

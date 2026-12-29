@@ -218,6 +218,9 @@ An audit here is work that leaves a record another auditor can check. Follow
 [`method.md`](skills/forkproof/references/audit/method.md); these are the commands it uses, in order:
 
 ```bash
+python3 <skill>/scripts/absent.py <project> --write        # one test for each part the app does not have: its rows are then held, and nobody answers them
+python3 <skill>/scripts/arguments.py <project> --write     # two arguments of one type exchanged, and both ends of every setting
+python3 <skill>/scripts/repository_tests.py <project>      # the documents and settings against the build
 python3 <skill>/scripts/auditors.py <project> --start      # .forkproof/SWEEP.md, and one file for each of twelve audit firms' public lists
 python3 <skill>/scripts/auditors.py <project> --next 10    # the next rows: what must hold, what to try, where to read about it
 python3 <skill>/scripts/mutate.py <project> --propose      # the first bugs to plant, read off the contracts
@@ -280,6 +283,10 @@ all of them are due before a deployment, at step 9 of the framework.
 
 When a finished function changed, measure its gas again (`gas_table.py`): `check_docs.py` says when a figure is older than
 the code.
+
+When the project has a test that a script wrote (`Absent`, `Arguments`) and your change made it red, read what it names. A new
+function or a new part is no fault: the test prints the command that writes its lists again. An exchange that landed, or an end
+of a setting that moved without anybody meaning it, is one.
 
 When a check marks a place that is right, write why, after reading it. The reason may stand in another function (the
 one that calls it, for example): name that function.

@@ -7,6 +7,7 @@ failed call, compares the caller with something, divides after multiplying, loop
 on-chain / off-chain map and the fork exposure are all computed from these facts, in their own modules.
 """
 import bisect
+import gc
 import hashlib
 import os
 import re
@@ -235,6 +236,9 @@ def _git(project):
             "dirty": [l[3:] for l in project.git("status", "--porcelain", "--", *project.src_folders).split("\n") if l.strip()]}
 
 
+TURNS = 3           # so often a project is read again because its files changed meanwhile
+
+
 def build(project, with_tests=True, say=None):
     """The whole index of a project. Returns {"ok": False, "errors": [...]} when the contracts do not compile.
 
@@ -249,9 +253,31 @@ def build(project, with_tests=True, say=None):
         index["kept"] = True
         seen.join(project, index)
         return scripted.join(project, index) if with_tests else index
-    index, read = _build(project, with_tests, say)
+    known = ()
+    for turn in range(TURNS):
+        was = kept.before(project, with_tests, known)
+        # Python looks for loops of objects each time some hundreds of new ones stand. The compiler's tree is tens of millions of
+        # small objects that stay until the end, so those looks were a quarter of the time of a large reading. They are made
+        # rarely instead, not never: without any, the memory of a large reading grows by two thirds
+        looks = gc.get_threshold()
+        gc.set_threshold(5_000_000, 1000, 1000)
+        try:
+            index, read = _build(project, with_tests, say)
+        finally:
+            gc.set_threshold(*looks)
+        moved = kept.changed(project, with_tests, was, read)
+        if not moved:
+            break
+        # a tree of one text beside the lines of another: such an index is of no state the project ever had
+        known, more = read, f" and {len(moved) - 1} more" if len(moved) > 1 else ""
+        say.say(f"{moved[0]}{more} changed while it was read, so it is read again")
+        project.__init__(project.root)
+    else:
+        return {"ok": False, "builtAt": time.time(), "how": index.get("how", ""), "errors": [
+            f"The files changed while they were read, {TURNS} times in a row ({moved[0]}{more} the last time), so nothing is said about them. "
+            "Read the project again when nothing writes to it."]}
     if index.get("ok"):
-        kept.index_put(project, with_tests, index, read)
+        kept.index_put(project, with_tests, index, read, was)
         seen.join(project, index)                               # after it is kept: a run of the tests changes no source file
         if with_tests:
             say.say("the tests in other languages than Solidity")
@@ -266,7 +292,9 @@ def _build(project, with_tests, say):
     say.step("compile", f"{listed:,} files of the project, and what they import")
     out, errors, how = project.compile_ast(with_tests=with_tests)
     tests_ok = True
-    if with_tests and not out.get("sources") or (with_tests and errors and _only_test_errors(errors, project)):
+    if with_tests and errors and _in_the_contracts(errors, project):
+        test_errors = []                                        # reading the contracts alone would end in the same error
+    elif with_tests and not out.get("sources") or (with_tests and errors and _only_test_errors(errors, project)):
         # the tests do not compile: read the contracts alone and say so
         out2, errors2, how2 = project.compile_ast(with_tests=False)
         if out2.get("sources") and not errors2:
@@ -2487,62 +2515,74 @@ def _build(project, with_tests, say):
     def runs_in(ctx, cname):
         return bool(ctx) and (ctx == cname or cname in contracts.get(ctx, {}).get("linearNames", ()))
 
-    def closure(fid_, kinds, follow_impl=False, limit=4000, ours=False):
+    def closure(fid_, kinds, follow_impl=False, limit=4000, ours=False, steps=None):
         """Every function a walk from `fid_` reaches over the calls of these kinds. The walk knows which contract's code
         is running and which contract called it, so that a callback returns to the contract that asked for it. With
-        `ours`, a call that leaves the contract is followed only into the project's own contracts."""
-        out, seen = set(), set()
+        `ours`, a call that leaves the contract is followed only into the project's own contracts. `steps` keeps what follows
+        each state, for walks with the same rules while no call changes: thousands of tests pass through the same code."""
+        out, seen, steps = set(), set(), {} if steps is None else steps
         stack = [(fid_, home(fid_) if fid_ in functions else "", "")]
         while stack and len(out) < limit:
             st = stack.pop()
-            x, ctx, prev = st
-            if st in seen or x not in functions:
+            if st in seen or st[0] not in functions:
                 continue
             seen.add(st)
-            out.add(x)
-            for c in functions[x]["calls"]:
-                k, t = c["kind"], c["to"]
-                if k not in kinds or t not in functions or c.get("back") or (c.get("route") and x != fid_):
-                    continue
-                if k == "runtime":
-                    g = c.get("group")
-                    if g and any(runs_in(ctx, q) for q in g) and not runs_in(ctx, functions[t]["contract"]):
-                        continue
-                    stack.append((t, home(t) or ctx, ""))
-                elif k == "external":
-                    # an outside contract that calls the project back (a hand-written edge says so) is passed through: what
-                    # the callback does is done by this call
-                    if ours and not c.get("own") and not any(cc["kind"] == "runtime" for cc in functions[t]["calls"]):
-                        continue
-                    ft = functions[t]
-                    if ft["contractKind"] == "contract" and ft["implemented"]:
-                        on = c.get("on", "")
-                        stack.append((t, on if contracts.get(on, {}).get("kind") == "contract" and runs_in(on, ft["contract"]) else ft["contract"], ctx))
-                    else:
-                        stack.append((t, ctx, prev))        # a function of an interface: the frame is still the caller's
-                    if follow_impl and (not ours or c.get("own")):
-                        them = [i for i in impls.get(t, []) if not ours or functions[i]["where"] == "src"]
-                        if c.get("toCaller"):
-                            them = [i for i in them if runs_in(prev, functions[i]["contract"])] or them
-                        for i in them:
-                            stack.append((i, home(i) or ctx, ctx))
-                            stack.extend((fb, home(fb), ctx) for fb in routed.get(i, ()))
-                elif k == "self-external":
-                    stack.append((t, ctx, ctx))
-                else:
-                    # in a contract nothing inherits, only its own bodies and its bases' run; in any other, whatever may take the place
-                    its = [t] + [o for o in over.get(t, ()) if o != x and "test" not in (functions[o]["where"], functions[x]["where"])]
-                    stack.extend((o, ctx, prev) for o in its if ctx not in alone or functions[o]["contractKind"] != "contract" or functions[o]["contract"] in alone[ctx])
-            if follow_impl:
-                for e in functions[x]["encodes"]:
-                    for i in [e["to"]] + impls.get(e["to"], []):
-                        if i in functions:
-                            stack.append((i, home(i) or ctx, ctx))
+            out.add(st[0])
+            key = (st, st[0] == fid_)
+            if key not in steps:
+                # the last of two equal states is the one that is walked, so the first need not be there
+                steps[key] = list(dict.fromkeys(reversed(follows(st, st[0] == fid_, kinds, follow_impl, ours))))[::-1]
+            stack.extend(steps[key])
         return out
 
+    def follows(st, begins, kinds, follow_impl, ours):
+        """The states a walk goes to from one, in the order they are written."""
+        (x, ctx, prev), stack = st, []
+        for c in functions[x]["calls"]:
+            k, t = c["kind"], c["to"]
+            if k not in kinds or t not in functions or c.get("back") or (c.get("route") and not begins):
+                continue
+            if k == "runtime":
+                g = c.get("group")
+                if g and any(runs_in(ctx, q) for q in g) and not runs_in(ctx, functions[t]["contract"]):
+                    continue
+                stack.append((t, home(t) or ctx, ""))
+            elif k == "external":
+                # an outside contract that calls the project back (a hand-written edge says so) is passed through: what
+                # the callback does is done by this call
+                if ours and not c.get("own") and not any(cc["kind"] == "runtime" for cc in functions[t]["calls"]):
+                    continue
+                ft = functions[t]
+                if ft["contractKind"] == "contract" and ft["implemented"]:
+                    on = c.get("on", "")
+                    stack.append((t, on if contracts.get(on, {}).get("kind") == "contract" and runs_in(on, ft["contract"]) else ft["contract"], ctx))
+                else:
+                    stack.append((t, ctx, prev))        # a function of an interface: the frame is still the caller's
+                if follow_impl and (not ours or c.get("own")):
+                    them = [i for i in impls.get(t, []) if not ours or functions[i]["where"] == "src"]
+                    if c.get("toCaller"):
+                        them = [i for i in them if runs_in(prev, functions[i]["contract"])] or them
+                    for i in them:
+                        stack.append((i, home(i) or ctx, ctx))
+                        stack.extend((fb, home(fb), ctx) for fb in routed.get(i, ()))
+            elif k == "self-external":
+                stack.append((t, ctx, ctx))
+            else:
+                # in a contract nothing inherits, only its own bodies and its bases' run; in any other, whatever may take the place
+                its = [t] + [o for o in over.get(t, ()) if o != x and "test" not in (functions[o]["where"], functions[x]["where"])]
+                stack.extend((o, ctx, prev) for o in its if ctx not in alone or functions[o]["contractKind"] != "contract" or functions[o]["contract"] in alone[ctx])
+        if follow_impl:
+            for e in functions[x]["encodes"]:
+                for i in [e["to"]] + impls.get(e["to"], []):
+                    if i in functions:
+                        stack.append((i, home(i) or ctx, ctx))
+        return stack
+
     # a write after a call that leaves the contract inside another function of the project (`_pay(...)`, `token.push(...)`)
+    without = inner - {"modifier", "self-external"}
+    near_, wide_, out_ = {}, {}, {}
     leaves = {fid_ for fid_, r in functions.items() if r["where"] != "lib" and r["contractKind"] != "interface"
-              and any(functions[x].get("_out") for x in closure(fid_, inner - {"modifier", "self-external"}))}
+              and any(functions[x].get("_out") for x in closure(fid_, without, steps=near_))}
     for fid_, r in functions.items():
         order = sorted(r.pop("_order", []), key=lambda q: q[0])
         if not any(q["k"] == "writeAfterCall" for q in r["facts"]):
@@ -2624,11 +2664,11 @@ def _build(project, with_tests, say):
         if r["where"] == "lib" or r["contractKind"] == "interface":
             r["reach"] = {"functions": 0, "events": [], "errors": [], "writes": [], "facts": []}
             continue
-        cl = closure(fid_, inner)
+        cl = closure(fid_, inner, steps=wide_)
         r["reach"] = dict(gather(cl), functions=len(cl) - 1, ids=sorted(x for x in cl if x != fid_))
         if r["where"] == "src":
             # what it reaches in the project's other contracts, through the calls it makes to them
-            far = sorted(x for x in closure(fid_, inner | {"external"}, follow_impl=True, ours=True) - cl
+            far = sorted(x for x in closure(fid_, inner | {"external"}, follow_impl=True, ours=True, steps=out_) - cl
                          if functions[x]["where"] == "src" and functions[x]["contractKind"] != "interface")
             if far:
                 r["reach"]["across"] = dict(gather(far), ids=far)
@@ -3197,7 +3237,7 @@ def _build(project, with_tests, say):
         walks[t] = first, free, shut, waits, walked
         return walks[t]
 
-    tests = []
+    tests, steps_ = [], {}
     reach_kinds = inner | {"external"}
     is_test = lambda r: r["where"] == "test" and r["contractKind"] == "contract" and TEST_FN.match(r["name"]) and r["visibility"] in ("public", "external") and r["id"] not in idle
     run = sum(1 for r in functions.values() if is_test(r))
@@ -3207,10 +3247,10 @@ def _build(project, with_tests, say):
             continue
         if len(tests) % 40 == 0:
             say.say(None, len(tests), run)
-        cl = closure(fid_, reach_kinds, follow_impl=True)
+        cl = closure(fid_, reach_kinds, follow_impl=True, steps=steps_)
         if r["name"].startswith(("invariant", "statefulFuzz")):
             for pressed in _pressed(r["contract"], functions, contracts, closure, inner):
-                cl |= closure(pressed, reach_kinds, follow_impl=True)
+                cl |= closure(pressed, reach_kinds, follow_impl=True, steps=steps_)
         hits = sorted(x for x in cl if functions[x]["where"] == "src" and functions[x]["contractKind"] != "interface")
         notice = r["natspec"]["notice"].split("\n")[0] if r["natspec"]["notice"] else ""
         kind = ("coverage walk" if r["name"].startswith("test_coverage") else "invariant" if r["name"].startswith(("invariant", "statefulFuzz"))
@@ -3331,6 +3371,13 @@ def _pressed(suite, functions, contracts, closure, inner):
                 and functions[fid]["visibility"] in ("public", "external") and functions[fid]["mutability"] not in ("view", "pure")
                 and functions[fid]["kind"] == "function"]
     return out
+
+
+def _in_the_contracts(errors, project):
+    """True when an error stands in a file of the contracts. A file that asks for another compiler version is no such error: without
+    the tests another version may be asked for."""
+    return any(project.in_src(m.group(2)) and "different compiler version" not in m.group(1)
+               for e in errors for m in re.finditer(r"(?m)^((?:\w*Error)\b[^\n]*)\n\s*-->\s*([^\s:]+):\d", e))
 
 
 def _only_test_errors(errors, project):

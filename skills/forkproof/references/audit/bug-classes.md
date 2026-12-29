@@ -44,7 +44,7 @@ review app shows the record on its page "Auditors".
      the property broke;
    - write the guarantee test, with its honest control, in the suite that owns the area
      ([../testing/templates.md](../testing/templates.md));
-   - write "N/A" with the reason.
+   - write "N/A" with the reason, and name the test that proves it when there is one.
 4. **Never skip a class silently, and never judge one from its title.** Read the block: the same title covers shapes you
    would not think of. A class that was skipped looks the same as a class that nobody read, and a row without a verdict
    is open work until somebody answers it.
@@ -64,7 +64,8 @@ The record is one a second reader can check:
 | all |  | N/A |  | no signature is checked anywhere; the source has no `ecrecover` and no `isValidSignature` |
 | C16-5 | Funds kept for one party are out of reach of another party's call | OPEN FINDING | `F-3` |  |
 
-The six verdicts, and what each must name, are in [external-checklists.md](external-checklists.md), section 3.
+A class that can only be answered on the day the app is deployed carries the line "Answered when" in its block, and waits
+apart from the open rows. The six verdicts, and what each must name, are in [external-checklists.md](external-checklists.md), section 3.
 
 The sweep finds known classes. The bugs that no list names are found by the methods of
 [18](bug-classes/18-method-classes.md) and by invariant campaigns

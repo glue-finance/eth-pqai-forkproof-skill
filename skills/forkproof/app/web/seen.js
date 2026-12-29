@@ -34,6 +34,7 @@ function runSays(r) {
   if (c.old) lines.push(c.old === 1 ? "One test contract, or a file it rests on, changed since its run: what it showed is out of date, and counts for nothing until it runs again."
     : `${c.old} test contracts, or files they rest on, changed since their run: what they showed is out of date, and counts for nothing until they run again.`);
   if (t.fail) lines.push(`${plural(t.fail, "test")} failed in that run and ${t.fail === 1 ? "shows" : "show"} nothing: ${(r.failing || []).slice(0, 4).map(testNamed).filter(Boolean).join(", ")}. There no test can call another program or write a file.`);
+  if (c.apart) lines.push(`${plural(c.apart, "test contract")} ${c.apart === 1 ? "is" : "are"} not run here, because a line in ${c.apart === 1 ? "its" : "their"} file lets ${c.apart === 1 ? "it" : "them"} write files. The terminal names ${c.apart === 1 ? "it" : "them"}: <span class="mono">run_tests.py . --plan</span>.`);
   if (t.fuzz || t.campaigns) lines.push(`Of a fuzz test forge shows one case, and of an invariant campaign one sequence of calls, whatever the number of runs.`);
   return [c.current === c.all ? st("good", OKG, "up to date") : st("warning", "?", c.old ? "partly out of date" : "partly run"), lines.join(" ")];
 }

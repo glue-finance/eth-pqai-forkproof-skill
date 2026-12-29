@@ -125,10 +125,8 @@ if [ -n "$RELEASE" ]; then
       FOUNDRY_PROFILE=external run forge test --match-path "${apart:-test/external/**}" ${FORGE_FLAGS:-}
     fi
     step "12. the bugs planted in a copy"
-    if [ -f "$(at mutants)" ]; then
-      skill mutate.py --check
-    elif [ -f "$(at mutation)" ]; then
-      echo "$(at mutation) is kept by hand: read whether it was measured on this code"
+    if [ -f "$(at mutants)" ] || [ -f "$(at mutation)" ]; then
+      skill mutate.py --check                      # a record kept by hand is read too: what it says of code that is gone
     else
       echo "no $(at mutants): no bug was ever planted to see whether the tests notice"
     fi

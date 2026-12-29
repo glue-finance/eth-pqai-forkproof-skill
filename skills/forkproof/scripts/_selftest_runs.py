@@ -337,7 +337,19 @@ def out_of_date(r, want):
         return [i["by"] for i in P["Till.take"]["items"] if "TooMuch" in i["text"]]
 
     all_ = len(seen.suites(r.plain))
-    want("every result is of today", states()[1], {"all": all_, "current": all_, "old": 0, "never": 0})
+    want("every result is of today", states()[1], {"all": all_, "current": all_, "old": 0, "never": 0, "apart": 0})
+    # a test that lets itself write files is not run, and is no contract that waits for a run
+    path = os.path.join(r.project.root, "test", "Refused.t.sol")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    for access, apart in (("read-write", 2), ("write", 2), ("read", 0), ("none", 0)):
+        change("test/Refused.t.sol", f'/// forge-config: default.fs_permissions = [{{ access = "{access}", path = "out" }}]\ncontract Lists {{}}\n')
+        kept, todo, parts = runner.Run(r.project).plan(r.plain)
+        want(f"a test that brings a list to {access}", (sorted(kept["apart"]), kept["all"], len(todo), states()[1]["apart"], len(run_tests.apart(kept))),
+             (["test/Refused.t.sol:HelperTest", "test/Refused.t.sol:RefusedTest"][:apart], all_ - apart, 2 - apart, apart, 1 if apart else 0))
+        want("and named on its own", runner.Run(r.project).plan(r.plain, only=["RefusedTest"])[1], [] if apart else ["test/Refused.t.sol:RefusedTest"])
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
     change("test/Refused.t.sol", "// a line\n")
     change("src/Till.sol", "/// a line\n")
     index, count, names = states()

@@ -48,9 +48,13 @@ def loaded(n):
     return out
 
 
-def hands_back(n):
-    """Does assembly in this function end the call with an answer of its own?"""
-    return any((y.get("functionName") or {}).get("name") == "return" for a in walk(n.get("body") or {}) if a.get("nodeType") == "InlineAssembly" for y in yul_calls(a.get("AST")))
+def hands_back(world, i):
+    """Does assembly in function `i` end the call with an answer of its own? Each function is read once: many entry points reach
+    the same ones."""
+    if i not in world.ends:
+        n = world.fns.get(i) or {}
+        world.ends[i] = any((y.get("functionName") or {}).get("name") == "return" for a in walk(n.get("body") or {}) if a.get("nodeType") == "InlineAssembly" for y in yul_calls(a.get("AST")))
+    return world.ends[i]
 
 
 class Locks:
@@ -73,7 +77,7 @@ class Locks:
             and (n.get("visibility") in ("external", "public")) and n.get("kind") != "constructor"
 
     def answers(self, e):
-        return bool(answers_number(self.w.fns[e])) or any(hands_back(self.w.fns.get(i) or {}) for i in self.reach[e])
+        return bool(answers_number(self.w.fns[e])) or any(hands_back(self.w, i) for i in self.reach[e])
 
     def reads_only(self, i):
         r = self.functions[i]

@@ -19,3 +19,22 @@
 | [Auditmos](aum.md) | 86 | 25 | 2 | 4 | 6 | 49 | 0 | 0 | [auditmos/skills](https://github.com/auditmos/skills/tree/c958b3abb0ce189d9f39a05caf94b5a5da655010) `c958b3a`, MIT |
 | [Decurity](dec.md) | 46 | 10 | 2 | 4 | 4 | 26 | 0 | 0 | [Decurity/audit-checklists](https://github.com/Decurity/audit-checklists/tree/1a6a12085d7d0749c12455b2dbac43a3c852dd13) `1a6a120`, none stated |
 | **All** | **1388** | **340** | **66** | **124** | **120** | **738** | **0** | **0** |  |
+
+**What holds the answers**, whatever their verdict. A row is held by a test when its answer names a test of this project that exists.
+
+| List | Held by a test | Answered by reading | By the code alone | False today | No answer yet | Of these, on the day of the deployment | Of these, by a person |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Forkproof's own sweep | 132 | 194 | 0 | 0 | 0 | 0 | 0 |
+| Trail of Bits | 65 | 45 | 0 | 0 | 0 | 0 | 0 |
+| OpenZeppelin | 27 | 16 | 0 | 0 | 0 | 0 | 0 |
+| Cyfrin | 121 | 68 | 0 | 0 | 0 | 0 | 0 |
+| Pashov Audit Group | 87 | 39 | 0 | 0 | 0 | 0 | 0 |
+| SlowMist | 35 | 26 | 0 | 0 | 0 | 0 | 0 |
+| Hexens | 10 | 10 | 0 | 0 | 0 | 0 | 0 |
+| QuillShield | 39 | 37 | 0 | 0 | 0 | 0 | 0 |
+| Zealynx Krait | 90 | 86 | 0 | 0 | 0 | 0 | 0 |
+| CD Security | 19 | 30 | 0 | 0 | 0 | 0 | 0 |
+| Panther | 41 | 39 | 0 | 0 | 0 | 0 | 0 |
+| Auditmos | 54 | 32 | 0 | 0 | 0 | 0 | 0 |
+| Decurity | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
+| **All** | **743** | **645** | **0** | **0** | **0** | **0** | **0** |

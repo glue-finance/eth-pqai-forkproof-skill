@@ -298,6 +298,15 @@ def everything(case):
     case("everything, with the build folder allowed", lost, ["src/App.sol", "src/Other.sol", A], ["test/README.md"], allow("out", "test/data"), 1, also=[("a comment", "src/Other.sol", lambda t: t + "// a word\n", True)])
     case("everything, with a folder that is not allowed", lost, [A], ["test/more/d.json"], TOML.replace(line, 'fs_permissions = [{ access = "read", path = "test/data" }, { access = "none", path = "test/more" }]\n'), 1)
     case("everything, with a list this reader does not know", lost, FILES, [], TOML.replace(line, 'fs_permissions = [{ access = "read", path = "test/data", deep = true }]\n'), 1)
+    # a test that brings a list of its own, in a comment forge reads: it counts beside the one of the settings
+    own = lambda says, body=lost: test_file(body, f"/// forge-config: default.fs_permissions = {says}")
+    page = '[{ access = "read", path = "LICENSE" }]'
+    case("everything, with a list the test brings", own(page), [A, "LICENSE"], ["test/data/b.json", "test/README.md"] + APP, allow("test/data/a.json"), 1)
+    case("everything, with the same list where the settings give the whole folder", own(page), FILES + ["LICENSE"], [], allow("./"), 1)
+    case("everything, with a list the test brings for the whole folder", own('[{ access = "read", path = "./" }]'), FILES, ["LICENSE"], allow("test/data/a.json"), 1)
+    case("everything, with a list the test brings that this reader does not know", own('[{ access = "read", path = "LICENSE", deep = true }]'), FILES, ["LICENSE"], allow("test/data/a.json"), 1)
+    case("everything, with a list in a file the test imports", test_file(lost, 'import "./Base.sol";'), [A, "LICENSE"], ["test/README.md"], allow("test/data/a.json"), 1, files={"test/Base.sol": f"contract Base {{ /** forge-config: default.fs_permissions = {page} */ function test_b() public {{}} }}\n"})
+    case("a list the test brings, and names that are all known", own(page, '  function test_a() public { vm.readFile("test/data/a.json"); }'), [A], ["LICENSE", "test/README.md"], allow("test/data/a.json"))
     # a project that keeps its contracts and its tests in several folders
     more = {"core/One.sol": "contract One {}\n", "core/table.csv": "1\n", "checks/data/e.json": "{}\n"}
     case("everything, in several folders", lost, FILES + list(more), [], allow("./"), 1, files=dict(more, **{".forkproof/config.json": '{"src": ["src", "core"], "test": ["test", "checks"]}'}))

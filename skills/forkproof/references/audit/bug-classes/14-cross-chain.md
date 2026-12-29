@@ -194,6 +194,8 @@ lands at that address. Assert that the router is handed exactly the derived addr
 moves the next delivery. Refuse at the write what is recognisably wrong. Show a mismatch to the owner in the interface
 before the first delivery.
 
+**Answered when.** `deploy`: the target chain gives its own answer only then.
+
 **Raised by.** No single firm cited.
 
 ### An address that anyone can fund treats every order as a stranger's

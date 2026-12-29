@@ -4,7 +4,10 @@
   python3 mutate.py [project]                    run every bug of audit/mutants.json that has no result on today's code
   python3 mutate.py [project] --only M1,M4       run these, also when they have a result
   python3 mutate.py [project] --all              run every one again
-  python3 mutate.py [project] --check            run nothing; exit 1 when a bug has no result on today's code, or survived
+  python3 mutate.py [project] --check            run nothing; exit 1 when a bug has no result on today's code, or survived, or when the
+                                                 record counts a bug whose file, function or line is gone. A record kept by hand, as
+                                                 tables in Markdown, is read for the same: no list is needed for that
+  python3 mutate.py [project] --fix              run nothing; bring the list and the record to today's code: see "When the code moved on"
   python3 mutate.py [project] --propose [N]      read the contracts and add up to N bugs to the list (default 60): a check gone, half of
                                                  it gone, the asked amount where the arrived one counts, another payee, a write or
                                                  a step left out, a rounding, a boundary, a wrong event. Nothing runs yet
@@ -33,12 +36,20 @@ that is red there never counts as a kill. Then each bug is planted alone, the te
 file is put back. When only fuzz tests or invariants turned red, their counterexample is run on the unchanged code: one
 that is red there too shows a fault of the code or of the test, and is no kill. Your project's own files are never changed.
 
+When the code moved on. A bug whose function was removed shows nothing any more, and a record that still counts it says more than
+is so. `--check`, and check_docs.py after every change, name each such bug and the total that counts it. `--fix` writes what a
+script can decide, and prints every change: a bug whose file or function is gone leaves audit/mutants.json and audit/mutation.json;
+a bug whose line stands at one other place, in a file or a function of the same name, gets that file; and the tables and totals between
+the two markers of audit/MUTATION.md are written again. A bug whose function is still there and whose line is not stays in the list,
+is counted as `line gone` and as no result, and waits for somebody to write it on today's line. What a person wrote outside the
+markers, or in a record without them, is never changed: its line is named with the number it should have.
+
 What it writes. audit/mutation.json after every bug, so a run that was stopped goes on where it was; a result is measured
 again when its file changed, when a survivor meets a changed test, or when a test that killed it is gone. audit/MUTATION.md:
 the tables between its two markers, the list "Where no bug is planted" included. A record without the markers is yours and
 is left alone.
 
-Foundry only. Exit 0 when every bug was killed or carries its reason, 1 when one survived, never ended or could not be
+The runs are for Foundry only; `--check` and `--fix` read a Hardhat project as well. Exit 0 when every bug was killed or carries its reason, 1 when one survived, never ended or could not be
 planted, 2 when nothing could run (no list, no forge, or the unchanged copy does not build).
 """
 import argparse
@@ -58,9 +69,10 @@ import time
 from _common import SKILL, open_project, read, write
 import _bugs
 import indexer
+import planted
 import tests_list
 
-START, END = "<!-- mutate.py:start -->", "<!-- mutate.py:end -->"
+START, END = planted.START, planted.END
 MARK = ".forkproof-mutate"
 SEED = "0x1"
 STAYS = {".git", "node_modules", "broadcast", "audit-poc", "coverage", ".forkproof"}
@@ -100,7 +112,7 @@ def load(project):
             bad.append(f"{LIST}: {name} has no {', '.join(f'`{k}`' for k in lacks)}")
         elif name in seen:
             bad.append(f"{LIST}: the id {name} stands twice")
-        elif not project.in_src(m["file"]) or ".." in m["file"].split("/"):
+        elif ".." in m["file"].split("/") or not project.in_src(m["file"]) and os.path.exists(os.path.join(project.root, m["file"])):
             bad.append(f"{LIST}: {name} plants in {m['file']}, which is no file of {' or '.join(f'{d}/' for d in project.src_folders)}")
         seen.add(name)
     return rows, bad
@@ -261,9 +273,8 @@ def current(project, m, results, tests, names):
     return r if r.get("tests") == tests and "among those" not in r["why"] else None       # only the whole suite can say that nothing notices
 
 
-def table(project, rows, results, log):
+def table(project, index, rows, results, log):
     """The text between the two markers of audit/MUTATION.md."""
-    index = indexer.build(project, with_tests=False)
     fns = [f for f in index.get("functions", {}).values() if f["where"] == "src" and f["contractKind"] != "interface" and f.get("implemented", True)] if index.get("ok") else []
     ids = {t["name"]: t["id"] for t in tests_list.scan(project) if t["id"]}
     says = lambda n: f"`{ids[n]}`" if ids.get(n) else f"`{n}`"
@@ -272,24 +283,20 @@ def table(project, rows, results, log):
         """Each id once: a fuzz test and its control share one."""
         by = list(dict.fromkeys(says(n) for n in by))
         return ", ".join(by[:4]) + (f" and {len(by) - 4} more" if len(by) > 4 else "")
-    cell, planted, lines = tests_list.cell, set(), {}
+    cell, holds, lines = tests_list.cell, set(), {}
     for m in rows:
         text = read(os.path.join(project.root, m["file"])) or ""
         at = text.find(m["find"])
         first = text[:at].count("\n") + 1 + (len(m["find"]) - len(m["find"].lstrip("\n"))) if at >= 0 else 0
         f = next((f for f in fns if f["file"] == m["file"] and f["line"] <= first <= f["endLine"]), None)
         if f and results.get(m["id"], {}).get("verdict") in ("KILLED", "SURVIVED"):
-            planted.add(f["id"])
-        lines[m["id"]] = f"`{f['short']}`" if f else f"`{m['file']}`"
+            holds.add(f["id"])
+        lines[m["id"]] = f"`{f['short']}`" if f else f"`{(results.get(m['id']) or {}).get('in') or m['file']}`"
     have = [(m, results[m["id"]]) for m in rows if m["id"] in results]
-    count = {}
-    for _, r in have:
-        count[r["verdict"]] = count.get(r["verdict"], 0) + 1
     L = [f"Measured by `scripts/mutate.py` of the `forkproof` skill on {log.get('at', '?')}, with {log.get('forge', 'forge')} and the fuzz seed {SEED}, on a copy "
          f"where {log.get('ran', '?')} tests ran and {'none was red' if not log.get('red') else str(len(log['red'])) + ' were red before any bug was planted'}. A kill is a fact about the code of that day: "
          "the script runs a bug again when its file changed.", "",
-         f"{len(rows)} bug{'' if len(rows) == 1 else 's'} in the list: " + (", ".join(f"{n} {v.lower()}" for v, n in sorted(count.items())) or "none has a result yet")
-         + (f"; {len(rows) - len(have)} without a result" if have and len(have) < len(rows) else "") + "."]
+         planted.total(*planted.count(rows, results))]
     if log.get("red"):
         L += ["", "Red before any bug was planted, and counted as no kill: " + ", ".join(says(n) for n in log["red"]) + "."]
     rest = [(m, r) for m, r in have if r["verdict"] != "KILLED"]
@@ -309,7 +316,7 @@ def table(project, rows, results, log):
         return "\n".join(L)
     free = {}
     for f in sorted(fns, key=lambda f: (f["file"], f["line"])):
-        if f["id"] not in planted:
+        if f["id"] not in holds:
             free.setdefault(f["file"], []).append(f["short"])
     L.append("Nothing here says whether a test would notice a mistake in these functions. A reviewer begins with them." if free else "Every function of the contracts holds at least one bug that ran.")
     if free:
@@ -332,6 +339,55 @@ def record(project, block):
     print(f"wrote       {DOC}")
 
 
+def relist(project, rows):
+    """Write the bugs back into the list. What else the file holds stays."""
+    path = os.path.join(project.root, project.doc("mutants"))
+    data = project._read_json(path)
+    write(path, json.dumps({**(data if isinstance(data, dict) else {}), "mutants": rows}, indent=1, ensure_ascii=False) + "\n")
+
+
+def logged(project, log, results):
+    """The text of audit/mutation.json."""
+    return json.dumps(dict(log, about=f"Written by mutate.py: the result of each bug of {project.doc('mutants')}, and the code it was measured on.", results=results), indent=1, ensure_ascii=False) + "\n"
+
+
+def fix(project, rows, results, states):
+    """(the bugs, their results) without the ones whose file or function is gone, and with the new file of the ones that moved. Every change
+    is printed. What was taken out stays in the history of the repository."""
+    LIST = project.doc("mutants")
+    gone = [m for m in rows if states[m["id"]]["state"] == "gone"]
+    moved = [m for m in rows if states[m["id"]]["state"] == "moved"]
+    for m in gone:
+        print(f"taken out    {m['id']} ({m['what']}): {states[m['id']]['why']}")
+    for m in moved:
+        print(f"moved        {m['id']} ({m['what']}): {states[m['id']]['why']}")
+        m["file"] = states[m["id"]]["to"]
+    if gone or moved:
+        rows = [m for m in rows if m not in gone]
+        relist(project, rows)
+        print(f"wrote        {LIST}")
+    return rows, {k: v for k, v in results.items() if k in {m["id"] for m in rows}}
+
+
+def by_hand(project, fixing):
+    """A record kept by hand, with no list beside it: name what it says of code that is gone. Nothing is written."""
+    code = planted.Code(project, indexer.build(project, with_tests=False))
+    at = " and ".join(planted.pages(project))
+    if not code.ok:
+        print(f"NOT DECIDED  {at}: the contracts do not compile, so the names of the page were not looked up")
+        return 1
+    wrong, todo, unknown, rows = planted.of_pages(project, code)
+    print("".join(l + "\n" for l in wrong + todo + unknown), end="")
+    if fixing and (wrong or todo):
+        print(f"{at} is written by hand, so nothing of it was changed: correct the lines above")
+    if not rows:
+        print(f"{at} is kept by hand, and no table of it was read as a list of planted bugs: a table needs a column that says where (`Function`, `File`, `Where`) or what was "
+              "planted, and one for the result or the number of bugs. Whether its bugs are still in the code was not looked up")
+    elif not wrong:
+        print(f"{at} is kept by hand: {rows} row{'s' if rows != 1 else ''} read, and none names code that is gone. Whether the bugs were planted in the code of today, no script can say")
+    return 1 if wrong else 0
+
+
 def propose(project, limit):
     """Add bugs read off the contracts to the list. What a person wrote there stays."""
     LIST = project.doc("mutants")
@@ -344,10 +400,17 @@ def propose(project, limit):
     if not index.get("ok"):
         sys.exit("the contracts do not compile, so no bug can be read off them")
     new, could = _bugs.propose(project, index, rows, limit)
-    data = project._read_json(path) or {}
-    data = {"mutants": data} if isinstance(data, list) else data
-    data["mutants"] = rows + new
-    write(path, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    relist(project, rows + new)
+    log = project._read_json(os.path.join(project.root, project.doc("mutationLog"))) or {}
+    if new and planted.said(planted.block(project)):        # the page says how many bugs the list has
+        results = planted.bugs(project)[1]
+        states = planted.entries(project, planted.Code(project, index), rows + new, results)
+        for m in rows:
+            if states[m["id"]]["state"] in ("gone", "line", "unsure"):
+                results[m["id"]] = {"verdict": planted.LINE_GONE, "by": [], "why": states[m["id"]]["why"], "in": states[m["id"]]["in"]}
+            elif answered(m):
+                results[m["id"]] = answered(m)
+        record(project, table(project, index, rows + new, results, log))
     by = {}
     for m in new:
         by.setdefault(m["kind"], []).append(m["id"])
@@ -367,6 +430,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--fix", action="store_true")
     ap.add_argument("--propose", nargs="?", const="60", metavar="N")
     ap.add_argument("--jobs", type=int, default=0)
     ap.add_argument("--threads", type=int, default=2)
@@ -378,11 +442,13 @@ def main():
     project = open_project(a.project)
     if a.propose is not None:
         return propose(project, int(a.propose) if a.propose.isdigit() else 60)
+    LIST, LOG = project.doc("mutants"), project.doc("mutationLog")
+    if (a.check or a.fix) and not os.path.exists(os.path.join(project.root, LIST)) and planted.pages(project) and not planted.said(planted.block(project)):
+        sys.exit(by_hand(project, a.fix))
     rows, bad = load(project)
     if rows is None or bad:
         print("\n".join(bad))
         sys.exit(2)
-    LIST, LOG = project.doc("mutants"), project.doc("mutationLog")
     log = project._read_json(os.path.join(project.root, LOG)) or {}
     results = log.get("results") if isinstance(log.get("results"), dict) else {}
     tests, names = tests_of(project), {t["name"]: t["body"] for t in tests_list.scan(project)}
@@ -392,29 +458,64 @@ def main():
         sys.exit(f"{LIST} has no bug {', '.join(lost)}")
 
     results = {k: v for k, v in results.items() if k in {m["id"] for m in rows}}
+    index = indexer.build(project, with_tests=False)
+    code = planted.Code(project, index)
+    wrong, late, states = planted.of_list(project, code, rows, results)
+    if a.fix and not code.ok:
+        print("the contracts do not compile, so which functions are gone cannot be told, and nothing was written:\n    " + str((index.get("errors") or ["?"])[0]).split("\n")[0])
+        sys.exit(2)
+    if a.fix:
+        rows, results = fix(project, rows, results, states)
+    for m in rows:                                  # a file that moved is read where it is now, in this run too
+        m["file"] = states[m["id"]]["to"] or m["file"]
     todo = []
     for m in rows:
-        said = answered(m)
-        if said:
-            results[m["id"]] = dict(said, code=code_of(project, m))
+        said, e = answered(m), states[m["id"]]
+        if e["state"] in ("gone", "line", "unsure"):
+            results[m["id"]] = {"verdict": planted.LINE_GONE, "by": [], "why": e["why"], "in": e["in"], "code": code_of(project, m)}
+        elif said:
+            results[m["id"]] = dict(said, code=code_of(project, m), **({"in": e["in"]} if e["in"] else {}))
         elif (m["id"] in only) if only else (a.all or current(project, m, results, tests, names) is None):
             todo.append(m)
     open_ = lambda: [m["id"] for m in rows if results.get(m["id"], {}).get("verdict") not in ("KILLED", "EQUIVALENT", "NOT REACHED")]
     if a.check:
         old = {m["id"] for m in todo}
+        hand = planted.of_pages(project, code, planted.totals(project, rows, results, states))
+        print("".join(l + "\n" for l in wrong + late + hand[0] + hand[1]), end="")
         for m in rows:
             r = results.get(m["id"])
+            if states[m["id"]]["state"] not in ("here", "moved"):
+                continue                                         # named above, with what became of its line
             if m["id"] in old:
                 print(f"NOT MEASURED  {m['id']} ({m['what']}): " + ("it has no result" if not r else "its last run gave no result" if r["verdict"] in ("DROPPED", "HANG") else "the code or the tests changed since its result") + ": run mutate.py")
             elif r["verdict"] == "SURVIVED":
                 print(f"SURVIVED      {m['id']} ({m['what']}): write the missing test, or its reason as `equivalent` in {LIST}")
-        if not old and not open_():
-            print(f"{len(rows)} bugs, each killed or explained, on today's code")
-        sys.exit(1 if old or open_() else 0)
+        lost = [m["id"] for m in rows if states[m["id"]]["state"] == "several"]
+        if not old and not open_() and not wrong and not hand[0] and not lost:
+            print(f"{len(rows)} bug{'s, each' if len(rows) != 1 else ','} killed or explained, on today's code")
+        sys.exit(1 if old or open_() or wrong or hand[0] or lost else 0)
+    if a.fix:
+        old = planted.said(planted.block(project))
+        write(os.path.join(project.root, LOG), logged(project, log, results))
+        if planted.block(project) is not None:
+            record(project, table(project, index, rows, results, log))
+            new = planted.count(rows, results, states)
+            print(f"the totals   {planted.total(*new)}" + (f" They were: {planted.total(*old)}" if old and old != new else ""))
+        left = planted.of_list(project, code, rows, results)
+        hand = planted.of_pages(project, code, (old, planted.count(rows, results, states)) if old else None)
+        print("".join(l + "\n" for l in left[0] + left[1] + hand[0] + hand[1]), end="")
+        if hand[0]:
+            print("The lines above that name a page speak of what a person wrote there, and nothing of it was changed.")
+        sys.exit(1 if left[0] or hand[0] or open_() else 0)
+
+    moved = {i: e["to"] for i, e in states.items() if e["state"] == "moved"}
+    if moved:                                       # the run plants there, so the list says it too
+        relist(project, rows)
+        for i, to in moved.items():
+            print(f"moved        {i}: {states[i]['why']}; written into {LIST}")
 
     def save():
-        write(os.path.join(project.root, LOG), json.dumps(dict(log, about=f"Written by mutate.py: the result of each bug of {LIST}, and the code it was measured on.",
-                                                              results=results), indent=1, ensure_ascii=False) + "\n")
+        write(os.path.join(project.root, LOG), logged(project, log, results))
 
     if todo:
         if project.kind != "foundry" or not shutil.which("forge"):
@@ -458,7 +559,7 @@ def main():
                         return
                     with one_at_a_time:
                         results[m["id"]] = dict(r, code=code_of(project, m), tests=tests, at=datetime.date.today().isoformat(),
-                                                bodies={n: names[n] for n in r["by"] if n in names})
+                                                bodies={n: names[n] for n in r["by"] if n in names}, **({"in": states[m["id"]]["in"]} if states[m["id"]]["in"] else {}))
                         save()
                         done.append(m["id"])
                         print(f"{len(done)}/{len(todo)}  {r['verdict']:9} {m['id']}: {m['what']}" + (f" [{', '.join(r['by'][:3])}{' and ' + str(len(r['by']) - 3) + ' more' if len(r['by']) > 3 else ''}]" if r["by"] else f" ({r['why']})"), flush=True)
@@ -484,13 +585,18 @@ def main():
     if gone:
         rows = [m for m in rows if m["id"] not in gone]
         results = {k: v for k, v in results.items() if k not in gone}
-        write(os.path.join(project.root, LIST), json.dumps({**(project._read_json(os.path.join(project.root, LIST)) or {}), "mutants": rows}, indent=1, ensure_ascii=False) + "\n")
+        relist(project, rows)
         print(f"taken out   {', '.join(gone)}: proposed, and the code does not build with {'it' if len(gone) == 1 else 'them'}")
     save()
-    record(project, table(project, rows, results, log))
+    record(project, table(project, index, rows, results, log))
     left = open_()
-    if left:
-        print(f"{len(left)} to answer: {', '.join(left)}. A survivor needs the missing test, or its reason as `equivalent` in {LIST}")
+    lost = [i for i in left if results.get(i, {}).get("verdict") == planted.LINE_GONE]
+    for i in lost:
+        print(f"LINE GONE     {i}: {results[i]['why']}")
+    if lost:
+        print(f"--fix takes the bugs whose function is gone out of {LIST}. Write each of the others again on the line of today, or take it out")
+    if len(left) > len(lost):
+        print(f"{len(left) - len(lost)} to answer: {', '.join(i for i in left if i not in lost)}. A survivor needs the missing test, or its reason as `equivalent` in {LIST}")
     sys.exit(1 if left else 0)
 
 

@@ -183,6 +183,8 @@ two versions is called on a contract that does not have it.
 **How to test it.** On a fork of each chain the kit names, take every declared selector and look for it in the code of
 the live contract and of the libraries it forwards to. Report each one that is missing.
 
+**Answered when.** `deploy`: before that there is no published address to compare.
+
 **Raised by.** No single firm cited.
 
 ### Changing a library from linked to compiled-in keeps its behaviour

@@ -18,7 +18,7 @@ import compiler
 import gas
 import indexer
 
-KIT = ("GasMeter.sol", "HandlerBase.sol", "HostileActors.sol", "HostileFeed.sol", "HostileTokens.sol", "Kit.sol", "Reference.sol",
+KIT = ("Absent.sol", "Arguments.sol", "Compiled.sol", "GasMeter.sol", "HandlerBase.sol", "HostileActors.sol", "HostileFeed.sol", "HostileTokens.sol", "Kit.sol", "Reference.sol",
        "StateDiff.sol", "TouchList.sol")
 SLOT = "0x" + "0" * 63 + "7"
 SHORT = "GAS|G1|coin transfer|21000|0|0|21000\nGAS|G2|deposit, new holder|80000|97920|0|177920\n"

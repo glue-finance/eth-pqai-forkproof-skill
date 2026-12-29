@@ -9,6 +9,7 @@ let VIEW = (() => { try { return sessionStorage.getItem("view") || ""; } catch (
 const LIVE = !window.FORKPROOF;      // the app on somebody's computer; a published copy has no server to ask
 let STAMP = "";
 let READING = null;      // the steps of the reading that runs now, or nothing (loading.js)
+let BEHIND = null;       // why the review on the page is not the one of the files as they are now, or nothing (loading.js)
 const FILES = {};        // path -> {text, sha256, ok}
 const $ = (s, r) => (r || document).querySelector(s);
 const main = () => $("#main");
@@ -178,6 +179,7 @@ async function poll() {
   try {
     const s = await getJSON("/api/stamp");
     READING = s.reading || null;
+    BEHIND = s.behind || null;
     readingSign(READING);
     // the example gave its address to a real project: open that one from its first page
     if (MINE && s.projectId && s.projectId !== MINE.projectId) { location.replace("/"); return; }
@@ -295,7 +297,8 @@ function pageOverview(parts, m) {
   const au = D.auditors;                                     // an imported review of an older version has none
   if (au && au.problems.length) todo.push([`${plural(au.problems.length, "answer")} to the auditors' lists ${au.problems.length === 1 ? "does" : "do"} not stand.`, "#/auditors"]);
   if (au && !au.summary.sweep) todo.push([`The sweep of ${au.lists[0].total} known kinds of bugs is not started.`, "#/auditors"]);
-  else if (au && au.summary.open) todo.push([`${plural(au.summary.open, "row")} of the sweep and the auditors' lists ${au.summary.open === 1 ? "has" : "have"} no answer yet.`, "#/auditors"]);
+  const auWaits = au ? au.summary.open - Object.values(au.summary.later || {}).reduce((a, n) => a + n, 0) : 0;      // without the rows only the day of the deployment or a person answers
+  if (au && au.summary.sweep && auWaits) todo.push([`${plural(auWaits, "row")} of the sweep and the auditors' lists ${auWaits === 1 ? "has" : "have"} no answer yet.`, "#/auditors"]);
   if (rs.scheduledOwed) todo.push([`${plural(rs.scheduledOwed, "scheduled change")} of Ethereum ${rs.scheduledOwed === 1 ? "touches" : "touch"} this code and ${rs.scheduledOwed === 1 ? "has" : "have"} no answer yet.`, "#/forks"]);
   const missing = D.docs.expected.filter(e => !e.exists);
   if (missing.length) todo.push([`${plural(missing.length, "audit document is", "audit documents are")} not written yet: ${missing.map(e => e.path).join(", ")}.`, "#/docs"]);

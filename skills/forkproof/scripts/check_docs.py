@@ -24,6 +24,9 @@ What it compares:
   - .forkproof/dependencies.json and runtime-edges.json with the functions they name, and the CROPS answers in
     the first one with the questions a person may answer;
   - each gas table of audit/GAS-COSTS.md with the lines kept for it in audit/gas/;
+  - the record of planted bugs, the list with its totals or a page kept by hand: every entry whose file, function or line is gone,
+    and every total that still counts it (mutate.py --fix corrects what mutate.py wrote; a number a person wrote is named with
+    the one it should be);
   - the project's proofs, when it has some: what is pinned to a function that changed since, what is taken as true and
     named in no document, and what was proved before a change of the files it rests on;
   - the website of the review (forkproof/), when the project has one, with the files it was made from;
@@ -54,6 +57,7 @@ import gas_table
 import website
 import gas
 import places
+import planted
 import proofs
 import tour
 import versions
@@ -267,7 +271,7 @@ def main():
     stale = firmlists.index_problem(project, lists)
     out += [f"OUT OF DATE  {stale}"] if stale else []
     for x in lists["lists"]:
-        n = x["count"]["open"]
+        n = firmlists.waits(x)                     # without the rows that only the day of the deployment or a person can answer
         if x["started"] and n:
             todo.append(f"TO ANSWER    {x['file']}: {n} of {x['total']} rows have no answer yet (auditors.py --next)")
         elif not x["started"] and x["key"] == "sweep":
@@ -279,6 +283,10 @@ def main():
 
     # each gas table against its kept lines
     out += gas_table.stale(project)
+
+    # the bugs planted to try the tests: what the record says of code that is gone
+    old, unsaid = planted.gate(project, index)
+    out, todo = out + old, todo + unsaid
 
     # the proofs, when the project has some: a pin whose function changed, a hole no document names, a run older than its files
     old, unsaid = proofs.gate(project, index)

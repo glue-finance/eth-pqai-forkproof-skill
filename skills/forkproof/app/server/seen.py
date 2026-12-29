@@ -758,11 +758,13 @@ def join(project, index):
     if not index.get("ok"):
         return index
     data, all_, today, fns = load(project), suites(index), Rests(project, index), index["functions"]
+    apart = {k for k in all_ if today.writes(k.rsplit(":", 1)[0])}          # they let themselves write files, so runner.py never runs them
+    all_ = {k: v for k, v in all_.items() if k not in apart}
     by_key = {}
     for f in fns.values():
         by_key.setdefault(f["key"], f)
     state = {"file": FILE.replace(os.sep, "/"), "edgesFile": EDGES.replace(os.sep, "/"), "at": data.get("at", ""), "forge": data.get("forge", ""),
-             "contracts": {"all": len(all_), "current": 0, "old": 0, "never": 0}, "oldNames": [], "older": bool(data.get("older")),
+             "contracts": {"all": len(all_), "current": 0, "old": 0, "never": 0, "apart": len(apart)}, "oldNames": [], "older": bool(data.get("older")),
              "tests": {"pass": 0, "fail": 0, "skip": 0, "fuzz": 0, "campaigns": 0}, "failing": [], "fns": {}}
     index["seen"] = state
     info, decls = {t["fn"]: t for t in index.get("tests", [])}, index["decls"]

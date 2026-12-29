@@ -27,7 +27,9 @@ writes what it found with `review.py --answer` (`write_answer`), or into the pro
 The project is read in the background, never inside a request. A page that opens before the first reading ends waits for
 it and draws its steps. When the app starts on a project it has shown before, it serves the review of that time at once,
 under a line that says from when it is, and reads the project again meanwhile (server/kept.py). A change of a file starts
-a new reading; the page keeps the review it has until the new one is ready.
+a new reading; the page keeps the review it has until the new one is ready. A file that changes while a reading runs stops
+that reading with everything it started, and the next one begins when the files are quiet. When what was saved does not
+compile, the page keeps the last review that was read whole and says what the compiler said, and where.
 
 The example is there to be looked at before a person has a project. When the app starts on a real project and finds
 the example at its address, the example closes and the project is shown there: a page left open on the example turns to
@@ -40,6 +42,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -81,6 +84,7 @@ STATIC = {"/" + n: (n, TYPES[os.path.splitext(n)[1]]) for n in sorted(os.listdir
 STATIC["/"] = STATIC["/index.html"]
 VERSION = versions.RUNNING                                                  # written once, in the header of SKILL.md
 APP_ID = "forkproof-review"
+NOT_READ = "The app could not read the project"
 
 
 def build_all(project, index=None, say=None):
@@ -152,6 +156,7 @@ class State:
         self._all = None
         self._json = b""
         self._read_stamp = None                     # the files the last reading began from
+        self._behind = None                         # why the review that is served is not the one of the files as they are now, or None
         self._served = ""                           # the name of the review that is served: the page compares with it
         self._thread = None
         self._some = threading.Event()              # there is a review to serve
@@ -160,28 +165,30 @@ class State:
         self.others = others.Others(lambda: self._all or {})
         self.run = runner.Run(project)              # the project's own tests, when a click asks for them: never by itself
 
-    def source_stamp(self):
-        """Changes when a contract, a test or the build's configuration changes: the compiler runs again."""
-        p = self.project
-        t, n = 0.0, 0
-        for folder in dict.fromkeys([*p.src_folders, *p.test_folders]):
-            base = os.path.join(p.root, folder)
-            for root, dirs, names in os.walk(base):
-                dirs[:] = [d for d in dirs if d not in ("node_modules", "out", "cache")]
-                for name in names:
-                    if name.endswith(".sol"):
-                        n += 1
-                        try:
-                            t = max(t, os.path.getmtime(os.path.join(root, name)))
-                        except OSError:
-                            pass
-        for extra in ("foundry.toml", "remappings.txt", "hardhat.config.js", "hardhat.config.ts",
-                      os.path.join(".forkproof", "config.json"), os.path.join(".forkproof", "runtime-edges.json")):
+    def code_stamp(self):
+        """Changes when a contract, a test or the build's configuration is written, moved or taken away."""
+        p, h = self.project, hashlib.sha256()
+
+        def add(rel):
             try:
-                t = max(t, os.path.getmtime(os.path.join(p.root, extra)))
+                s = os.stat(os.path.join(p.root, rel))
+                h.update(f"{rel}:{s.st_size}:{s.st_mtime_ns};".encode("utf-8", "replace"))
             except OSError:
                 pass
-        return f"{max(t, self.run.mtime()):.3f}:{n}"            # and what the tests were seen doing: read again when a run ends
+        for folder in dict.fromkeys([*p.src_folders, *p.test_folders]):
+            for root, dirs, names in os.walk(os.path.join(p.root, folder)):
+                dirs[:] = sorted(d for d in dirs if d not in ("node_modules", "out", "cache"))
+                for name in sorted(names):
+                    if name.endswith(".sol"):
+                        add(os.path.relpath(os.path.join(root, name), p.root))
+        for extra in ("foundry.toml", "remappings.txt", "hardhat.config.js", "hardhat.config.ts",
+                      os.path.join(".forkproof", "config.json"), os.path.join(".forkproof", "runtime-edges.json")):
+            add(extra)
+        return h.hexdigest()[:16]
+
+    def source_stamp(self):
+        """Changes with the code, and with what the tests were seen doing: the compiler runs again, also when a run ends."""
+        return f"{self.code_stamp()}:{self.run.mtime():.3f}"
 
     def stamp(self):
         p = self.project
@@ -224,25 +231,83 @@ class State:
             self._thread = threading.Thread(target=self._read, daemon=True)
             self._thread.start()
 
+    def _watch(self, hold, began, over):
+        """Beside a reading: stop it when a source file is not the one it began with. What it would say is of no state of the project."""
+        while not over.wait(1):
+            if self.code_stamp() != began:
+                return hold.stop()
+
+    def _quiet(self):
+        """Wait until nothing is written for a second: a save of many files is one change, and no compiler starts in its middle."""
+        was = None
+        while was != self.code_stamp():
+            was = self.code_stamp()
+            time.sleep(1)
+
+    def _contracts(self):
+        """One name for the text of the contracts as they are on disk now, whatever the tests are."""
+        h = hashlib.sha256()
+        for path in self.project.sources(self.project.src):
+            h.update(f"{path}:".encode("utf-8", "replace") + hashlib.sha256((self.project._read(os.path.join(self.project.root, path)) or "").encode("utf-8", "replace")).digest())
+        return h.hexdigest()[:24]
+
+    def _keep_shown(self, data, contracts):
+        """Why the review that is on the page stays there instead of the one just read, or None. A half-typed line takes no page away:
+        the last review that was read whole stays, with what the compiler said. When only the tests do not compile and the
+        contracts are the ones it shows, it stays too; when the contracts changed, they are shown alone, as they are now."""
+        shown = self._all
+        if not shown or not shown.get("ok"):
+            return None
+        if not data.get("ok"):
+            what, errors = "code" if data.get("how") or not str((data.get("errors") or [""])[0]).startswith(NOT_READ) else "app", data.get("errors") or []
+        elif not data["index"].get("testsOk") and shown["index"].get("testsOk") and shown.get("contracts") == contracts:
+            what, errors = "tests", data["index"].get("testErrors") or []
+        else:
+            return None
+        text = str(errors[0]) if errors else ""
+        place = re.search(r"-->\s*([^\s:]+:\d+)", text)
+        return {"what": what, "at": time.time(), "place": place.group(1) if place else "", "more": max(0, len(errors) - 1),
+                "said": next((x.strip() for x in text.split("\n") if x.strip()), "")[:300]}
+
     def _read(self):
         """One reading of the project, followed from a thread and made in a process of its own (reading.py), so that its
-        memory goes back to the computer. What is served changes at its end, in one step."""
-        say, ss, st, raw = self.progress, "", "", b""
-        try:
-            ss, st = self.source_stamp(), self.stamp()
-            self.project.__init__(self.project.root)                    # the configuration may have changed
-            raw = reading.apart(self.project.root, say)
-            data = json.loads(raw)
-        except Exception as e:  # the page shows the sentence; the next change of a file starts a new reading
-            p, why = self.project, str(e) if isinstance(e, reading.Ended) else f"{type(e).__name__}: {e}"
-            data = {"ok": False, "version": VERSION, "errors": [f"The app could not read the project: {why}"], "how": "",
-                    "project": {"root": p.root, "name": p.name, "kind": p.kind, "src": p.src, "test": p.test}}
-            raw = json.dumps(data).encode("utf-8")
-        mine = {"stamp": st, "token": self.token, "projectId": self.id}
+        memory goes back to the computer. What is served changes at its end, in one step. A source file that changes meanwhile
+        stops it, and the reading begins again."""
+        say, ss, st, raw, contracts = self.progress, "", "", b"", ""
+        while True:
+            hold, over = reading.Hold(), threading.Event()
+            try:
+                self.project.__init__(self.project.root)                # the configuration may have changed
+                began = self.code_stamp()
+                ss, st, contracts = self.source_stamp(), self.stamp(), self._contracts()
+                threading.Thread(target=self._watch, args=(hold, began, over), daemon=True).start()
+                raw = reading.apart(self.project.root, say, hold)
+                data = json.loads(raw)
+            except reading.Stopped:
+                over.set()
+                self._quiet()
+                say.start("change")
+                continue
+            except Exception as e:  # the page shows the sentence; the next change of a file starts a new reading
+                p, why = self.project, str(e) if isinstance(e, reading.Ended) else f"{type(e).__name__}: {e}"
+                data = {"ok": False, "version": VERSION, "errors": [f"{NOT_READ}: {why}"], "how": "",
+                        "project": {"root": p.root, "name": p.name, "kind": p.kind, "src": p.src, "test": p.test}}
+                raw = json.dumps(data).encode("utf-8")
+            over.set()
+            break
+        behind = self._keep_shown(data, contracts)
+        if behind:
+            with self.lock:
+                self._behind, self._read_stamp = behind, st
+            if say.echo:
+                say.echo(f"  the review on the page stays as it was: {behind['said']}" + (f" ({behind['place']})" if behind["place"] else ""))
+            say.end()
+            return
+        mine = {"stamp": st, "token": self.token, "projectId": self.id, "contracts": contracts, "readAt": time.time()}
         data.update(mine)
-        raw = raw.rstrip()[:-1] + b"," + json.dumps(mine).encode("utf-8")[1:]       # the same three, without packing everything again
+        raw = raw.rstrip()[:-1] + b"," + json.dumps(mine).encode("utf-8")[1:]       # the same five, without packing everything again
         with self.lock:
-            self._all, self._json, self._read_stamp, self._served = data, raw, st, st
+            self._all, self._json, self._read_stamp, self._served, self._behind = data, raw, st, st, None
             if data.get("ok"):
                 self._index, self._index_stamp = data["index"], ss
         self._some.set()
@@ -264,7 +329,8 @@ class State:
         self.begin()
         self.ensure()
         now = self.progress.snapshot()
-        return {"stamp": self._served, "projectId": self.id, "marks": marks.stamp(self.project), "reading": now if now["reading"] else None}
+        return {"stamp": self._served, "projectId": self.id, "marks": marks.stamp(self.project), "reading": now if now["reading"] else None,
+                "behind": self._behind}
 
     def mark(self, body):
         with self.lock:
@@ -272,6 +338,8 @@ class State:
 
     def baseline(self, body):
         with self.lock:
+            if self._behind and self._behind["what"] != "tests":
+                return {"ok": False, "error": "the code as it is now was not read: try again when it compiles"}
             if not self._index or not self._index.get("ok") or self._index_stamp is None:
                 return {"ok": False, "error": "the code is still being read: try again when the reading has ended"}
             return marks.baseline(self.project, self._index, clear=body.get("clear") is True)
@@ -284,6 +352,8 @@ def run_tests(state, body):
         return {"ok": True}
     with state.lock:
         index = state._index if state._index_stamp is not None and state._index_stamp == state.source_stamp() else None
+    if state._behind and not state.progress.snapshot()["reading"]:
+        return {"ok": False, "error": "The code as it is now does not compile, so no test can run. Try again when it does."}
     if not index or not index.get("ok"):
         return {"ok": False, "error": "The code is still being read. Try again when the reading has ended."}
     try:

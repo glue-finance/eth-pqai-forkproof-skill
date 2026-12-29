@@ -3,7 +3,7 @@
 Generated from the test tree by `scripts/tests_list.py` of the `forkproof` skill. Do not edit it: change the
 test's name or its notice, then run the script again. Search this file before you write a test.
 
-239 tests: 218 unit, 10 fuzz, 7 invariants, 1 coverage walk, 3 symbolic.
+280 tests: 259 unit, 10 fuzz, 7 invariants, 1 coverage walk, 3 symbolic.
 
 This file counts test functions. `forge test` can print a smaller total: some versions of forge count the
 invariants of one contract as one test.
@@ -15,6 +15,9 @@ for a subject that stands in no row here.
 
 | Prefix | Subject | Tests | Where |
 | --- | --- | ---: | --- |
+| `ABS` | AbsentTest - The Parts This App Does Not Have, ABS1 to ABS39 | 26 | `test/vault/Absent.t.sol` |
+| `ARG` | ArgumentsTest - Two Arguments Exchanged, and Both Ends of Every Setting, ARG1 to ARG4 | 4 | `test/vault/Arguments.t.sol` |
+| `RP` | the documents and the settings beside the build | 11 | `test/vault/Repository.t.sol` |
 | `VB` | the clock of a campaign, free and on a grid of blocks | 4 | `test/invariant/VaultBlocks.t.sol` |
 | `VD` | what `deposit` and `depositWithPermit` mint, for whom, and everything they refuse | 32 | `test/vault/VaultDeposit.t.sol` |
 | `VG` | what each entry point costs as a transaction of its own, and the controls of the meter | 21 | `test/gas/VaultGas.t.sol` |
@@ -41,6 +44,15 @@ What the tests are built on. Use one of these before you write another.
 | `Meets` | helper | Reads the balance of `who` in a call to itself, which reverts when the test says so, and then once more. | `test/gas/VaultMeter.t.sol` |
 | `Clock` | handler | The two waits of the kit's handler behind external calls, with the grid set by the test. | `test/invariant/VaultBlocks.t.sol` |
 | `VaultHandler` | handler | Five accounts deposit, withdraw, press harvests, take credits and send tokens and coin straight to the vault, while its owner rewrites every setting (the fee, the treasury, the cap, the yield source, whether deposits are open), the feed's price moves, stops and goes old, and the ownership is offered, accepted and withdrawn. | `test/invariant/VaultInvariant.t.sol` |
+| `Absent` | base | What a test needs to say "this app has no price feed" about the code that ships, and to turn red on the day somebody adds one: a search for a function's four bytes in compiled code, a call of that function on every contract, and three closed lists (the contracts and their functions, the outside files, what the app calls). | `test/kit/Absent.sol` |
+| `ArgumentsWords` | kit | What a call is made of, read from the function's signature: the types of its arguments, and the words each takes. | `test/kit/Arguments.sol` |
+| `ArgumentsSay` | kit | What the trials say, as numbers that can stand together. For an exchange: the two are equal, it is refused, it leaves the same, it lands and leaves something else, it took all its gas. | `test/kit/Arguments.sol` |
+| `ArgumentsDesk` | kit | What the trials write down, and what is asked of them. A contract of its own, so that the app's storage is not used. | `test/kit/Arguments.sol` |
+| `ArgumentsStand` | kit | Stands where a contract of the app stood in a suite of the project, and hands every call to that contract's code, which now lies at another address and runs here as before: same address, same storage, same caller, same coin. | `test/kit/Arguments.sol` |
+| `ArgumentsTrial` | kit | The trials of one call. Its code runs in the place of the contract that is called, and it keeps nothing there. | `test/kit/Arguments.sol` |
+| `ArgumentsPlanted` | kit | What the control tries: functions whose answer is known. | `test/kit/Arguments.sol` |
+| `Arguments` | base | A caller who hands two arguments of one type in the wrong order, and a person who writes a number at the edge of what a setting takes. | `test/kit/Arguments.sol` |
+| `Compiled` | base | What the generated tests of the Forkproof skill share (`Absent.sol`, `Arguments.sol`): which contracts of the build are the app, the code of each, the project's own suites created here with their `setUp`, and which of the contracts they created, or placed at an address, are the app's. | `test/kit/Compiled.sol` |
 | `GasMeter` | kit | Sends one call and returns what the engine says that transaction used. | `test/kit/GasMeter.sol` |
 | `HandlerBase` | handler | What every handler needs and none should rewrite: an actor picked from a fuzzed seed, a count of how often each action was called, landed, was refused (and with which error) and had nothing to do, a clock, and the assertion of the coverage walk. | `test/kit/HandlerBase.sol` |
 | `Forwarder` | hostile | Forwards any call as itself, one or several in one transaction, and passes a refusal on whole. | `test/kit/HostileActors.sol` |
@@ -159,6 +171,62 @@ Two kinds of test. A STRUCTURAL PIN reads the sources or the built bytecode and 
 - `test_VR15_theVaultCallsNoPrecompileAndNoSystemContract`: VR15: a recorded run of every entry point shows the vault calling its token, feed and source only.
 - `test_VR17_aHolderWhoseAddressGetsCodeIsServedTheSame`: VR17: a holder whose address gets code, or a delegation to code, keeps its shares and its rights.
 - `test_VR18_sharesOfTheSharedCallerBelongToTheReceiverItNames`: VR18: shares deposited as the shared caller `0xaa` are the receiver's it names, or else anybody's.
+
+## test/vault/Absent.t.sol
+
+Each test from ABS11 on says that the app has no part of one kind: a price feed, a loan, a vote. Ids: `ABS` (26).
+
+- `test_ABS1_everyContractOfTheAppIsOnTheList`: ABS1: the app is made of the contracts of `_contracts`, and of no other.
+- `test_ABS2_everyFunctionThatChangesStateIsOnTheList`: ABS2: every function of the app that changes state is on the list of `_contracts`, and the list names no other.
+- `test_ABS3_everyOutsideFileIsOnTheList`: ABS3: the app is compiled with the outside files of `_outside`, and with no other.
+- `test_ABS4_theAppCallsOnlyWhatIsOnTheList`: ABS4: while the project's own tests run, the app calls nothing on another contract but what `_asks` names.
+- `test_ABS5_noContractThatRunsAnswersForAnAbsentPart`: ABS5: no contract of the app that the project's own tests deploy answers a function of an absent part.
+- `test_ABS6_theSearchFindsEachPlantedFunction`: ABS6: the search finds each function of each absent part in planted code, in every form the compiler writes, and nowhere it is not.
+- `test_ABS7_theSearchFindsWhatTheAppHolds`: ABS7: the search finds in the app's code the functions the app answers and the ones it calls.
+- `test_ABS14_theAppHasNoLoan`: ABS14: the app has no part of this kind: lending or liquidation. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS15_theAppHasNoLeverage`: ABS15: the app has no part of this kind: a leveraged position. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS16_theAppHasNoFlashLoan`: ABS16: the app has no part of this kind: a flash loan given or taken. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS18_theAppHasNoAuction`: ABS18: the app has no part of this kind: an auction. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS19_theAppHasNoHiddenChoice`: ABS19: the app has no part of this kind: a choice that is hidden first and opened later. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS21_theAppHasNoProof`: ABS21: the app has no part of this kind: a Merkle proof or a zero-knowledge proof. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS22_theAppHasNoBridge`: ABS22: the app has no part of this kind: a bridge or a message from another chain. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS23_theAppHasNoVote`: ABS23: the app has no part of this kind: a vote or a proposal. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS25_theAppHasNoUpgrade`: ABS25: the app has no part of this kind: code that can be replaced after the deployment. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS26_theAppHasNoProxy`: ABS26: the app has no part of this kind: a proxy, or a delegatecall to other code. No contract of the app answers a function of this part, and none holds one of its numbers or uses one of its instructions.
+- `test_ABS27_theAppHasNoClone`: ABS27: the app has no part of this kind: a clone (a small proxy made by a factory). No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS28_theAppHasNoInitialize`: ABS28: the app has no part of this kind: an `initialize` function. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS29_theAppHasNoSmartAccount`: ABS29: the app has no part of this kind: a smart account (ERC-4337, ERC-7579 or EIP-7702). No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS30_theAppHasNoForwarder`: ABS30: the app has no part of this kind: a trusted forwarder (ERC-2771). No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS31_theAppHasNoNft`: ABS31: the app has no part of this kind: an NFT. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS33_theAppHasNoRandomDraw`: ABS33: the app has no part of this kind: a random draw. No contract of the app answers a function of this part, and none holds one of its numbers or uses one of its instructions.
+- `test_ABS34_theAppHasNoValidator`: ABS34: the app has no part of this kind: a validator of Ethereum's own staking. No contract of the app answers a function of this part, and none holds one of its numbers.
+- `test_ABS36_theAppHasNoCoin`: ABS36: the app has no part of this kind: the native coin. No contract of the app answers a function of this part, and none holds one of its numbers or uses one of its instructions.
+- `test_ABS39_theAppHasNoMulticall`: ABS39: the app has no part of this kind: several calls in one (a multicall). No contract of the app answers a function of this part, and none holds one of its numbers.
+
+## test/vault/Arguments.t.sol
+
+Each two arguments of one type are exchanged in a call that works, and each number a person writes into a setting is written at its two ends and one past them. Ids: `ARG` (4).
+
+- `test_ARG1_everyFunctionWithSuchArgumentsIsOnTheList`: ARG1: every function of the app that changes state and takes a number, or two arguments of one type, is on the list of `_contracts`, and no other is.
+- `test_ARG2_twoArgumentsExchangedAreRefusedOrHarmNobody`: ARG2: a call that works, made again with two arguments of one type exchanged, is refused, or leaves the same, or `_explained` says why nobody is harmed.
+- `test_ARG3_everySettingEndsWhereTheFileSays`: ARG3: each number a person writes into a setting is accepted at the two ends `_ends` names, and refused one past each.
+- `test_ARG4_theTrialsTellWhatLandsFromWhatIsRefused`: ARG4: the same trials, on a contract whose answers are known, find what is refused, what lands, what leaves the same and where a number ends.
+
+## test/vault/Repository.t.sol
+
+These tests deploy nothing. They read the files named below and the build forge has just made, and compare the two. Ids: `RP` (11).
+
+- `test_RP1_oneCompilerAndOneSetOfSettingsBuiltEveryContract`: RP1: one compiler, the one `foundry.toml` names, and one set of settings built every contract.
+- `test_RP2_noTestCodeIsCompiledIntoAContract`: RP2: no contract has a test, a mock, a test library or a console compiled into it.
+- `test_RP3_noOutsideCodeIsCompiledIntoAContract`: RP3: every line that is compiled into a contract stands in the project's own folders: no outside library is part of it.
+- `test_RP4_everyFileOfTheContractsStatesItsLicence`: RP4: every file of the contracts states its licence.
+- `test_RP5_noOpenTaskIsLeftInTheContracts`: RP5: no file of the contracts holds a mark of work that is not done.
+- `test_RP6_theArchitecturePageNamesEveryContract`: RP6: the architecture page names every contract of the build.
+- `test_RP7_theSecurityPageNamesEveryFunctionThatChangesState`: RP7: the security page names, as code, every function of the build that can change state.
+- `test_RP8_theDependencyPageNamesEveryOutsidePart`: RP8: the dependency page names every interface of the project's own files that no contract of the project implements.
+- `test_RP9_everyRuleNamesATestThatExists`: RP9: every rule of the security page that has a number names a test that exists.
+- `test_RP10_thePageSaysWhatEachRoleCanDoAndWhatItCannot`: RP10: the security page says of every role what it can do and what it cannot.
+- `test_RP11_noTestIsSwitchedOffInSilence`: RP11: no test is switched off without a reason beside it or above its function, in a comment, or empty.
 
 ## test/vault/VaultDeposit.t.sol
 
