@@ -1,0 +1,175 @@
+{
+ "about": "Written by `proofs.py` of the forkproof skill. `pins` ties a model to the functions it was written from: the digest is of the function as it was when somebody last compared the two. `vectors` names the ordinary test that runs the model's own answers through the contract. `runs` says what a prover answered, on which day, for which files. Change it with the script, and commit it.",
+ "pins": [
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Math512.mulDiv",
+   "digest": "30a2a1344c39",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Math512.mulDivUp",
+   "digest": "65064859f77d",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Vault._locked",
+   "digest": "20a88f38197d",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Vault.deposit",
+   "digest": "a27c5d285cf6",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Vault.liveAssets",
+   "digest": "687cc04b1bc3",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Vault.previewDeposit",
+   "digest": "eaff767fa056",
+   "by": "Claude",
+   "at": "2026-12-29"
+  },
+  {
+   "what": "formal/VaultModel/Shares.lean",
+   "to": "Vault.previewWithdraw",
+   "digest": "608c4b78e334",
+   "by": "Claude",
+   "at": "2026-12-29"
+  }
+ ],
+ "vectors": [
+  {
+   "layer": "lean:formal",
+   "file": "test/fixtures/vault-model.json",
+   "test": "VP4",
+   "print": "lake exe vectors",
+   "compared": {
+    "at": "2026-12-29",
+    "same": true,
+    "sha": "9785f7ebc5f39a3d",
+    "model": "8aeec9c53affcc33"
+   }
+  }
+ ],
+ "runs": {
+  "halmos": {
+   "runs": [
+    {
+     "command": "halmos --match-contract '^(VaultProofsTest)$'",
+     "tool": "halmos 0.3.3",
+     "at": "2026-12-29",
+     "outcome": "3 proved; the command ended well."
+    }
+   ],
+   "statements": {
+    "test/vault/VaultProofs.t.sol:VaultProofsTest.check_VP1_onlyTheOwnerWritesTheSettings": {
+     "is": "proved",
+     "note": "11 paths followed, 6 of them to their end.",
+     "cut": 0,
+     "rests": "543d6b52b4c7e331",
+     "run": 0
+    },
+    "test/vault/VaultProofs.t.sol:VaultProofsTest.check_VP2_theFirstDepositLeavesTheDeadShares": {
+     "is": "proved",
+     "note": "3 paths followed, 2 of them to their end.",
+     "cut": 0,
+     "rests": "543d6b52b4c7e331",
+     "run": 0
+    },
+    "test/vault/VaultProofs.t.sol:VaultProofsTest.check_VP3_theCeilingIsTheFloorOrOneMore": {
+     "is": "proved",
+     "note": "9 paths followed, 4 of them to their end.",
+     "cut": 0,
+     "rests": "543d6b52b4c7e331",
+     "run": 0
+    }
+   }
+  },
+  "lean:formal": {
+   "runs": [
+    {
+     "command": "lake build",
+     "tool": "Lean 4.35.0",
+     "at": "2026-12-29",
+     "outcome": "6 proved; the command ended well."
+    }
+   ],
+   "statements": {
+    "formal/VaultModel/Shares.lean:VaultModel.deposit_never_dilutes": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    },
+    "formal/VaultModel/Shares.lean:VaultModel.everyone_can_be_paid": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    },
+    "formal/VaultModel/Shares.lean:VaultModel.floor_le_ceil": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    },
+    "formal/VaultModel/Shares.lean:VaultModel.locked_down_le_up": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    },
+    "formal/VaultModel/Shares.lean:VaultModel.payouts_times_shares": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    },
+    "formal/VaultModel/Shares.lean:VaultModel.round_trip_never_pays_more": {
+     "is": "proved",
+     "note": "The kernel checked every step. It rests on Lean's own axioms: `propext`, `Quot.sound`.",
+     "axioms": [
+      "propext",
+      "Quot.sound"
+     ],
+     "rests": "8aeec9c53affcc33",
+     "run": 0
+    }
+   }
+  }
+ }
+}

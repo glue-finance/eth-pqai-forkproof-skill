@@ -19,7 +19,7 @@ the `F-n`). A row without a verdict is still open. One row `all` with `N/A` and 
 | TOB-6 | A function finishes its own bookkeeping before it hands control to outside code. | BY DESIGN | `VX17`, `VX21` | WHY-6: a deposit and a harvest measure what arrived, so they write their books after the outside call, under the lock |
 | TOB-7 | A result computed outside the chain is accepted only after the contract has verified what makes it valid. | N/A |  | no list, route or proof worked out off-chain is handed in |
 | TOB-8 | The same calculation or check stands in one place in the source, and every caller uses that one. | NEW COVERAGE | `VD7`, `VW4` | `deposit` runs `previewDeposit` and `withdraw` runs `previewWithdraw`; `_write` alone checks the settings, and `onlyOwner` alone the owner |
-| TOB-9 | Every function and branch that ships can be reached by some call. | READ |  | each internal function has a caller, each `revert` is met by a test that expects its selector, and step 4 of `scripts/check.sh` looks for code that nothing uses |
+| TOB-9 | Every function and branch that ships can be reached by some call. | READ |  | each internal function has a caller, each `revert` is met by a test that expects its selector, and step 4 of `.forkproof/check.sh` looks for code that nothing uses |
 
 ## Who may call
 
@@ -207,7 +207,7 @@ The scan of the source found no proxy, clone or delegatecall. When you read the 
 | TOB-58 | Going in and coming back out leaves nobody with more than they started with. | ALREADY SAFE | `VW4`, `VW5` |  |
 | TOB-59 | Removing any single check from the code turns at least one test red. | READ |  | each `revert` of `src/` is met by a test that expects its selector, so that test turns red when the check goes; every change planted in MUTATION.md that anybody can notice turned a test red |
 | TOB-60 | Every refusal is tested with the exact error it gives, not only the calls that succeed. | READ |  | each of the eight errors is expected by its selector: `VO1`, `VD10`, `VD9`, `VD12`, `VD13`, `VX17`, `VM5`, `VM6` |
-| TOB-61 | A fresh copy of the project builds and passes all its tests with the documented commands, on every change. | READ |  | a fresh copy was built and tested with the commands of README.md on 2026-12-25: 226 tests, all green. `scripts/check.sh` does the same from a clean build in one command; no service runs it by itself |
+| TOB-61 | A fresh copy of the project builds and passes all its tests with the documented commands, on every change. | READ |  | a fresh copy was built and tested with the commands of README.md on 2026-12-25: 226 tests, all green. `.forkproof/check.sh` does the same from a clean build in one command; no service runs it by itself |
 | TOB-62 | A test that proves a bug shows the bug itself, not a mistake in the test's own setup. | READ |  | `VH13`, the test of finding F-1, first measures the same harvest with nobody around it |
 | TOB-63 | A fix closes the cause, so that a different route to the same harm is refused too. | ALREADY SAFE | `VH13`, `VH14`, `VH15` | the yield is released second by second, so neither the attack's order nor its size matters |
 | TOB-64 | After one bug is found, every place in the code with the same shape has been looked at. | READ |  | the shape of finding F-1 is a price that rises with no share minted: `totalAssets` has three writers, and `harvest` is the only one of that shape |

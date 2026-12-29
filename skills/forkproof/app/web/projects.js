@@ -50,7 +50,7 @@ async function bring(link) {
 /* ── the windows ── */
 const importForm = then => `<form class="import" data-import="${then}"><label for="link-${then}">A GitHub link</label>
   <div class="row"><input id="link-${then}" name="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/project" required><button class="btn go">${then === "compare" ? "Compare" : "Import"}</button></div>
-  <p class="say small muted" role="status">It works for a project that publishes its <span class="mono">forkproof/</span> folder. The app reads that folder from GitHub, for viewing only.</p></form>`;
+  <p class="say small muted" role="status">It works for a project that publishes its <span class="mono">forkproof/</span> folder. The app reads that folder, and the project's own files it names, from GitHub, for viewing only.</p></form>`;
 const known = then => (LIST.length ? `<div class="known"><h4>Read before</h4>${LIST.map(o => `<button type="button" class="btn" data-${then}="${esc(o.id)}">${icon("folder", 15)}${esc(o.name)}<small>${esc(o.who)}</small></button>`).join("")}</div>` : "");
 const SAY = "Use the forkproof skill on this project and open the review app";
 function startWindow() {
@@ -115,7 +115,7 @@ function facts(d) {
   const src = Object.values(ix.functions).filter(f => f.where === "src"), doors = ix.entryPoints.map(id => ix.functions[String(id)]).filter(f => f && f.where === "src" && f.mutating);
   const looks = waitingOf(c).filter(x => x.sev !== "fail").length, fails = c.hits.filter(x => x.sev === "fail").length;
   const own = Object.values(ix.contracts).filter(x => x.where === "src" && x.kind === "contract"), lines = Object.values(ix.files).filter(f => f.where === "src").reduce((a, f) => a + (+f.lines || 0), 0);
-  const reached = doors.filter(f => (f.tests || []).length).length, q = g && g.quality, gates = h ? h.gates.filter(x => x.reached).length : null;
+  const reached = doors.filter(f => testsReaching(f, d)).length, q = g && g.quality, gates = h ? h.gates.filter(x => x.reached).length : null;
   const kinds = k => dep.items.filter(i => i.class === k).length, docs = d.docs.expected, done = docs.filter(e => e.exists && !e.placeholders).length;
   const costs = g ? g.functions.filter(f => f.mutating && gasAt(f, "amsterdam", g)) : [], top = costs.slice().sort((a, b) => gasAt(b, "amsterdam", g).paid - gasAt(a, "amsterdam", g).paid)[0];
   const lic = [...new Set(Object.values(ix.files).filter(f => f.where === "src").map(f => f.license).filter(Boolean))];
@@ -133,7 +133,7 @@ function facts(d) {
     clean: { v: c.summary.rulesRun ? 100 * c.summary.rulesClean / c.summary.rulesRun : 0, say: `${c.summary.rulesClean} of ${c.summary.rulesRun}` },
     lists: d.auditors ? { v: d.auditors.summary.answered, say: d.auditors.summary.answered ? `${d.auditors.summary.answered} of ${d.auditors.summary.total}` : "none" } : no(missingSay(d, "auditors")),
     findings: { v: d.docs.findings.open.length, say: String(d.docs.findings.open.length) }, kept: { v: keptFindings(d).length, say: String(keptFindings(d).length) },
-    tests: { v: ix.tests.length, say: n0(ix.tests.length) },
+    tests: { v: p.tests, say: n0(p.tests) },
     plan: { v: p.items ? 100 * p.held / p.items : 0, say: `${p.held} of ${p.items}` },
     reached: { v: doors.length ? 100 * reached / doors.length : 0, say: `${reached} of ${doors.length}` },
     open: { v: null, say: (a => (a ? { yes: "yes", partly: "partly", no: "no" }[a.answer] || "not decided" : "not said"))(cr.properties.flatMap(x => x.questions || []).find(q => q.id === "C-ANYONE")) },

@@ -11,12 +11,12 @@ const andMore = n => (n ? ` and ${plural(n, "more test")}` : "");
 
 /* ── beside a line of the plan: who says so ── */
 function lineFrom(i) {
-  const t = i.test != null ? testNamed(i.test) : "";
+  const t = i.test != null ? testNamed(i.test) : "", more = i.scripts ? scriptedFrom(i) : "";
   if (i.by === "run") return `<div class="line-from">${originChip("run")}<span class="small muted">in ${t}${andMore(i.more)}</span></div>`;
   const note = { loose: `In a run it happened in ${t}, and that test does not ask for it.`,
     helper: `In a run a contract of the tests got this error, in ${t}, which names it.`,
     unseen: "A test names it, and the kept run did not show it." }[i.note];
-  return `<div class="line-from"><span class="from-source" title="Read in the source of the tests: no run showed it.">read in the source</span>${note ? `<span class="small muted">${note}</span>` : ""}</div>`;
+  return `<div class="line-from"><span class="from-source" title="Read in the source of the tests: no run showed it.">read in the source</span>${note ? `<span class="small muted">${note}</span>` : ""}${more}</div>`;
 }
 
 /* ── beside a call that has no line: who showed it ── */
@@ -25,6 +25,7 @@ const noLine = c => (c.seen ? `${originChip("run")} <span class="muted small">in
 /* ── the card ── */
 function runSays(r) {
   const c = r.contracts || { all: 0, current: 0, old: 0, never: 0 }, t = r.tests || {}, was = r.was || {};
+  if (!c.current && !c.old && r.older) return [st("warning", "?", "run them once more"), `What is kept was written by another version of Forkproof, which reads a run in another way, so nothing of it is used. Until the tests run once more, the plan below is read from their source alone.`];
   if (!c.current && !c.old) return [st("quiet", "-", "no run is kept"), `The plan below is read from the source of the tests. It cannot see which call an error came back from, or a <span class="mono">receive</span> a plain transfer reached. A run of the tests shows both.`];
   const day = r.at ? `, last on ${esc(r.at)}${r.forge ? ` with forge ${esc(r.forge)}` : ""}` : "";
   const lines = [c.current
@@ -37,8 +38,9 @@ function runSays(r) {
   return [c.current === c.all ? st("good", OKG, "up to date") : st("warning", "?", c.old ? "partly out of date" : "partly run"), lines.join(" ")];
 }
 function runCard() {
-  const r = D.plan.run || {}, [sign, text] = runSays(r), c = r.contracts || { old: 0, never: 0 }, left = (c.old || 0) + (c.never || 0);
-  return `<h2>What the tests really did</h2><div class="card run-card"><div class="run-top">${r.held ? originChip("run") : ""}${sign}</div><p>${text}</p>
+  const others = scriptedOf(D).tests, r = D.plan.run || {}, [sign, text] = runSays(r), c = r.contracts || { old: 0, never: 0 }, left = (c.old || 0) + (c.never || 0);
+  if (others.length && !D.index.tests.length && !(c.all || c.old)) return "";
+  return `<h2>What the tests really did</h2><div class="card run-card"><div class="run-top">${r.held ? originChip("run") : ""}${sign}</div><p>${text}</p>${others.length ? `<p class="small muted">This is about the tests in Solidity. The project runs its tests in ${esc(inLanguages(others))} with a command of its own, and this app keeps no result of them.</p>` : ""}
     ${r.oldNames && r.oldNames.length ? `<details class="small"><summary class="muted">The test contracts whose result is out of date</summary><ul class="run-old">${r.oldNames.map(n => `<li class="mono">${esc(n)}</li>`).join("")}${c.old > r.oldNames.length ? `<li class="muted">and ${c.old - r.oldNames.length} more</li>` : ""}</ul></details>` : ""}
     ${runsHere() && D.index.testsOk && D.index.tests.length ? `<div id="run-do">${runDo(left)}</div>` : ""}</div>`;
 }

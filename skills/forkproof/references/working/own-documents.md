@@ -1,7 +1,8 @@
 # A project that already has its own documents
 
 Read this when a project had an audit folder, a findings ledger, a tests list or a roadmap file before Forkproof came.
-Nothing has to be renamed or moved. The project says where its documents are, and Forkproof reads them there.
+Nothing has to be renamed or moved. The project says where its documents are, and Forkproof reads them there. How the
+contracts and the tests are found, and where a new file goes: [your-repository.md](your-repository.md).
 
 **The rule:** a project keeps what it has. Forkproof learns the project's names through `.forkproof/config.json`; a file
 is changed only where it is simply different from the standard and carries nothing more (the name of a test, for
@@ -9,12 +10,11 @@ example). Before the first change, make a copy of the audit folder outside the p
 
 ## The settings
 
-All of them are optional keys of `.forkproof/config.json`.
+All of them are optional keys of `.forkproof/config.json`. Write only what the project's files do not show by themselves:
+`foundry.toml` and the Hardhat settings already say where the contracts and the tests are.
 
 ```json
 {
-  "src": "src",
-  "test": "test",
   "sizeLimits": "eip-7954",
   "repository": "https://github.com/owner/name",
   "documents": {
@@ -35,14 +35,21 @@ All of them are optional keys of `.forkproof/config.json`.
 
 | Key | What it says | Without it |
 | --- | --- | --- |
-| `documents.<name>` | where the project keeps one document of the standard. The names are `security`, `why`, `findings`, `forkExposure`, `dependencies`, `testsList`, `gasCosts`, `architecture`, `attackMap`, `claimsMap`, `mutation`, `startHere`, `sweep`, and `firms` (a folder). A path that leaves the project is not taken | the standard's own path under `audit/` |
-| `documents.firms` | the folder of the audit firms' lists and their index. Name another folder when `audit/external/` already holds the project's own documents about those firms | `audit/external` |
+| `src`, `test` | the folder of the contracts, and the folder of the tests: one path, or a list of them (`"src": ["core/src", "periphery/src"]`) | what `foundry.toml` or the Hardhat settings say, then the folders that hold such files |
+| `documents.folder` | the folder of every document the settings do not name one by one. The two lists Forkproof asks a project to answer stay in `.forkproof/` | `audit` |
+| `documents.apart` | documents whose name is like one of the standard's and that are another thing, as a list | `places.py` keeps saying that each of them may be the one of the standard |
+| `kit` | the folder that holds the parts of the test kit, when it is not a folder `kit` among the tests | `test/kit` |
+| `ties` | the file with the answers to Ethereum's changes | `test/roadmap/ties.json` when it exists, else `.forkproof/ties.json` |
+| `documents.<name>` | where the project keeps one document of the standard. The names are `security`, `why`, `findings`, `forkExposure`, `dependencies`, `testsList`, `gasCosts`, `architecture`, `attackMap`, `claimsMap`, `mutation`, `startHere`, `sweep`, `testPlan`, `claims`, `mutants`, `mutationLog`, and two folders, `firms` and `gasFolder`. A path that leaves the project is not taken. A file that was moved is followed when one file of the repository has its name | the standard's own path: under `audit/`, and in `.forkproof/` for `sweep` and `firms` |
+| `documents.sweep`, `documents.firms` | the list of bug classes, and the folder of the audit firms' lists with their index | `.forkproof/SWEEP.md` and `.forkproof/firms`. A project set up with 1.4.0 or older has them in `audit/SWEEP.md` and `audit/external/`: they are read there |
 | `ids.finding` | the prefix of the project's finding ids: `"BUG"` reads `BUG-1` | `F` |
-| `registry` | the project's own registry of Ethereum's coming changes, in the shape of the skill's `data/roadmap/eips.json`. A row that names its tests (`tests`, `existing`) is answered by them, with no line in `test/roadmap/ties.json`; its `limit` is shown as what the test engine cannot show | the skill's registry, answered in `test/roadmap/ties.json` |
+| `ids.test` | `"own"`: the tests keep the names the project gave them. None owes an id or a notice, and a document or an answer cites a test by its name. `init.py` writes it at the first set-up of a project with tests of which fewer than half are named `test_<ID>_…` with a notice that opens with the id; `places.py --names own` and `--names ids` change it | every Solidity test is named `test_<ID>_<whatItPromises>`, and the gate says which is not |
+| `registry` | the project's own registry of Ethereum's coming changes, in the shape of the skill's `data/roadmap/eips.json`. A row that names its tests (`tests`, `existing`) is answered by them, with no line in `.forkproof/ties.json`; its `limit` is shown as what the test engine cannot show | the skill's registry, answered in `.forkproof/ties.json` |
 | `sizeLimits` | `"eip-7954"` when the project ships only on chains with the larger contract size. A runtime between 24,576 and 65,536 bytes is then a note, not a place to read | today's limit, 24,576 bytes |
 | `repository` | the web address of the project's own repository, for `check_public.py`. Name it when the folder's git remote is another place (a fork, a private mirror) | the git remote `origin`, then `package.json` |
 | `gasLedger` | the log of the project's own gas tests, when it is not `audit/gas/ledger.txt`. `file` is its path, `line` the word in capital letters that opens each row, `columns` the name of each whole number of a row, in order. A row is `MEASURED\|G1 deposit, new holder\|50000\|97920\|0\|147920\|…`: the word, the row's id and its text (in one cell or in two), then the numbers. The four names `regular`, `state`, `refund`, `paid` must be there; `cold`, `changed`, `created`, `cleared` are read when named; any other name is a number the page skips. A column named `outcome` holds a word: `landed`, `refused` (the measured call reverted), or nothing. A line `+ Contract 0x…` under a row is a storage slot its call created. The Gas page and the plan then read this file, with the reasons a call is dear and the slots it created | `audit/gas/ledger.txt`, written by `gas_table.py`; without it the tables of `audit/GAS-COSTS.md` |
 | `otherIds` | files or folders whose ids belong to somebody else (another firm's report) | every id is the project's own |
+| `setUp` | `false`: `places.py` wrote these settings before the project was set up. `init.py` then begins the project, and takes the line out | the project is set up |
 
 `roadmap_ties.py` prints which registry it read in its first line.
 

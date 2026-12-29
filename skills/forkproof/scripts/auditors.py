@@ -2,7 +2,7 @@
 """The audit firms' public lists, and the skill's own sweep, answered for your project row by row.
 
   python3 auditors.py [project]                     how far each list is
-  python3 auditors.py [project] --start [lists]     write the documents to answer: audit/SWEEP.md and audit/external/<firm>.md.
+  python3 auditors.py [project] --start [lists]     write the documents to answer: .forkproof/SWEEP.md and .forkproof/firms/<firm>.md.
                                                     Nothing you wrote is changed; a row the skill added since is added. A row
                                                     that the code answers by itself is left out, and comes in when it no longer does
   python3 auditors.py [project] --next [n]          the next rows without an answer: what must hold, what to try, where to read,
@@ -10,10 +10,12 @@
   python3 auditors.py [project] --check             exit 1 for an answer that does not stand (a test that does not exist, a
                                                     finding without its entry, `N/A` without a reason)
   python3 auditors.py [project] --strict            also exit 1 for a row without an answer in a list that was started
-  python3 auditors.py [project] --index             write audit/external/README.md: the count of each list
+  python3 auditors.py [project] --index             write .forkproof/firms/README.md: the count of each list
   python3 auditors.py [project] --fetch [lists]     download the firms' own files, at the commit each list was written from, into
-                                                    audit/external/.cache/ (git ignores it), to read a row in its context
+                                                    .forkproof/firms/.cache/ (git ignores it), to read a row in its context
   python3 auditors.py --newer                       ask GitHub whether a firm changed its files since that commit
+
+A project whose lists an older version wrote into audit/ keeps them there.
 
 [lists] are keys, with a comma or a space between them: `sweep` and the firms' keys as the first command prints them. Without it: all of them.
 
@@ -51,6 +53,7 @@ import depend
 import firmlists
 import indexer
 import kept
+import scripted
 import tests_list
 
 HEAD = "| Id | What must hold | Verdict | Tests | Why, or what was read |\n| --- | --- | --- | --- | --- |"
@@ -176,9 +179,9 @@ def look(project, tests_too):
         print("The contracts do not compile, so the code answers no row and no count here is final:")
         for e in index.get("errors", [])[:3]:
             print("    " + str(e).split("\n")[0])
-        return firmlists.run({"tests": tests_list.scan(project)}, project)
+        return firmlists.run({"tests": tests_list.scan(project), "scripted": scripted.read(project)}, project)
     if not index.get("tests") or not index.get("testsOk", True):
-        index = {**index, "tests": tests_list.scan(project), "testsOk": True}
+        index = {**index, "tests": tests_list.scan(project), "testsOk": True, "scripted": index.get("scripted") or scripted.read(project)}
     return firmlists.run(index, project, checks.run(index, project), depend.run(index, project))
 
 

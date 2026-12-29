@@ -53,10 +53,6 @@ from _common import open_project, read, write
 import check_sizes
 import gas
 
-DOC = os.path.join("audit", "GAS-COSTS.md")
-LOG = os.path.join("audit", "gas", "ledger.txt")
-STAMPS = os.path.join("audit", "gas", "measured.json")
-EVERY = os.path.join("audit", "gas", "functions.json")
 START, END = "<!-- gas-table:start -->", "<!-- gas-table:end -->"
 S_START, S_END = "<!-- sizes:start -->", "<!-- sizes:end -->"
 LINE = re.compile(r"GAS\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)\|(\d+)\|(\d+)(?:\|(\d+)\|(\d+)\|(\d+)\|(\d+))?(?:\|(landed|refused)\b)?")
@@ -70,11 +66,21 @@ OLD_LEDGER = "measured under the rules before Glamsterdam: run gas_table.py"
 OLD_FORGE = "forge does not know Glamsterdam's rules (`amsterdam`): update Foundry to 1.10.1 or newer (`foundryup`). No table is written."
 
 
-def places(rules=None):
+def doc_of(project):
+    """The document of the tables: audit/GAS-COSTS.md, or the one the project keeps."""
+    return project.doc("gasCosts")
+
+
+def held(project, name):
+    """A file of the folder of the kept lines: audit/gas/, or the one the project keeps."""
+    return project.doc("gasFolder") + "/" + name
+
+
+def places(project, rules=None):
     """(the kept lines' path, the start marker, the end marker) of the main table, or of the table of other rules."""
     if not rules:
-        return LOG, START, END
-    return (os.path.join("audit", "gas", f"ledger-{rules}.txt"), f"<!-- gas-table:{rules}:start -->",
+        return held(project, "ledger.txt"), START, END
+    return (held(project, f"ledger-{rules}.txt"), f"<!-- gas-table:{rules}:start -->",
             f"<!-- gas-table:{rules}:end -->")
 
 
@@ -101,7 +107,7 @@ def named(rules):
 
 def stamps(project):
     try:
-        got = json.loads(read(os.path.join(project.root, STAMPS)) or "{}")
+        got = json.loads(read(os.path.join(project.root, held(project, "measured.json"))) or "{}")
         return got if isinstance(got, dict) else {}
     except ValueError:
         return {}
@@ -109,8 +115,8 @@ def stamps(project):
 
 def kept(project):
     """The rules of every kept ledger: None for the main one, then each audit/gas/ledger-<rules>.txt."""
-    found = [None] if os.path.exists(os.path.join(project.root, LOG)) else []
-    folder = os.path.join(project.root, "audit", "gas")
+    found = [None] if os.path.exists(os.path.join(project.root, held(project, "ledger.txt"))) else []
+    folder = os.path.join(project.root, project.doc("gasFolder"))
     if os.path.isdir(folder):
         for f in sorted(os.listdir(folder)):
             m = re.match(r"ledger-([a-z0-9_]+)\.txt$", f)
@@ -127,28 +133,29 @@ def is_old(project, rows):
 
 def stale(project):
     """One line for each table of audit/GAS-COSTS.md that is not the one its kept lines give."""
-    doc, out = read(os.path.join(project.root, DOC)), []
+    name = doc_of(project)
+    doc, out = read(os.path.join(project.root, name)), []
     for rules in kept(project):
-        log_rel, start, end = places(rules)
+        log_rel, start, end = places(project, rules)
         if doc is None:
-            out.append(f"OUT OF DATE  {DOC} is missing and {log_rel} exists: run gas_table.py")
+            out.append(f"OUT OF DATE  {name} is missing and {log_rel} exists: run gas_table.py")
             continue
         text, again = read(os.path.join(project.root, log_rel)) or "", "gas_table.py" + (f" --rules {rules}" if rules else "")
         if not rules and is_old(project, parse(text)):
             out.append(f"OUT OF DATE  {log_rel} was {OLD_LEDGER}")
             continue
         if cells(between(doc, start, end)) != table(parse(text), ""):
-            out.append(f"OUT OF DATE  the table of {DOC} is not the one {log_rel} gives: run {again}")
+            out.append(f"OUT OF DATE  the table of {name} is not the one {log_rel} gives: run {again}")
         have, fits = between(doc, *fit_marks(rules)), parse_fits(text)
         if (have is not None or fits) and cells(have) != cells(fits_table(fits)):
-            out.append(f"OUT OF DATE  the table \"What fits one transaction\" of {DOC} is not the one {log_rel} gives: run {again}")
+            out.append(f"OUT OF DATE  the table \"What fits one transaction\" of {name} is not the one {log_rel} gives: run {again}")
     code = gas.code_hash(project)
     for rules, note in (stamps(project).get("ledger") or {}).items():
         if note.get("code") and note["code"] != code:
             out.append(f"OUT OF DATE  the contracts changed since the gas was measured ({note.get('rules', rules)}, {note.get('at', '')}): "
                        f"run gas_table.py{' --rules ' + rules if note.get('other') else ''}")
     try:
-        report = json.loads(read(os.path.join(project.root, EVERY)) or "{}").get("rules") or {}
+        report = json.loads(read(os.path.join(project.root, held(project, "functions.json"))) or "{}").get("rules") or {}
     except ValueError:
         report = {}
     for rules, note in report.items():
@@ -167,7 +174,7 @@ def note_down(project, rules, env):
     if not rules:
         data["ledger"] = notes = {k: v for k, v in notes.items() if v.get("other") and k != main_rules(project)}
     notes[rules or main_rules(project)] = {"at": datetime.date.today().isoformat(), "code": gas.code_hash(project), "with": env, **({"other": True} if rules else {})}
-    write(os.path.join(project.root, STAMPS), json.dumps(data, indent=1) + "\n")
+    write(os.path.join(project.root, held(project, "measured.json")), json.dumps(data, indent=1) + "\n")
 
 
 def forge(project, rules, *flags):
@@ -200,7 +207,7 @@ def by_function(project):
         sys.exit("forge gave no report:\n" + "\n".join((res.stderr or res.stdout).strip().split("\n")[-12:]))
     for c in report:
         file, _, name = c["contract"].rpartition(":")
-        if not (file == project.src or file.startswith(project.src + "/")):
+        if not project.in_src(file):
             continue
         ids = (json.loads(read(os.path.join(project.root, project.out, os.path.basename(file), name + ".json")) or "{}")).get("methodIdentifiers") or {}
         for sig, n in c["functions"].items():
@@ -209,7 +216,7 @@ def by_function(project):
             if ids.get(sig):
                 found[f"{name}|{ids[sig]}"] = figures
     out = {rules: {"measured": {"at": datetime.date.today().isoformat(), "code": gas.code_hash(project), "with": environment(project, rules)}, "functions": dict(sorted(found.items()))}}
-    write(os.path.join(project.root, EVERY), json.dumps({"about": "Written by gas_table.py --functions. For each function: how many calls the tests make, then the least, the middle and the most gas of one, "
+    write(os.path.join(project.root, held(project, "functions.json")), json.dumps({"about": "Written by gas_table.py --functions. For each function: how many calls the tests make, then the least, the middle and the most gas of one, "
                                                         "refused calls included, before any refund. A function is written by its signature and by its selector.", "rules": out}, indent=1) + "\n")
     return {rules: len({k for k in found if "|" not in k})}
 
@@ -299,7 +306,7 @@ def environment(project, rules):
         bits.append("via_ir " + get("via_ir"))
     commit = project.git("rev-parse", "--short", "HEAD")
     if commit:
-        dirty = project.git("status", "--porcelain", "--", project.src)
+        dirty = project.git("status", "--porcelain", "--", *project.src_folders)
         bits.append("commit " + commit + (" with uncommitted changes of the source" if dirty else ""))
     return "; ".join(bits)
 
@@ -426,23 +433,24 @@ def main():
     if a.rules == main_:
         a.rules = None                              # the main ledger is the one of these rules
     under = a.rules or main_
-    log_rel, start, end = places(a.rules)
-    doc_path, log_path = os.path.join(project.root, DOC), os.path.join(project.root, log_rel)
+    log_rel, start, end = places(project, a.rules)
+    name = doc_of(project)
+    doc_path, log_path = os.path.join(project.root, name), os.path.join(project.root, log_rel)
 
     if a.check:
         if not kept(project):
             if read(doc_path) is None:
                 print("no gas ledger yet (step 8 of the test framework)")
                 sys.exit(0)
-            print(f"OUT OF DATE  {LOG} is missing: run gas_table.py")
+            print(f"OUT OF DATE  {held(project, 'ledger.txt')} is missing: run gas_table.py")
             sys.exit(1)
         lines = stale(project)
-        print("\n".join(lines) if lines else f"{DOC} holds the table of every kept ledger ({len(kept(project))})")
+        print("\n".join(lines) if lines else f"{name} holds the table of every kept ledger ({len(kept(project))})")
         sys.exit(1 if lines else 0)
 
     if a.functions:
         got = by_function(project)
-        print(f"wrote {EVERY}: " + ", ".join(f"{n} functions under `{r}`" for r, n in got.items()))
+        print(f"wrote {held(project, 'functions.json')}: " + ", ".join(f"{n} functions under `{r}`" for r, n in got.items()))
         return
 
     before = read(log_path) or ""
@@ -478,7 +486,7 @@ def main():
         if then and re.sub(r"; commit .*", "", then) != re.sub(r"; commit .*", "", env):
             print(f"\nnot measured with the same tools, so a part of a change may be theirs.\n  kept: {then}\n  now:  {env}")
         if owed:
-            print(f"\nDEARER with no reason written. Make it cheaper, or write in {DOC}, outside the tables:\n  " + "\n  ".join(dict.fromkeys(owed)))
+            print(f"\nDEARER with no reason written. Make it cheaper, or write in {name}, outside the tables:\n  " + "\n  ".join(dict.fromkeys(owed)))
             sys.exit(1)
         return
 
@@ -490,18 +498,18 @@ def main():
     f_start, f_end = fit_marks(a.rules)
     if fits or f_start in doc:
         doc = put(doc, f_start, f_end, fits_table(fits), "## What fits one transaction" + (f" under `{a.rules}`" if a.rules else ""))
-    same = os.path.join(project.root, places(main_)[0])
+    same = os.path.join(project.root, places(project, main_)[0])
     if not a.rules and os.path.exists(same):        # kept from when these rules had a table beside the main one
         os.remove(same)
-        doc = drop(doc, *places(main_)[1:], f"## The ledger under `{main_}`")
+        doc = drop(doc, *places(project, main_)[1:], f"## The ledger under `{main_}`")
         doc = drop(doc, *fit_marks(main_), f"## What fits one transaction under `{main_}`")
-        print(f"removed {places(main_)[0]} and its table: the main ledger is measured under the same rules")
+        print(f"removed {places(project, main_)[0]} and its table: the main ledger is measured under the same rules")
     sizes = check_sizes.collect(project)
     if sizes:
         key, lim = check_sizes.limits_of(project)
         doc = put(doc, S_START, S_END, check_sizes.markdown(sizes, key, lim))
     write(doc_path, doc)
-    print(f"wrote {DOC}: {len(rows)} measured rows under `{under}`" + (f", {len(fits)} longest list{'s' if len(fits) > 1 else ''}" if fits else "") +
+    print(f"wrote {name}: {len(rows)} measured rows under `{under}`" + (f", {len(fits)} longest list{'s' if len(fits) > 1 else ''}" if fits else "") +
           (f", sizes of {len(sizes)} contracts" if sizes else ", no sizes (build first)"))
     near = [f"{r['id']} ({r['what']})" for r in rows if SURE < r["regular"] <= CAP]
     if near:

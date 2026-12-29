@@ -1,0 +1,12 @@
+/* The page "Proofs" (proofs.js), and the statements about a function in the pane beside the code. */
+[data-tone="proofs"] { --tone: var(--green); }
+.proof-list td { vertical-align: top; } .proof-list td:first-child { width: 210px; } .proof-list td:nth-child(2) { min-width: 300px; } .proof-list td:nth-child(3) { width: 250px; }
+.proof-list td p { margin: 4px 0 0; line-height: 1.55; overflow-wrap: anywhere; } .proof-list td b { overflow-wrap: anywhere; } .proof-list details { margin-top: 6px; }
+.proof-list .st { white-space: normal; } .proof-bound { display: block; margin-top: 5px; color: var(--ink2); line-height: 1.45; }
+.proof-list tr.here > td { background: var(--wash2); }
+.proof-more { border-left: 2px solid var(--line); padding-left: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+.proof-lines { margin: 6px 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; } .proof-lines li + li { margin-top: 4px; }
+.proof-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .proof-head h3 { margin: 0; } .proof-seg { flex: 1 1 120px; min-width: 100px; }
+.proof-layer + .proof-layer { margin-top: var(--gap); } .proof-layer > p { margin: 10px 0; max-width: 92ch; } .proof-layer h4 { margin: 16px 0 6px; font-size: 13px; }
+.proof-checks { margin: 4px 0; } .proof-checks td { padding: 5px 12px 5px 0; vertical-align: top; border: 0; line-height: 1.5; overflow-wrap: anywhere; } .proof-checks td:first-child { width: 74px; white-space: nowrap; }
+@media (max-width: 720px) { .proof-list td:first-child, .proof-list td:nth-child(3) { width: auto; } }

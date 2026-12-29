@@ -15,7 +15,8 @@ deployed. The review app marks it as the example, and gives its place to your ow
 forge install --no-git foundry-rs/forge-std@v1.9.4   # the one dependency, at the version the tests were run with; `lib/` is not committed
 forge test                              # the whole suite
 python3 ../../skills/forkproof/scripts/review.py .    # the review app, at http://127.0.0.1:4680
-bash scripts/check.sh                   # the regression gate: build, suite, sizes, dead code, lists, tables, documents
+python3 ../../skills/forkproof/scripts/proofs.py .    # what is proved about the vault, and what is not (nothing runs)
+bash .forkproof/check.sh                # the regression gate: build, suite, sizes, dead code, lists, tables, documents
 ```
 
 The suite and every gas figure run on Glamsterdam's rules (`hardfork = "amsterdam"` in `foundry.toml`), so it needs forge
@@ -30,10 +31,11 @@ The suite and every gas figure run on Glamsterdam's rules (`hardfork = "amsterda
 | [`test/vault/`](test/vault/) | steps 2 to 6: the guarantee tests of every entry point, the hostile tokens and callers, the fuzz tests with their controls, results compared with arithmetic the contract did not write |
 | [`test/invariant/`](test/invariant/) | step 7: the campaign, its ghost ledger and its coverage walk |
 | [`test/gas/`](test/gas/) and [`audit/GAS-COSTS.md`](audit/GAS-COSTS.md) | step 8: every flow measured by the engine, under Glamsterdam's rules, and the size gate |
-| [`test/roadmap/`](test/roadmap/) | step 9: the structural pins and behaviour tests of the coming fork changes, and `ties.json`, which says which test answers which row of the registry |
+| [`test/roadmap/`](test/roadmap/) | step 9: the structural pins and behaviour tests of the coming fork changes. [`.forkproof/ties.json`](.forkproof/ties.json) says which test answers which row of the registry |
 | [`audit/MUTATION.md`](audit/MUTATION.md) | step 11: the planted bugs and the test that turned red for each |
 | [`audit/FINDINGS.md`](audit/FINDINGS.md) | step 12: the ledger, with one closed finding and what holds today |
-| [`scripts/check.sh`](scripts/check.sh) | step 13: the gate, the one `init.py` writes into a project; `--release` adds the deep runs |
+| [`.forkproof/check.sh`](.forkproof/check.sh) | step 13: the gate, the one `init.py` writes into a project; `--release` adds the deep runs |
+| [`formal/`](formal/README.md) and [`test/vault/VaultProofs.t.sol`](test/vault/VaultProofs.t.sol) | step 14: three statements proved on the vault's compiled code (Halmos), six on a model of its share arithmetic (Lean), what ties the model to the vault, and what is not proved |
 | [`audit/SECURITY.md`](audit/SECURITY.md) | scope, actors, entry points, the guarantees and the tests that hold each |
 | [`audit/WHY.md`](audit/WHY.md) | the reason of every design choice, what goes wrong without it, and what it leaves open on purpose |
 | [`audit/ARCHITECTURE.md`](audit/ARCHITECTURE.md) | who calls whom, what is stored and who writes it, where each unit rests, and the steps of each call |
@@ -42,7 +44,7 @@ The suite and every gas figure run on Glamsterdam's rules (`hardfork = "amsterda
 | [`audit/DEPENDENCIES.md`](audit/DEPENDENCIES.md) | what the vault needs in order to run, and what a holder can always do |
 | [`audit/FORK-EXPOSURE.md`](audit/FORK-EXPOSURE.md) | where the code stands on the fifteen fork-proof rules |
 | [`audit/TESTS-LIST.md`](audit/TESTS-LIST.md) | the families of ids, the helpers, and every test by name and promise (generated) |
-| `.forkproof/` | the project's settings for the skill, the parts no contract shows, and the answers written in the review app |
+| `.forkproof/` | what is only the skill's own: the map of where everything is (`places.json`), the settings, the parts no contract shows, and the answers |
 
 ## What the vault leaves open, on purpose
 

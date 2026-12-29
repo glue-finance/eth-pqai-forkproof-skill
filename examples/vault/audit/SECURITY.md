@@ -13,7 +13,7 @@ A result of an audit or a test holds for one commit, built with one compiler pro
 
 | Item | Value |
 | --- | --- |
-| Commit | the one this file is read at: the document and the code are committed together, and `scripts/check.sh` compares them |
+| Commit | the one this file is read at: the document and the code are committed together, and `.forkproof/check.sh` compares them |
 | Code in scope | `src/Vault.sol`, `src/Math512.sol`, `src/Errors.sol`, `src/Interfaces.sol` |
 | Compiler | solc 0.8.28, optimizer on with 200 runs, `via_ir` off: the default profile of `foundry.toml`, which is the build that ships and the build the tests run |
 | Chains | none: the vault is not deployed. The suite runs under the rules of Glamsterdam (`hardfork = "amsterdam"` in `foundry.toml`) |
@@ -68,7 +68,7 @@ each test alone is in `TESTS-LIST.md`. A number is never reused.
 | G-2 | A withdrawal pays the burned shares' part of the released assets of that second, rounded down, to the account the holder names. | `VW1`, `VW2`, `VW4`, `VW5`, `VW19`, `VX2` |
 | G-3 | No deposit, withdrawal, harvest, credit or donation lowers what a share that stays is worth. | `VD5`, `VW3`, `VW17`, `VO12`, `VI3` |
 | G-4 | The yield of a harvest reaches the shares second by second over the hour after it, so an account that deposits before a harvest and withdraws after it in one transaction takes nothing of it. | `VH13`, `VH14`, `VH15`, `VH17`, `VH18`, `VH19`, `VI8` |
-| G-5 | A deposit taken out at once never pays more than was put in. | `VW4`, `VW5` |
+| G-5 | A deposit taken out at once never pays more than was put in, but for the first deposit of a vault that earned before it (`WHY-13`). | `VW4`, `VW5`, `VP4` |
 | G-6 | Tokens sent straight to the vault change no share, no price, no payment and no yield. | `VD6`, `VH5`, `VW9`, `VX11`, `VI1` |
 | G-7 | A holder can withdraw whatever the owner wrote and whatever the feed and the yield source do; only the asset's own code can refuse the payment. | `VW7`, `VO11`, `VH11`, `VI6` |
 | G-8 | A call that the token refuses, or answers with anything but nothing or exactly `true`, reverts and moves nothing, and the same call can be made again. | `VD12`, `VW14`, `VX5`, `VX6`, `VX7`, `VX9`, `VX10`, `VX12`, `VX29` |
@@ -77,7 +77,7 @@ each test alone is in `TESTS-LIST.md`. A number is never reused.
 | G-11 | No entry point that moves value runs inside another one, and any two of them can run one after the other in one transaction. | `VX17`, `VX18`, `VX19`, `VX20`, `VX21`, `VR8`, `VR19`, `VS20` |
 | G-12 | A signed deposit needs no approval made before it, lands also when a stranger used the signature first, and moves the caller's own tokens only. | `VD21`, `VD22`, `VD23`, `VD24`, `VD29`, `VD30` |
 | G-13 | With a cap set, no deposit takes the booked assets above the cap by one unit of the feed's price or more, and a deposit is refused for a price that is not positive, is more than an hour old or is dated later than now. | `VD14`, `VD15`, `VD16`, `VD27`, `VD32`, `VS1`, `VS6`, `VS7`, `VS8` |
-| G-14 | The owner can never set a fee above 20%, and nobody but the owner writes a setting. | `VO1`, `VO4`, `VO5` |
+| G-14 | The owner can never set a fee above 20%, and nobody but the owner writes a setting. | `VO1`, `VO4`, `VO5`, `VP1` |
 | G-15 | The ownership moves only to an account that accepts it, and an ownership given up belongs to nobody for good. | `VO6`, `VO7`, `VO8`, `VO9`, `VO10`, `VO15` |
 | G-16 | The first depositor cannot take from the next one: a donation takes nothing, and raising the price of a share through the yield costs at least a thousand times what the next depositor loses. | `VD1`, `VD18`, `VW9`, `VW10` |
 | G-17 | A deposit that would mint no share is refused, never taken for nothing. | `VD18`, `VD19` |
@@ -87,6 +87,9 @@ each test alone is in `TESTS-LIST.md`. A number is never reused.
 | G-21 | At every gas limit a call that moves value lands whole or moves nothing. | `VS23`, `VS36` |
 | G-22 | The vault's events, added up, give its assets, its shares, each holder's shares and each credit. | `VS25`, `VS13`, `VS30` |
 | G-23 | The same amount moved in several calls never gives more than in one, and costs the holders who stay nothing. | `VS22`, `VS35` |
+
+G-5 and G-14 are also proved, for every number and every caller, and not only tested: G-14 on the vault's compiled code, G-5 on a model
+of its arithmetic. [`formal/README.md`](../formal/README.md) says what each proof supposes and what is not proved.
 
 ## 5. Invariants
 

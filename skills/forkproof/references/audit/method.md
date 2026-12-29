@@ -32,8 +32,8 @@ scope -> threat model -> entry-point map -> bug-class sweep -> the audit firms' 
 | Scope | Pin the commit, the compiler profile that ships, the chains, the trust assumptions | `audit/SECURITY.md` section 1 |
 | Threat model | List the actors, what each can touch, and the attacker's goals as statements a test can prove false | `audit/SECURITY.md` section 2 |
 | Entry-point map | List every external or public function that changes state: its guard, its caller, the value it moves | `audit/SECURITY.md` section 3 |
-| Bug-class sweep | For each class, name the test that already holds the property, write that test, or record why the class does not apply | `audit/SWEEP.md`, one row a class, and the tests it asked for |
-| The firms' lists | Answer the public questions of twelve audit firms the same way ([`external-checklists.md`](external-checklists.md)) | `audit/external/`, one file a firm |
+| Bug-class sweep | For each class, name the test that already holds the property, write that test, or record why the class does not apply | `.forkproof/SWEEP.md`, one row a class, and the tests it asked for |
+| The firms' lists | Answer the public questions of twelve audit firms the same way ([`external-checklists.md`](external-checklists.md)) | `.forkproof/firms/`, one file a firm |
 | Guarantee tests | Assert the safe outcome, with exact values and an honest control | `audit/SECURITY.md` section 4, `G-n` rows |
 | Planted bugs | Plant one mistake at a time in a copy, and see whether a test notices ([`../testing/invariants.md`](../testing/invariants.md), section 12) | `audit/MUTATION.md`, and the tests the survivors asked for |
 | Triage | Separate a bug from an artifact of the test harness or of the RPC, reduce it, record it | `audit/FINDINGS.md`, `F-n` entries |
@@ -170,7 +170,7 @@ refused, and every pair of siblings against the same guard.
 
 ## 6. Bug-class sweep and the passes that find what a list misses
 
-`auditors.py <project> --start` writes the documents this step fills: `audit/SWEEP.md` for the skill's own classes and one
+`auditors.py <project> --start` writes the documents this step fills: `.forkproof/SWEEP.md` for the skill's own classes and one
 file for each audit firm's public list. Answer the sweep first, row by row, from top to bottom
 ([`bug-classes.md`](bug-classes.md)); `--next` hands you the rows. For each class:
 

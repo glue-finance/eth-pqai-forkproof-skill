@@ -9,6 +9,10 @@ holds what, how a test gets its id and its name, what is generated, what is comm
 
 Each fact has one home. Another file that needs the fact points to it.
 
+The paths below are the ones a project gets that has no such document yet. A project that keeps its own under other names
+keeps them: Forkproof reads them there, and nothing is written twice ([your-repository.md](your-repository.md)).
+`python3 <skill>/scripts/places.py .` prints where each one is in this project.
+
 | Document | What it holds | Who writes it |
 | --- | --- | --- |
 | `audit/SECURITY.md` | scope, actors, entry points, guarantees (`G-n`) with their tests, invariants, open findings, trust assumptions | started from the code by `init.py`, finished by hand |
@@ -19,12 +23,12 @@ Each fact has one home. Another file that needs the fact points to it.
 | `audit/ARCHITECTURE.md` | what each contract is for, who calls whom, what is stored and who writes it, where value rests, the path of each call | started from the code by `init.py`, finished by hand |
 | `audit/ATTACK-MAP.md` | one row per attack tried: what the attacker does, the tests that do it, one outcome of five; and where to push next | by hand, its test ids checked |
 | `audit/claims.json`, `audit/CLAIMS-MAP.md` | every sentence of the contracts' comments that says never, always, only, exactly and the like, with the test that holds it | the verdicts by hand, the map generated |
-| `audit/SWEEP.md` | every class of bug the skill knows, with one verdict each and the test, the reason or the finding behind it | started by `auditors.py`, answered by hand, its answers checked |
-| `audit/external/` | the same for the public lists of twelve audit firms, one file a firm, and the counts in its `README.md`. A row that the code answers by itself has no line in either | started by `auditors.py`, answered by hand; the counts generated |
+| `.forkproof/SWEEP.md` | every class of bug the skill knows, with one verdict each and the test, the reason or the finding behind it | started by `auditors.py`, answered by hand, its answers checked |
+| `.forkproof/firms/` | the same for the public lists of twelve audit firms, one file a firm, and the counts in its `README.md`. A row that the code answers by itself has no line in either | started by `auditors.py`, answered by hand; the counts generated |
 | `audit/mutants.json`, `audit/MUTATION.md` | the bugs planted in a copy, and the test that noticed each one | the first bugs proposed from the code, the others by hand; the results generated |
 | `audit/TESTS-LIST.md` | the families of test ids, the helpers of the test tree, and every test with the promise it states | generated from the suites |
 | `audit/GAS-COSTS.md` | the measured gas of each entry point, under Glamsterdam's rules | generated from the run's raw log |
-| `test/roadmap/ties.json` | which tests answer which change of Ethereum | by hand, checked by a script |
+| `.forkproof/ties.json` | which tests answer which change of Ethereum | by hand, checked by a script |
 | `audit/START-HERE.md` | the page for an auditor from outside: scope, setup, reading order, what is not a finding, how to report one in private | started by `init.py --auditors`, finished by hand |
 
 A filled example of each part of the seven that `init.py` starts from the code is in
@@ -40,7 +44,7 @@ wrong in between, and nobody knows for how long.
 
 **An entry point is finished before the next one is started.** It is finished when it has its promise in one sentence (the
 `@notice`), the tests of that promise, its row in the gas ledger (`gas_table.py`), and an answer in
-`test/roadmap/ties.json` to each scheduled change of Ethereum that touches it (`roadmap_ties.py` lists them). What is
+`.forkproof/ties.json` to each scheduled change of Ethereum that touches it (`roadmap_ties.py` lists them). What is
 left for the end is missing from every page and every document until then.
 
 | When you change | Update in the same change |
@@ -71,7 +75,8 @@ Before you write a test:
 1. **Search the list by behaviour,** not by the name of a function: the families, the suite's section, its purpose line,
    then the lines of its tests. Look for a helper in the second table before you write one.
 2. **Confirm in the code:** `grep -rl '<keyword>' test/`, and open the nearest tests.
-3. **If a suite owns the behaviour, the test goes there.** A new suite is made only when none does.
+3. **If a suite owns the behaviour, the test goes there.** A new suite is made only when none does, in the folder where the
+   project keeps tests of that kind: `test_plan.py --next` names the file.
 
 Without this step a project ends with three tests of one promise in three folders. When the promise changes, two are
 updated and the third keeps asserting the old one.
@@ -177,8 +182,8 @@ file is removed: replace the key.
 | sources, tests, the test kit, fixtures | keys, `.env` files, RPC addresses that carry a token |
 | the documents of `audit/`, the generated ones included | build outputs and their caches (`out/`, `cache/`, `out-*/`, `cache-*/`) |
 | the scripts and the compiler settings (`foundry.toml`) | the temporary proofs (`audit-poc/`) |
-| lock files that pin a dependency or a checklist at a commit | text of a third party fetched for reading (`audit/external/.cache/`) |
-| the gate, `scripts/check.sh` | the agents' log, `AGENT-SYNC.md`, unless a team shares it on purpose |
+| lock files that pin a dependency or a checklist at a commit | text of a third party fetched for reading (`.forkproof/firms/.cache/`) |
+| the gate, `.forkproof/check.sh` | the agents' log, `AGENT-SYNC.md`, unless a team shares it on purpose |
 | the raw log a gas ledger is generated from | notes that belong to one person's machine |
 
 A generated file that a reader needs, such as the tests list, is committed: an auditor reads it without running
@@ -189,7 +194,7 @@ its row there.
 
 ## 7. The audit firms' lists
 
-The answers to the firms' public lists live in `audit/external/`, tests in a firm's own shape in `test/external/` on a
+The answers to the firms' public lists live in `.forkproof/firms/`, tests in a firm's own shape in `test/external/` on a
 profile of their own, and no third-party text is committed. The procedure is in
 [`../audit/external-checklists.md`](../audit/external-checklists.md).
 
@@ -197,7 +202,7 @@ profile of their own, and no third-party text is committed. The procedure is in
 
 1. **Choose the commit.** Everything below runs on the exact commit that ships. A change after the gate, a comment
    included, starts the gate again: a comment can change the bytecode's metadata.
-2. **Run the whole gate from a clean build:** `bash scripts/check.sh --release`. It builds from nothing, runs the suite,
+2. **Run the whole gate from a clean build:** `bash .forkproof/check.sh --release`. It builds from nothing, runs the suite,
    the size and deploy-cost gate, the check for code nobody runs, the generators in `--check` mode, the documents (a claim
    nobody answered is red here), the depth runs of the invariant campaigns, and the record of the planted bugs. Then run
    what only your project has: the layers on a profile of their own, and a dry run of the deploy.

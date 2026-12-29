@@ -1,0 +1,9 @@
+name = "vaultModel"
+defaultTargets = ["VaultModel", "vectors"]
+
+[[lean_lib]]
+name = "VaultModel"
+
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"

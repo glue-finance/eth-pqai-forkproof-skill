@@ -18,12 +18,14 @@ What it compares:
   - every WHY-n, G-n and F-n that a document or a comment of the code cites with the document that defines it;
   - audit/ATTACK-MAP.md, audit/ARCHITECTURE.md and audit/CLAIMS-MAP.md, each when the project has it: the tests, the
     functions and the outcomes they name, and the comments of the contracts with the claims that have an answer;
-  - audit/SWEEP.md and the audit firms' lists in audit/external/: every answer names a test, a finding or a reason that
+  - .forkproof/SWEEP.md and the audit firms' lists in .forkproof/firms/: every answer names a test, a finding or a reason that
     exists, and every row of a list that was started has one;
-  - test/roadmap/ties.json with the registry of Ethereum's changes and with the tests it names;
+  - .forkproof/ties.json with the registry of Ethereum's changes and with the tests it names;
   - .forkproof/dependencies.json and runtime-edges.json with the functions they name, and the CROPS answers in
     the first one with the questions a person may answer;
   - each gas table of audit/GAS-COSTS.md with the lines kept for it in audit/gas/;
+  - the project's proofs, when it has some: what is pinned to a function that changed since, what is taken as true and
+    named in no document, and what was proved before a change of the files it rests on;
   - the website of the review (forkproof/), when the project has one, with the files it was made from;
   - the answers written in the review app with the code they were written about (an answer whose function changed is
     asked again).
@@ -45,11 +47,14 @@ import depend
 import docs
 import firmlists
 import roadmap
+import scripted
 import tests_list
 import claims_map
 import gas_table
 import website
 import gas
+import places
+import proofs
 import tour
 import versions
 
@@ -106,7 +111,7 @@ def attack_map(project, tests):
         outcome, whole = outcome_of(row["outcome"]), " ".join(cells)
         named, gone = tests_named(row["tests"], ids, suites, names) if ids else ([], [])
         for t in gone:
-            out.append(f"MISSING      {rel}:{n}: `{t}` is no test id of the test tree")
+            out.append(f"MISSING      {rel}:{n}: `{t}` is no test of the test tree")
         if not outcome:
             out.append(f"NOT READ     {rel}:{n}: the outcome is `{row['outcome'][:60]}`. Open it with one of: {', '.join(OUTCOMES)}")
         elif outcome == "holds" and not named and not gone and not re.search(r"`[^`]+`", row["tests"]):
@@ -208,13 +213,14 @@ def main():
     out, todo = [], []
 
     # the tests list and the tests' own rules
-    tests = tests_list.scan(project)
-    if tests:
-        for b in tests_list.problems(tests):
+    tests, more = tests_list.scan(project), scripted.read(project)
+    if tests or more["tests"]:
+        for b in tests_list.problems(tests, project.own_names):
             out.append(b)
-        have = read(os.path.join(project.root, tests_list.OUT))
-        if have is not None and have != tests_list.render(tests, tests_list.kept_of(have)):
-            out.append(f"OUT OF DATE  {tests_list.OUT}: run tests_list.py")
+        have = read(os.path.join(project.root, project.doc("testsList")))
+        if have is not None and have != tests_list.render(tests, tests_list.kept_of(have), more):
+            out.append(f"OUT OF DATE  {project.doc('testsList')}: run tests_list.py")
+    tests = tests + scripted.names({"scripted": more})                            # the names a document can give a test
 
     index = indexer.build(project)
     if not index.get("ok"):
@@ -253,7 +259,7 @@ def main():
     out += wrong
     if unanswered:
         n = len(unanswered)
-        todo.append(f"TO ANSWER    audit/claims.json: {n} sentence{'s' if n != 1 else ''} of the contracts' comments {'have' if n != 1 else 'has'} no test and no reason yet (claims_map.py --check lists them)")
+        todo.append(f"TO ANSWER    {project.doc('claims')}: {n} sentence{'s' if n != 1 else ''} of the contracts' comments {'have' if n != 1 else 'has'} no test and no reason yet (claims_map.py --check lists them)")
 
     # the sweep and the audit firms' lists: an answer that does not stand, and what has none
     lists = firmlists.run(index, project, C, dep)
@@ -274,6 +280,9 @@ def main():
     # each gas table against its kept lines
     out += gas_table.stale(project)
 
+    # the proofs, when the project has some: a pin whose function changed, a hole no document names, a run older than its files
+    old, unsaid = proofs.gate(project, index)
+    out, todo = out + old, todo + unsaid
     # the guided tour and the ready-made gas mixes: a name the code or the ledger no longer has
     out += [f"OUT OF DATE  {x}" for x in tour.missing(index, project)]
     out += [f"OUT OF DATE  {x}" for x in gas.missing(project, index)]
@@ -284,6 +293,11 @@ def main():
         # an old answer about a place that waits for nobody now is kept beside the proof, and is not asked again
         if ans and ans.get("stale") and (h.get("places") or not answered.settled(h)):
             out.append(f"ASK AGAIN    {h['rule']} in {h['short'] or h['file']}: the function changed after its answer of {ans.get('at', '?')}")
+
+    # where things are: the kept map, the paths the settings name, two files for one thing
+    wrong, unread = places.check(project)
+    out += wrong
+    todo += unread
 
     # the version the project was written with, beside the one that runs here
     V = versions.run(project)

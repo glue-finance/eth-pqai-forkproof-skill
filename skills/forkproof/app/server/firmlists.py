@@ -4,8 +4,8 @@ A list is one file of `data/auditors/`: every check a firm published, in this sk
 comes from. The sweep is the list of the skill's own bug classes, read from `references/audit/bug-classes/`. A project answers
 them in Markdown, which scripts/auditors.py starts and any editor can write:
 
-  audit/SWEEP.md             one table per file of bug classes
-  audit/external/<key>.md    one table per topic of a firm's list
+  .forkproof/SWEEP.md        one table per file of bug classes
+  .forkproof/firms/<key>.md  one table per topic of a firm's list
 
 Each row gets one verdict:
 
@@ -27,14 +27,16 @@ import json
 import os
 import re
 
+import compiler
 import rowanswers
 import rowtests
+import scripted
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(os.path.dirname(HERE))
 LISTS = os.path.join(SKILL, "data", "auditors")
 CLASSES = os.path.join(SKILL, "references", "audit", "bug-classes")
-SWEEP, FOLDER = "audit/SWEEP.md", "audit/external"
+SWEEP, FOLDER = compiler.DOCUMENTS["sweep"], compiler.DOCUMENTS["firms"]
 
 VERDICTS = {"ALREADY SAFE": "safe", "NEW COVERAGE": "new", "READ": "read", "BY DESIGN": "design", "N/A": "na", "OPEN FINDING": "finding"}
 # topic: (title, the words that show its subject in the code, what the scan then did not find). No words: every app has the subject
@@ -207,7 +209,9 @@ def judge(value, tests, findings, why, prefix="F", names=None):
     if verdict not in VERDICTS:
         return f"the verdict is `{verdict}`. Write one of: {', '.join(VERDICTS)}"
     if verdict in ("ALREADY SAFE", "NEW COVERAGE"):
-        ids = _names(named)
+        # a test in another language than Solidity is named by its whole title, between backticks
+        whole = [x for x in re.findall(r"`([^`]+)`", named) if tests is not None and x in tests]
+        ids = whole + _names(re.sub(r"`([^`]+)`", lambda m: " " if m.group(1) in whole else m.group(0), named))
         if not ids:
             return f"`{verdict}` names no test"
         gone = [x for x in ids if tests is not None and x not in tests]
@@ -233,7 +237,7 @@ def run(index, project, checks=None, dep=None):
     Without them (a caller that has only the tests) every such row stays open, and `read` is false."""
     code = rowanswers.Rows(index, project, checks, dep) if checks is not None and dep is not None and index.get("functions") else None
     near = None                                     # the tests, made ready when the first open row asks for some
-    tests = known_tests(index.get("tests", [])) if index.get("testsOk", True) else None
+    tests = known_tests(index.get("tests", []) + scripted.names(index)) if index.get("testsOk", True) else None
     prefix = project.finding
     names = {"findings": project.doc("findings"), "why": project.doc("why"), "security": project.doc("security")}
     # a finding is known by its entry in the ledger or by its row in the security document's own table of findings

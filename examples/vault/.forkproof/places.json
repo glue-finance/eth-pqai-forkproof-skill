@@ -1,0 +1,63 @@
+{
+  "about": "Where each kind of thing is in this repository, as the repository keeps it. Written by places.py of the forkproof skill, which moved and copied nothing. `at` is the place that holds most of a kind, `new` where a new one goes. Run places.py --write again after a folder was moved.",
+  "contracts": {
+    "at": [
+      "src/"
+    ],
+    "known": "foundry.toml says so"
+  },
+  "tests": {
+    "at": [
+      "test/"
+    ],
+    "known": "foundry.toml says so",
+    "unit and fuzz tests": {
+      "at": "test/vault/",
+      "new": "test/vault/<Contract>.t.sol"
+    },
+    "invariants": {
+      "at": "test/invariant/",
+      "new": "test/invariant/<Contract>Invariant.t.sol"
+    },
+    "gas tests": {
+      "at": "test/gas/",
+      "new": "test/gas/<Contract>Gas.t.sol"
+    },
+    "tests against a live chain": {
+      "new": "test/fork/<Contract>Fork.t.sol"
+    },
+    "symbolic tests": {
+      "at": "test/vault/",
+      "new": "test/vault/VaultProofs.t.sol"
+    }
+  },
+  "how the tests are named": "with an id: test_<ID>_<whatItPromises>",
+  "what the tests are built on": [
+    "test/kit/",
+    "test/mocks/"
+  ],
+  "proofs": {
+    "Halmos": "test/vault/",
+    "Lean": "formal/",
+    "what they suppose": "formal/README.md"
+  },
+  "documents": {
+    "the threat model": "audit/SECURITY.md",
+    "the ledger of findings": "audit/FINDINGS.md",
+    "the reasons of the design": "audit/WHY.md",
+    "how the contracts fit together": "audit/ARCHITECTURE.md",
+    "what the contracts need besides the chain": "audit/DEPENDENCIES.md",
+    "the attacks that were tried": "audit/ATTACK-MAP.md",
+    "what Ethereum's coming changes do to the code": "audit/FORK-EXPOSURE.md",
+    "the gas table": "audit/GAS-COSTS.md",
+    "the list of the tests": "audit/TESTS-LIST.md",
+    "the bugs planted to try the tests": "audit/MUTATION.md",
+    "each promise of the comments and its test": "audit/CLAIMS-MAP.md",
+    "the list of bug classes, answered": ".forkproof/SWEEP.md",
+    "the audit firms' public questions, answered": ".forkproof/firms/"
+  },
+  "the gate": ".forkproof/check.sh",
+  "what runs the tests": [
+    ".forkproof/check.sh"
+  ]
+}

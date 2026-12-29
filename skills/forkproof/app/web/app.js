@@ -198,7 +198,7 @@ async function poll() {
 /* ── navigation ── */
 const PAGES = [
   ["", "Overview", "Workspace"], ["tour", "Guided tour"], ["code", "Code"], ["map", "Map"],
-  ["checks", "Audit checks", "Review"], ["auditors", "Auditors"], ["why", "Why"], ["crops", "CROPS"], ["forks", "Coming forks"], ["gas", "Gas"], ["tests", "Tests"], ["docs", "Documents"],
+  ["checks", "Audit checks", "Review"], ["auditors", "Auditors"], ["why", "Why"], ["crops", "CROPS"], ["forks", "Coming forks"], ["gas", "Gas"], ["tests", "Tests"], ["proofs", "Proofs"], ["docs", "Documents"], ["places", "Repository"],
   ["review", "My review", "Yours"], ["changes", "Changes"],
 ];
 function nav() {
@@ -218,6 +218,7 @@ function nav() {
       gas: D.gas?.quality ? `<span title="${esc(gasSubject(D.gas.quality))} as a share of one Uniswap swap" aria-label="${esc(gasSubject(D.gas.quality))} costs ${esc(gasShare(D.gas.quality))} of a Uniswap swap">${esc(gasShare(D.gas.quality).replace("% to ", "–"))}</span>` : "",
       auditors: D.auditors?.summary.total ? `<span title="Rows answered in the lists that were started">${D.auditors.summary.answered}/${D.auditors.summary.total}</span>` : "",
       tour: tourSteps().length ? `<span title="Steps">${tourSteps().length}</span>` : "",
+      proofs: proofCount(),
       why: `<span title="Reasons written down">${D.docs.why.length}</span>`,
       crops: `<span title="CROPS level" aria-label="CROPS level ${D.crops.level} of ${D.crops.of}">${D.crops.level}/${D.crops.of}</span>`,
     };
@@ -249,7 +250,7 @@ function route() {
   if (D.sample && !["docs", "doc", "ref"].includes(page)) return pageSample(m);
   const table = {
     "": pageOverview, code: pageCode, fn: pageCode, map: pageMap, checks: pageChecks, auditors: pageAuditors, crops: pageCrops, chain: pageCrops, forks: pageForks, gas: pageGas,
-    tests: pageTests, docs: pageDocs, doc: pageReader, ref: pageReader, tour: pageTour, why: pageWhy, review: pageReview, changes: pageChanges, find: pageFind, version: pageVersion,
+    tests: pageTests, proofs: pageProofs, docs: pageDocs, doc: pageReader, ref: pageReader, tour: pageTour, why: pageWhy, review: pageReview, changes: pageChanges, find: pageFind, version: pageVersion, places: pagePlaces,
   };
   const draw = () => (table[page] || pageOverview)(parts, m);
   if (!D.of) return draw();
@@ -311,7 +312,7 @@ function pageOverview(parts, m) {
     const e = tag[f.id] || { tags: {} };
     return `<tr class="click" data-href="#/fn/${f.id}"><td>${fnLink(f.id)}</td><td data-label="Kind">${f.mutating ? "changes state" : "reads"}</td>` +
       `<td data-label="Who may call">${esc(guardText(f))}</td><td data-label="Needs"><div class="chips">${Object.keys(e.tags).map(k => kindChip(k)).join("") || '<span class="muted small">its own state only</span>'}</div></td>` +
-      `<td class="num" data-label="Tests">${(f.tests || []).length}</td><td class="num" data-label="Open checks">${hitsByFn[f.id] || 0}</td></tr>`;
+      `<td class="num" data-label="Tests">${testsReaching(f)}</td><td class="num" data-label="Open checks">${hitsByFn[f.id] || 0}</td></tr>`;
   };
   const changing = doors.filter(f => f.mutating);
 
@@ -342,7 +343,7 @@ function pageOverview(parts, m) {
         <h1><span>${esc(pr.name)}</span>${D.example ? '<span class="example">Example project</span>' : ""}</h1>
         <div class="facts"><span>${icon("layers")}${plural(srcContracts.length, "contract")}</span>
           <span>${icon("entry")}${plural(ix.entryPoints.length, "entry point")}</span>
-          <span>${icon("tests")}${plural(ix.tests.length, "test")}</span>${dependsLine()}</div>
+          <span>${icon("tests")}${esc(testsSaid())}</span>${dependsLine()}</div>
         <div class="compact-build">Read by ${esc(ix.how)}${ix.kept ? "" : ` in ${esc(ix.buildSeconds)} s`}<span> · Auto-refresh on</span></div>
         ${pr.commit || pr.dirty?.length ? `<div class="revision">${pr.commit ? `Commit <span class="mono">${esc(pr.commit)}</span>` : ""}${pr.dirty?.length ? ` · ${plural(pr.dirty.length, "source file")} changed` : ""}</div>` : ""}
         ${D.example ? `<div class="example-note">${icon("info", 15)}<span>Viewing Forkproof’s example. To review your own project, run <code>review.py &lt;your app's folder&gt;</code></span></div>` : ""}
@@ -372,7 +373,7 @@ function pageOverview(parts, m) {
     <h2>Entry points</h2>
     <p class="lead">Every function somebody outside can call. Each row says who may call it, and what it needs besides the contract's own state.</p>
     ${numbers([{ n: doors.length, label: "entry points" }, { n: changing.length, label: "change state" }, { n: doors.length - changing.length, label: "only read" },
-      { n: changing.filter(f => !(f.tests || []).length).length, label: "change state and no test reaches them", tone: "serious" }, { n: doors.filter(f => hitsByFn[f.id]).length, label: "with an open audit check" }])}
+      { n: changing.filter(f => !testsReaching(f)).length, label: "change state and no test was found to reach them", tone: "serious" }, { n: doors.filter(f => hitsByFn[f.id]).length, label: "with an open audit check" }])}
     ${longList({ id: "entries", rows: doors, row: doorRow, noun: ["entry point", "entry points"], text: f => `${f.short} ${f.mutating ? "changes state" : "reads"} ${guardText(f)}`, find: "Find an entry point",
       wrap: [`<div class="card tablecard entries"><table><thead><tr><th>Entry point</th><th>Kind</th><th>Who may call</th><th>Needs</th><th class="num">Tests</th><th class="num">Open checks</th></tr></thead><tbody>`, "</tbody></table></div>"] })}
   </div>`;
@@ -419,7 +420,7 @@ $("#theme").addEventListener("click", () => {
 });
 try { const t = localStorage.getItem("review-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
 { const q = /[?&]theme=(light|dark)\b/.exec(location.search); if (q) document.documentElement.dataset.theme = q[1]; }
-window.addEventListener("hashchange", () => { menu(false); route(); if (!/^#\/(code|fn|crops\/|tests\/(?![fs]\/)|checks\/|map\/|gas\/|why\/|docs\/|doc\/|ref\/)/.test(location.hash)) main().scrollTop = 0; });
+window.addEventListener("hashchange", () => { menu(false); route(); if (!/^#\/(code|fn|crops\/|tests\/(?![fs]\/)|checks\/|map\/|gas\/|why\/|proofs\/|docs\/|doc\/|ref\/)/.test(location.hash)) main().scrollTop = 0; });
 /* on a narrow window the list of the pages opens from the header */
 function menu(open) { $("#nav").classList.toggle("open", open); $("#menu").setAttribute("aria-expanded", String(open)); }
 $("#menu").addEventListener("click", () => menu(!$("#nav").classList.contains("open")));

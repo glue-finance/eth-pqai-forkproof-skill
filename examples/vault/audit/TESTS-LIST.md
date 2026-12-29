@@ -3,7 +3,7 @@
 Generated from the test tree by `scripts/tests_list.py` of the `forkproof` skill. Do not edit it: change the
 test's name or its notice, then run the script again. Search this file before you write a test.
 
-232 tests: 214 unit, 10 fuzz, 7 invariants, 1 coverage walk.
+239 tests: 218 unit, 10 fuzz, 7 invariants, 1 coverage walk, 3 symbolic.
 
 This file counts test functions. `forge test` can print a smaller total: some versions of forge count the
 invariants of one contract as one test.
@@ -23,6 +23,7 @@ for a subject that stands in no row here.
 | `VK` | why a call costs what it costs, what a gas limit does to it, and the longest list | 7 | `test/gas/VaultMeter.t.sol` |
 | `VM` | `Math512` against an arithmetic that shares no step with it | 7 | `test/vault/VaultMath.t.sol` |
 | `VO` | what the owner may do, what nobody else may, and what not even the owner can | 15 | `test/vault/VaultOwner.t.sol` |
+| `VP` | what holds for every caller and every number, and the model's answers | 7 | `test/vault/VaultProofs.t.sol` |
 | `VR` | what the vault relies on, or refuses to, so that the next forks change nothing | 19 | `test/roadmap/VaultRoadmap.t.sol` |
 | `VS` | the properties the sweep of the known bug classes asked for and no test held | 36 | `test/vault/VaultSweep.t.sol` |
 | `VT` | what each call may change, and the controls of the touch list | 9 | `test/vault/VaultTouch.t.sol` |
@@ -293,9 +294,21 @@ Every owner entry point is called by every actor. The limits of the owner's powe
 - `test_VO13_theCreationRefusesMissingAddresses`: VO13: a vault is not created without an asset, a feed or a treasury that can take a credit.
 - `test_VO14_theAssetsDecimalsHaveLimits`: VO14: an asset is taken with 6 to 18 decimals and refused `BadAsset` outside them.
 
+## test/vault/VaultProofs.t.sol
+
+The functions named `check_` are proofs: Halmos runs the compiled code with inputs that stand for every value at once. Ids: `VP` (7).
+
+- `check_VP1_onlyTheOwnerWritesTheSettings`: VP1: whoever calls `setSettings` and whatever it asks for, only the owner's call lands, and never above 20%.
+- `test_VP1_theThreeCallersWorkedByHand`: VP1: a stranger, a fee one unit too high and the highest fee, by hand (the control of the proof).
+- `check_VP2_theFirstDepositLeavesTheDeadShares`: VP2: whatever arrives first, the first deposit gives all of it in shares but the thousand dead ones.
+- `test_VP2_theFirstDepositWorkedByHand`: VP2: at the edge and at the largest word, by hand (the control of the proof).
+- `check_VP3_theCeilingIsTheFloorOrOneMore`: VP3: for all numbers of 256 bits, the ceiling of a division is its floor or one more.
+- `test_VP3_theTwoRoundingsWorkedByHand`: VP3: a division that comes out even and one that does not, by hand (the control of the proof).
+- `test_VP4_theVaultAnswersWhatTheModelAnswers`: VP4: for each state of the books that the model prints, the vault answers what the model answers.
+
 ## test/vault/VaultSweep.t.sol
 
-`audit/SWEEP.md` and the audit firms' lists were answered row by row on this vault. Ids: `VS` (36).
+`.forkproof/SWEEP.md` and the audit firms' lists were answered row by row on this vault. Ids: `VS` (36).
 
 - `test_VS1_aSignedDepositMeetsEveryRuleOfAPlainOne`: VS1: the cap, the price's age and the receiver rule bind a signed deposit exactly as a plain one.
 - `test_VS2_aPreviewIsThePriceAndNotAPermission`: VS2: a deposit's preview reads neither the pause nor the cap: it is what the deposit mints once open.

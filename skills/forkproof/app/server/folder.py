@@ -3,7 +3,7 @@
 Three things in the folder speak about it, and each says something else:
 
   the ledger         `audit/FINDINGS.md`: which findings are open, and which the builder accepted and left in the code
-  the audit's list   the sweep `audit/SWEEP.md` and every list of an audit firm's public questions that was started: is every row
+  the audit's list   the sweep `.forkproof/SWEEP.md` and every list of an audit firm's public questions that was started: is every row
                      answered? This is the project's own audit. No firm read the code for it
   the reports        documents that say that somebody outside the project read the code (`reports.py`), and which repository and
                      commit each one names
@@ -112,7 +112,7 @@ def since(project, commit):
     folder's git history, so that nobody can tell from here."""
     if not re.match(r"^[0-9a-f]{7,40}$", commit or "") or project.git("cat-file", "-t", commit).strip() != "commit":
         return None
-    names = project.git("diff", "--name-only", "--no-renames", commit, "--", project.src).split("\n") + project.git("ls-files", "--others", "--exclude-standard", "--", project.src).split("\n")
+    names = project.git("diff", "--name-only", "--no-renames", commit, "--", *project.src_folders).split("\n") + project.git("ls-files", "--others", "--exclude-standard", "--", *project.src_folders).split("\n")
     return len({n for n in names if n.strip().endswith((".sol", ".vy"))})
 
 

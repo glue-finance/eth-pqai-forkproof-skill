@@ -18,7 +18,9 @@ It checks, without touching any project:
      thing taken away, and one whose code can be replaced, which no promise of its builder changes and a delay of
      thirty days does;
   7. `website.py` writes the review of a small app as a website: it refuses a source file git ignores and an open
-     finding, carries no address of this computer, and is out of date after a change (skipped where git is missing);
+     finding, carries no address of this computer and no copy of a file of the project, and is out of date after a change;
+     its pages read each original and say when it changed, the script of its workflow puts exactly the listed files beside
+     the pages, and `--look` answers this computer only (skipped where git is missing);
   8. the audit documents `init.py` writes hold what the scan read in the project, and nothing invented;
   9. `update.py` says what changed between two versions, renews what nobody changed, and leaves what somebody changed
      (tried on a small repository in a temporary folder, with no internet; skipped where git is missing);
@@ -26,7 +28,8 @@ It checks, without touching any project:
 
   11. the expiry date: the first upgrade that is not answered, and "ready for ossification" when every one is;
   12. another project's review is read from its GitHub link and never run: a wrong link, a wrong shape and a newer
-      standard are refused, and no text of it can become part of the page (tried with no internet);
+      standard are refused, no text of it can become part of the page, and each file of that project is read where its
+      repository keeps it (tried with no internet);
   13. no two scripts of the app's pages declare the same name;
   14. the scripts that check a project (its test ids, its comments, its documents, dead code, planted bugs, its answers to
       the auditors' lists, the code on a chain) and `init.py` find what is wrong in a small project made for it, and
@@ -61,13 +64,22 @@ It checks, without touching any project:
       in the project, and it never covers a "no" of the code or a rule the code breaks.
   25. whether the repository is open and holds every source file: open and complete, open with less or other code, closed, and
       a place that gave no answer, on repositories made in a temporary folder; and that a licence which converts into an
-      open one is no fault of the code.
+      open one is no fault of the code;
+  26. the tests a project wrote in JavaScript, TypeScript and Python: which function each calls, what it expects of the call and
+      what stays undecided, each rule on a right case and on one that only looks like it; that such a test lifts a line of the
+      plan to "to read" and never holds one; and that every count and every "no test" stays true with them;
+  27. a repository stays as its builders keep it: the contracts, each kind of test and the documents are found where they are,
+      a new test gets the file beside the ones of its kind, a second document or gate is never written, and `init.py`
+      changes no file of the project;
+  28. the project's proofs: every tool is found by what its files say and never by a folder's name; a hole, a condition, a bound
+      and a model that nothing ties to the contract are said; what a tool printed is read for what it is worth; a result and a
+      pin end with the change of what they rest on; no command of a project's settings runs before a person agreed; and the
+      page draws a project's words as text.
 
 The self-test never reads or writes the cache of the person's own account.
 
 Exit 0 when all hold; otherwise one line per failure and exit 1.
 """
-import argparse
 import json
 import os
 import re
@@ -89,24 +101,25 @@ import _selftest_checks
 import _selftest_decides
 import _selftest_gates
 import _selftest_map
+import _selftest_places
+import _selftest_proofs
 import _selftest_public
+import _selftest_published
 import _selftest_lists
 import _selftest_reader
 import _selftest_runs
+import _selftest_scripted
 import _selftest_sides
 import _selftest_versions
 import compiler
 import indexer
-import others
 import checks
 import crops
 import depend
-import docs
 import gas
 import roadmap
 import serve
 import update
-import website
 
 APP = os.path.join(SKILL, "app")
 # rule -> the function of the fixture it must fire in. DEPLOY-2 reads a build's artifacts and HYG-3 the build's
@@ -308,74 +321,6 @@ def crops_levels(bad):
         print("ok    the CROPS level goes from 0 to 4 as it must: each of the four rated from the code and the answers")
 
 
-def websites(bad):
-    """7. The website of a small app: what is written, what is refused, and what a change does to it."""
-    if not shutil.which("git"):
-        print("skip  the website was not tried: git is not installed")
-        return
-    before = len(bad)
-    with tempfile.TemporaryDirectory() as tmp:
-        root = os.path.join(os.path.realpath(tmp), "shield")
-        shutil.copytree(os.path.join(APP, "selftest", "crops", "fixed"), root)
-        out, project = os.path.join(root, "forkproof"), None
-
-        def put(rel, text):
-            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
-            with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
-                fh.write(text)
-
-        def make(publish_open=False, to=out):
-            """(what it wrote, "") or (None, why it refused)."""
-            try:
-                return website.build(compiler.Project(root), to, argparse.Namespace(publish_open=publish_open, workflow=False)), ""
-            except SystemExit as e:
-                return None, str(e)
-
-        def must(true, words):
-            if not true:
-                bad.append("the website: " + words)
-
-        update.git(root, "init", "--quiet")
-        update.git(root, "remote", "add", "origin", "https://github.com/Somebody/Shield.git")
-        put("README.md", "# Shield\n")
-        shutil.copyfile(os.path.join(root, "src", "Shield.sol"), os.path.join(root, "src", "Draft.sol"))
-        put(".gitignore", "src/Draft.sol\n")
-        done, why = make()
-        must(not done and "src/Draft.sol" in why and not os.path.exists(out), f"it must refuse a source file git ignores, and it said `{why}`")
-        os.remove(os.path.join(root, "src", "Draft.sol"))
-        put("audit/FINDINGS.md", "# Findings\n\n## Open\n\n### F-1. Anybody can take the pool\n\n**Severity:** high\n")
-        done, why = make()
-        must(not done and "F-1" in why and not os.path.exists(out), f"it must refuse while a finding is open, and it said `{why}`")
-        done, why = make(publish_open=True)
-        must(done and "F-1" in (read(os.path.join(out, "data", "site.js")) or ""), f"with --publish-open it must be written and name the open finding: `{why}`")
-        put("audit/FINDINGS.md", "# Findings\n\n## Open\n\nNothing is open.\n\n## Closed\n\n### F-2. The last note is worth less\n\n**State:** ACCEPTED (low): \"we keep it, the loss is one unit\"\n")
-        done, why = make()
-        said = json.loads(re.search(r"FORKPROOF\.about=(\{.*\});", read(os.path.join(out, "data", "site.js")) or "FORKPROOF.about={};").group(1))
-        must(done and "F-2" in " ".join(said.get("kept") or []) and not said.get("open"), f"a finding the project accepted must be named on the first page, and the page says {said.get('kept')}: `{why}`")
-        put("audit/FINDINGS.md", "# Findings\n\n## Open\n\nNothing is open.\n")
-        put("forkproof/CNAME", "shield.example\n")                  # a file of the builder's own, kept at every renewal
-        done, why = make()
-        must(done, f"it was not written: `{why}`")
-        if done:
-            text = {n: read(os.path.join(out, n)) or "" for n in json.loads(read(os.path.join(out, website.KEPT)))["files"]}
-            names = json.loads(re.search(r"FORKPROOF\.map=(\{.*\});", text["data/site.js"]).group(1))
-            must(done["url"] == "https://somebody.github.io/Shield/forkproof/", f"its address reads {done['url']}")
-            must(all(f"data/{n}.js" in text for n in names.values()) and "file:src/Shield.sol" in names and "doc:README.md" in names, "a page it names has no file")
-            must(not any(k.startswith("doc:forkproof") for k in names), "it lists its own files as documents of the project")
-            must(not re.search(r'(?:src|href)="(?:/|https?:)', text["index.html"]), "its first page loads something from outside its folder")
-            must(not any(root in t or tmp in t for t in text.values()), "it carries the address of a folder of this computer")
-            must("F-1" not in text["data/site.js"] and os.path.isfile(os.path.join(out, "CNAME")), "a renewal must take the closed finding off and keep the builder's own file")
-            project = compiler.Project(root)
-            must(docs.websites(project) == ["forkproof"] and not website.out_of_date(project, out), "it is out of date right after it was made")
-            put("src/Shield.sol", read(os.path.join(root, "src", "Shield.sol")) + "\n// changed\n")
-            must(any("src/Shield.sol" in line for line in website.out_of_date(project, out)), "a change of the code must make it out of date")
-        put("docs/mine.html", "<p>mine</p>\n")
-        done, why = make(to=os.path.join(root, "docs"))
-        must(not done and "did not write" in why, "it must refuse a folder that holds somebody else's files")
-    if len(bad) == before:
-        print("ok    the review becomes a website: what git ignores and what is open stay out, and a change makes it out of date")
-
-
 def updates(bad):
     """9. A small repository with two versions of the skill, a clone of it, two copies and a project."""
     if not shutil.which("git"):
@@ -490,59 +435,6 @@ def expiry(bad):
         print("ok    the expiry date is the first upgrade that is not answered, and none is left when every one is")
 
 
-def imports(bad):
-    """12. Another project's review: its link, what is refused, and that no text of it can become part of a page."""
-    before, real = len(bad), others._get
-    links = {"https://github.com/a/b": ("a", "b", "HEAD", ""), "a/b": ("a", "b", "HEAD", ""), "github.com/a/b.git": ("a", "b", "HEAD", ""),
-             "https://github.com/a/b/tree/v2/apps/vault": ("a", "b", "v2", "apps/vault"), "https://github.com/a/b/blob/main/forkproof/index.html": ("a", "b", "main", "forkproof"),
-             "https://example.com/a/b": None, "https://github.com.example.com/a/b": None, "a/..": None, "a/b/tree/x/../../c": None, "": None}
-    for link, want in links.items():
-        try:
-            got = others.place(link)
-        except others.Refused:
-            got = None
-        if got != want:
-            bad.append(f"the link `{link}` is read as {got}, and it must be {want}")
-    empty = {k: t() for k, t in others.NEEDS.items()}
-    good = {**empty, "ok": True, "version": "1", "index": {"project": {"name": '<img src=x onerror="alert(1)">'}}}
-    put = 'FORKPROOF.put("index",%s);'
-    files = {"site.json": json.dumps({"standard": others.STANDARD, "files": []}), "data/index.js": put % json.dumps(good),
-             "data/site.js": 'FORKPROOF.about={"made":"2026-01-01"};\nFORKPROOF.map={"file:src/A.sol":"file-0"};\n',
-             "data/file-0.js": 'FORKPROOF.put("file-0",{"text":"contract A {}"});'}
-
-    def bring(change=None):
-        """(the app that read it, its id) or (None, why it was refused)."""
-        there = {**files, **(change or {})}
-        others._get = lambda path, most: (lambda t: None if t is None else t.encode("utf-8"))(there.get(path.split("/HEAD/forkproof/", 1)[-1]))
-        app = others.Others()
-        try:
-            return app, app.bring("https://github.com/a/b")["id"]
-        except others.Refused as e:
-            return None, str(e)
-
-    try:
-        app, oid = bring()
-        if not app:
-            bad.append(f"a published review was not read: {oid}")
-        else:
-            page = app.index(oid).decode("utf-8")
-            if "<" in page or 'x onerror=\\"' in page:
-                bad.append("a text of an imported review keeps the characters that make a page's markup")
-            if app.part(oid, "file", "src/A.sol").get("text") != "contract A {}" or app.part(oid, "file", "../secret").get("ok"):
-                bad.append("a source file of an imported review is read wrong, or one it does not name is read")
-        for what, change in (("with no folder forkproof/", {"site.json": None}), ("of a newer standard", {"site.json": json.dumps({"standard": others.STANDARD + 1, "files": []})}),
-                             ("with a script in place of the data", {"data/index.js": "alert(1);" + files["data/index.js"]}),
-                             ("with a script after the data", {"data/index.js": files["data/index.js"] + "alert(1);"}),
-                             ("with half of its data", {"data/index.js": put % json.dumps({"ok": True})}), ("with a file missing", {"data/site.js": None})):
-            app, why = bring(change)
-            if app:
-                bad.append(f"a review {what} was accepted")
-    finally:
-        others._get = real
-    if len(bad) == before:
-        print("ok    another project's review is read from its link and never run; a wrong link, shape or standard is refused")
-
-
 def gas_rules(bad):
     """15. Only a figure measured under Glamsterdam's rules is shown, and it is never mixed with an older one."""
     before = len(bad)
@@ -636,7 +528,7 @@ def npm_add(bad):
             bad.append("`forkproof add` at the top of a repository does not name packages/contracts, where the contracts are")
         if asked[0] == 0 or not untouched:
             bad.append("`forkproof add` wrote into a project before anybody said yes")
-        if said[0] != 0 or not os.path.isfile(os.path.join(app, "scripts", "check.sh")) or read(os.path.join(app, "src", "Mine.sol")) != code:
+        if said[0] != 0 or not os.path.isfile(os.path.join(app, ".forkproof", "check.sh")) or read(os.path.join(app, "src", "Mine.sol")) != code:
             bad.append("`forkproof add --yes` did not set the project up, or it changed a contract: " + said[1][-300:])
     print("ok    `forkproof add` asks first, sets a project up, and leaves its contracts as they are")
 
@@ -962,7 +854,7 @@ def main():
     if not sandbox:
         example_gives_way(bad)
 
-    websites(bad)
+    _selftest_published.websites(bad)
 
     # 8
     data = serve.build_all(project, index)
@@ -991,7 +883,7 @@ def main():
 
     # 11, 12, 13 and 15
     expiry(bad)
-    imports(bad)
+    _selftest_published.imports(bad)
     one_name_each(bad)
     gas_rules(bad)
     own_documents(bad)
@@ -1003,6 +895,7 @@ def main():
     _selftest_forks.run(bad)
     _selftest_reader.run(bad)
     _selftest_runs.run(bad)
+    _selftest_scripted.run(bad)
 
     # 23: what the reader decides by itself, each rule on a right case and on a dangerous one
     _selftest_decides.run(bad)
@@ -1016,10 +909,14 @@ def main():
     # 17 and 18
     _selftest_versions.run(bad)
 
+    # 28
+    _selftest_proofs.run(bad)
+
     # 19 to 22, and 24
     _selftest_folder.run(bad)
     _selftest_public.run(bad)
     _selftest_map.run(bad)
+    _selftest_places.run(bad)
     _selftest_lists.run(bad)
 
     if bad:

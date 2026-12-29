@@ -54,6 +54,8 @@ function opens(code) {
   if (b.ids.has(whole)) return b.ids.get(whole);
   const t = b.tests.get(whole);
   if (t) return [testHref(t), t.notice || t.name];
+  const told = scriptBook().titled.get(whole);
+  if (told) return [scriptedHref(told.file), `a test in ${told.lang}, ${told.file}:${told.line}`];
   if (/^[\w.$]+$/.test(base)) {
     const exact = whole !== base && b.byKey.get(`fn:${whole.replace(/\s+/g, "")}`), f = exact || b.short.get(base);
     if (f) return [`#/fn/${f.id}`, f.natspec.notice || f.key];

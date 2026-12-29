@@ -95,9 +95,9 @@ async function pageReader(parts, m) {
   if (!$("article.doc", m) || $("article.doc", m).dataset.path !== path) m.innerHTML = `<div class="page"><p class="muted">Reading ${esc(path)}...</p></div>`;
   const r = await getJSON(isRef ? `/api/ref?path=${enc(path)}` : `/api/doc?path=${enc(path)}${whose()}`);
   if (location.hash !== mine) return;
-  if (!r.ok) { m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a></div><p>${esc(path)} cannot be read: ${esc(r.error || "")}</p></div>`; return; }
+  if (!r.ok) { m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a></div><p><span class="mono">${esc(path)}</span> cannot be shown here: ${esc(asSentence(r.error || "the app did not say why"))}</p></div>`; return; }
   const html = renderMarkdown(r.text, { link: h => (isRef ? refLink(path, h) : docLink(path, h)), ...(isRef ? {} : LINKED), lines: true });
-  m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a> / ${isRef ? "the skill's reference library" : "the project"} / <span class="mono">${esc(path)}</span></div><div class="reading"><div>${docGlance(r.text, isRef)}<article class="doc card" data-path="${esc(path)}">${html}</article></div><nav class="toc" aria-label="On this page"></nav></div></div>`;
+  m.innerHTML = `<div class="page"><div class="crumbs"><a href="#/docs">Documents</a> / ${isRef ? "the skill's reference library" : "the project"} / <span class="mono">${esc(path)}</span>${r.from ? `<span class="muted">, ${esc(r.from)}</span>` : ""}</div>${r.changed ? '<div class="notice"><b>This document changed since the review was made.</b> A link from another page may open the wrong line, and what the other pages say of it may be older.</div>' : r.newer ? '<div class="notice">This is the document the review was made from. The repository has a newer one.</div>' : ""}<div class="reading"><div>${docGlance(r.text, isRef)}<article class="doc card" data-path="${esc(path)}">${html}</article></div><nav class="toc" aria-label="On this page"></nav></div></div>`;
   const article = $("article.doc", m);
   article.querySelectorAll("table").forEach(offerChart);
   docContents(m);

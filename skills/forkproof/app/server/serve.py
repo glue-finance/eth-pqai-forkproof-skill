@@ -61,11 +61,15 @@ import marks
 import origin
 import others
 import passages
+import places
 import plan
 import progress
+import proofs
 import public
+import reading
 import roadmap
 import runner
+import scripted
 import tour
 import versions
 
@@ -94,8 +98,10 @@ def build_all(project, index=None, say=None):
     dc = docs.run(index, project)
     say.say("Ethereum's coming changes")
     r = roadmap.run(index, project, dc, c["hits"])
+    say.say("the proofs")
+    pf = proofs.run(index, project)
     say.say("the test plan")
-    p = plan.run(index, project, d, r, dc)
+    p = plan.run(index, project, d, r, dc, pf)
     say.say("the auditors' lists")
     au = firmlists.run(index, project, c, d)
     firmlists.settle(dc, au, project)
@@ -107,8 +113,9 @@ def build_all(project, index=None, say=None):
     # the pages read the answers, with their lines: the working tables behind them (every value followed) stay here
     shown = {k: v for k, v in index.items() if k not in ("follow", "powers")}
     return {"ok": True, "version": VERSION, "example": is_example(project), "sample": is_sample(index), "index": shown,
-            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "crops": cr, "gas": g, "auditors": au,
+            "checks": c, "depend": d, "docs": dc, "roadmap": r, "plan": p, "proofs": pf, "crops": cr, "gas": g, "auditors": au,
             "passages": passages.run(index, project, dc), "tour": tour.run(index, project), "versions": versions.run(project),
+            "places": places.run(index, project, dc),
             "origins": origin.KINDS}
 
 
@@ -123,6 +130,12 @@ def is_sample(index):
     own = [c for c in index["contracts"].values() if c["where"] == "src"]
     names = {f["name"] for f in index["functions"].values() if f["where"] == "src" and f["name"]}
     return [c["name"] for c in own] == ["Counter"] and {"setNumber", "increment"} <= names <= {"setNumber", "increment", "number"}
+
+
+def is_sample_tests(project):
+    """Is the only test the one `forge init` writes for its sample?"""
+    files = list(places.of(project)["files"])
+    return len(files) == 1 and files[0].endswith("Counter.t.sol") and "contract CounterTest" in (project._read(os.path.join(project.root, files[0])) or "")
 
 
 class State:
@@ -151,7 +164,7 @@ class State:
         """Changes when a contract, a test or the build's configuration changes: the compiler runs again."""
         p = self.project
         t, n = 0.0, 0
-        for folder in (p.src, p.test):
+        for folder in dict.fromkeys([*p.src_folders, *p.test_folders]):
             base = os.path.join(p.root, folder)
             for root, dirs, names in os.walk(base):
                 dirs[:] = [d for d in dirs if d not in ("node_modules", "out", "cache")]
@@ -172,9 +185,9 @@ class State:
 
     def stamp(self):
         p = self.project
-        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p), folder.stamp(p))    # and the files the folder's answers rest on
+        t = max(docs.stamp(p), roadmap.stamp(p), gas.stamp(p), tour.stamp(p), folder.stamp(p), proofs.stamp(p))    # and the files the folder's answers rest on
         for extra in (os.path.join(p.root, ".forkproof", "review.json"), os.path.join(p.root, ".forkproof", "dependencies.json"),
-                      os.path.join(p.root, versions.STAMP), os.path.join(p.root, public.FILE),
+                      os.path.join(p.root, versions.STAMP), os.path.join(p.root, public.FILE), os.path.join(p.root, places.FILE),
                       os.path.join(p.root, ".gitignore"), os.path.join(APP, "knowledge", "checks.json"), os.path.join(APP, "knowledge", "dependencies.json"),
                       os.path.join(APP, "knowledge", "crops.json"), os.path.join(p.root, "script"), os.path.join(p.root, "scripts"),
                       *(os.path.join(p.root, n) for n in crops.licence_names(p.root))):
@@ -182,7 +195,7 @@ class State:
                 t = max(t, os.path.getmtime(extra))
             except OSError:
                 pass
-        return f"{self.source_stamp()}:{t:.3f}"
+        return f"{self.source_stamp()}:{t:.3f}:{scripted.stamp(p)}"
 
     def begin(self):
         """Once: show the review of the last run, if one was kept, and start reading the project."""
@@ -212,29 +225,26 @@ class State:
             self._thread.start()
 
     def _read(self):
-        """One reading of the project, in a thread of its own. What is served changes at its end, in one step."""
-        say, ss, st, index = self.progress, "", "", None
+        """One reading of the project, followed from a thread and made in a process of its own (reading.py), so that its
+        memory goes back to the computer. What is served changes at its end, in one step."""
+        say, ss, st, raw = self.progress, "", "", b""
         try:
             ss, st = self.source_stamp(), self.stamp()
-            if self._index_stamp == ss and self._index is not None:
-                index = self._index
-                for name in ("compile", "walk", "tests"):
-                    say.skip(name, "no contract and no test changed")
-            else:
-                self.project.__init__(self.project.root)                # the configuration may have changed
-                index = indexer.build(self.project, say=say)
-            data = build_all(self.project, index, say)
+            self.project.__init__(self.project.root)                    # the configuration may have changed
+            raw = reading.apart(self.project.root, say)
+            data = json.loads(raw)
         except Exception as e:  # the page shows the sentence; the next change of a file starts a new reading
-            p = self.project
-            data = {"ok": False, "version": VERSION, "errors": [f"The app could not read the project: {type(e).__name__}: {e}"], "how": "",
+            p, why = self.project, str(e) if isinstance(e, reading.Ended) else f"{type(e).__name__}: {e}"
+            data = {"ok": False, "version": VERSION, "errors": [f"The app could not read the project: {why}"], "how": "",
                     "project": {"root": p.root, "name": p.name, "kind": p.kind, "src": p.src, "test": p.test}}
-        say.step("pack")
-        data.update(stamp=st, token=self.token, projectId=self.id)
-        raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
+            raw = json.dumps(data).encode("utf-8")
+        mine = {"stamp": st, "token": self.token, "projectId": self.id}
+        data.update(mine)
+        raw = raw.rstrip()[:-1] + b"," + json.dumps(mine).encode("utf-8")[1:]       # the same three, without packing everything again
         with self.lock:
             self._all, self._json, self._read_stamp, self._served = data, raw, st, st
-            if index is not None:
-                self._index, self._index_stamp = index, ss
+            if data.get("ok"):
+                self._index, self._index_stamp = data["index"], ss
         self._some.set()
         took = say.end()
         if data.get("ok"):

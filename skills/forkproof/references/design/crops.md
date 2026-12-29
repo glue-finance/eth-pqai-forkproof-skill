@@ -152,7 +152,7 @@ others are asked once the app hides something, or claims to.
 **Audited: when it is yes, and whose audit it is.** The answer is read from the project's own files:
 
 - **yes**, when the findings ledger `audit/FINDINGS.md` is filled in with no finding open, and either the audit's own
-  lists are answered to the end (every row of the sweep `audit/SWEEP.md` and of each auditors' list that was started), or
+  lists are answered to the end (every row of the sweep `.forkproof/SWEEP.md` and of each auditors' list that was started), or
   the folder holds a report that names this repository, and no source file changed since the commit it names;
 - **partly**, when rows of those lists have no answer, when a finding under High is open, when a finding of High or
   Critical was accepted and not fixed, or when the line of an accepted finding does not say how severe it is;

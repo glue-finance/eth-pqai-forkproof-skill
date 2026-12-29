@@ -141,7 +141,7 @@ def main():
     if got["open"]:
         here = within(got["tree"], sources, folder_here(project))
         there = {k[len(here):]: v for k, v in got["tree"].items() if k.startswith(here)}
-        at = "" if project.src in ("", ".") else project.src.strip("/") + "/"
+        at = tuple("" if d in ("", ".") else d + "/" for d in project.src_folders)
         mine = set(sources)
         keep = {k: v for k, v in sorted(there.items()) if k in mine or k.startswith(at) and k.endswith((".sol", ".vy"))}
         out.update(branch=got["branch"], commit=got["commit"] or "0" * 40, folder=here.rstrip("/"), files=keep)

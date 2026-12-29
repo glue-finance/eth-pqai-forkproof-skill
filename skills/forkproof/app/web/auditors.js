@@ -1,5 +1,5 @@
 /* The page "Auditors": what twelve audit firms published as their questions, and the skill's own sweep, each row with this
-   project's answer. The rows come from server/firmlists.py, which reads audit/SWEEP.md and audit/external/. Loaded before app.js. */
+   project's answer. The rows come from server/firmlists.py, which reads .forkproof/SWEEP.md and .forkproof/firms/. Loaded before app.js. */
 "use strict";
 
 ICONS_MORE.auditors = "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Zm5.4-2.1L21 21M7 10.4l2.4 2.4 4.6-4.8";

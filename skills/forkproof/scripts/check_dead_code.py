@@ -153,7 +153,7 @@ def inherited(tree, project):
 def outside_imports(project):
     """The text of every import of the project's other Solidity files (tests, scripts), with the text of its file."""
     out, src = [], set(project.sources(project.src))
-    for folder in {project.test or "test", "script", "scripts"}:
+    for folder in {project.test, "script", "scripts"}:
         for path in project.sources(folder):
             if path not in src:
                 text = read(path if os.path.isabs(path) else os.path.join(project.root, path)) or ""

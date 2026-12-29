@@ -27,7 +27,7 @@ function coverPoints(d) {
   out.push({ key: "checks", name: "Audit checks", say: openHits.length ? `${openHits.length} open` : "none open", share: c.rulesRun ? (c.rulesRun - marked) / c.rulesRun : 0, href: "#/checks",
     tip: `${c.rulesRun - marked} of ${c.rulesRun} rules have nothing left to read` });
   const done = p.held + p.read;
-  out.push({ key: "tests", name: "Tests", say: `${d.index.tests.length}`, share: p.items ? p.held / p.items : 0, href: "#/tests", tip: `${plural(d.index.tests.length, "test")}. ${p.held} of ${p.items} lines of the test plan are held by one, ${done - p.held} more not decided` });
+  out.push({ key: "tests", name: "Tests", say: `${d.plan.summary.tests}`, share: p.items ? p.held / p.items : 0, href: "#/tests", tip: `${testsSaid(d)}. ${p.held} of ${p.items} lines of the test plan are held by one, ${done - p.held} more not decided` });
   return out;
 }
 

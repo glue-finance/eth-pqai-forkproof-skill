@@ -7,13 +7,15 @@
                                              as in check_docs.py, whose --strict fails on it)
 
 The list is what the next writer searches before writing a test, so it is generated and never edited by hand. The
-script reads the test files as text (no compiler is needed). The file holds three parts:
+script reads the test files as text (no compiler is needed), wherever the project keeps them. The file holds these parts:
 
   Families   every id prefix in use, its subject (from the `@title` of its suite), its files and its number of tests. A
              prefix whose suites name two subjects is marked `TO CHECK`: read whether it is one subject or two families
   Helpers    every contract and library of the test tree that holds no test (bases, kits, references, handlers, mocks,
              hostile counterparts), with the first sentence of its notice: look here before you write a second one
   one section for each file with tests: its purpose, its families, and each test's name with the first line of its notice
+  Tests in other languages   the tests in JavaScript, TypeScript and Python, by file, each under the titles it stands in. They are
+             named by a sentence, so they owe no id and no notice; then every file that was left out, with the reason
 
 It reports the tests that break the naming rules (references/testing/rules.md): a test without an id, a test without a
 one-sentence notice, a notice that does not open with the test's id, and an id two promises share. One promise may stand
@@ -22,6 +24,10 @@ on several tests, and then they carry one id:
   - a fuzz test, a symbolic check and the control worked by hand beside them, in one file;
   - an invariant and the coverage walk of its campaign;
   - one invariant in several campaigns, under one name.
+
+A project that had tests before Forkproof came keeps its own names: `{"ids": {"test": "own"}}` in .forkproof/config.json, written by
+`init.py` at the first set-up or by `places.py --names own`. No test then owes an id or a notice, a word like `ERC20` in a name is no id,
+and a document cites a test by its name.
 """
 import argparse
 import hashlib
@@ -30,13 +36,14 @@ import re
 import sys
 
 from _common import open_project, read, write
+import compiler
+import places
+import scripted
 
 # forge runs every function whose name starts with test, invariant or statefulFuzz; a prover runs `check_...` and
 # `prove_...`, so a helper's `check()` or `checkpoint()` is no test
 FN = re.compile(r"^\s*function\s+((?:test|invariant|statefulFuzz|check_|prove_)\w*)\s*\(([^)]*)(\)?)")
-ID = re.compile(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?([A-Z][A-Za-z0-9]*\d[a-z]?)(?:_|$)")
 FAMILY = re.compile(r"^([A-Z][A-Za-z0-9]*?)\d+[a-z]?$")        # `V4D18` is number 18 of the family `V4D`
-OUT = os.path.join("audit", "TESTS-LIST.md")
 # what a project writes by hand in the list (how to run the suites, what a profile is for, a table of its harness) stands
 # between these two lines; the generator writes everything else and leaves that part as it is
 KEPT_OPEN = "<!-- written by hand: tests_list.py keeps what stands between this line and the next one like it -->"
@@ -228,24 +235,30 @@ def scan(project):
                 params += " " + code[k]
             params = params.split(")")[0]
             head = " ".join(code[i:k + 4])
-            if not re.search(r"\b(public|external)\b", head.split("{")[0]):
+            if not re.search(r"\b(public|external)\b", head.split("{")[0]) or name == "test" and compiler.IDLE_TEST.search(head):
                 continue
             if suite:
                 suite["tests"] += 1
-            idm = ID.match(name)
-            prefix = family(idm.group(1)) if idm else ""
+            notice = notice_above(lines, i)
+            own_id = compiler.id_of(name, notice, project.own_names)
+            prefix = family(own_id)
             if prefix and (rel, prefix) not in SUBJECT:
                 # the title that names the family's ids, wherever it stands in the file, else the title of this suite
                 mine = next((t for t in named if re.search(r"\b" + prefix + r"\d", t[0])), None)
                 SUBJECT[rel, prefix] = mine[1] if mine else suite["title"] if suite else ""
                 PURPOSE.setdefault(rel, (mine[2] if mine else "") or (suite["notice"] if suite else ""))
             end = next((k for k in range(i, len(code)) if code[k].startswith("    }") or code[k].rstrip() == "}"), len(code) - 1)
-            tests.append({"body": hashlib.sha1("\n".join(code[i:end + 1]).encode()).hexdigest()[:12], "file": rel, "line": i + 1, "name": name, "id": idm.group(1) if idm else "",
-                          "kind": kind_of(name, params), "notice": notice_above(lines, i),
+            tests.append({"body": hashlib.sha1("\n".join(code[i:end + 1]).encode()).hexdigest()[:12], "file": rel, "line": i + 1, "name": name, "id": own_id,
+                          "kind": kind_of(name, params), "notice": notice,
                           "suite": suite["name"] if suite else ""})
     HELPERS[:] = sorted((h for h in HELPERS if not h["tests"]), key=lambda h: (h["file"], h["line"]))
     tests.sort(key=lambda t: (t["file"], t["line"]))
     return tests
+
+
+def every(project):
+    """The tests of `scan`, and beside them the ones in other languages by the names they can be called by."""
+    return scan(project) + scripted.names({"scripted": scripted.read(project)})
 
 
 def one_promise(a, b):
@@ -261,11 +274,15 @@ def one_promise(a, b):
     return a["file"] == b["file"] and a["kind"] != b["kind"]
 
 
-def problems(tests):
+def problems(tests, own=False):
+    """The tests that break a naming rule. With `own`, the project's tests keep the names it gave them: a test owes no id and no
+    notice, and only an id that two promises share is wrong."""
     out = []
     seen = {}
     for t in tests:
         at = f"{t['file']}:{t['line']} {t['name']}"
+        if own and not t["id"]:
+            continue
         if not t["id"]:
             out.append(f"NO ID      {at}: name it test_<ID>_<whatItPromises>")
         else:
@@ -306,8 +323,35 @@ def cell(text):
     return re.sub(r"(?<!\\)\|", r"\\|", " ".join(text.split()))
 
 
-def render(tests, kept=""):
-    count = {}
+def plain(text):
+    """A title of the project's own as one line of Markdown that opens no code, no link and no list."""
+    return re.sub(r"([\\`*_\[\]<>|])", r"\\\1", " ".join(text.split()))
+
+
+def in_other_languages(more):
+    """The part of the list that holds the tests in JavaScript, TypeScript and Python."""
+    if not more["tests"] and not more["out"]:
+        return []
+    L = ["## Tests in other languages", ""]
+    if more["tests"]:
+        L += ["Their titles say what each promises, so they owe no id. Search them too before you write a test.", ""]
+    by_file = {}
+    for t in more["tests"]:
+        by_file.setdefault(t["file"], []).append(t)
+    for path, mine in by_file.items():
+        L += [f"### {path}", ""]
+        for t in mine:
+            what = [w for w, on in (("skipped", t["skip"]), ("skipped in some runs", t["sometimes"]), ("runs with several inputs", t["many"]), ("fuzz", t["fuzz"]),
+                                    ("stands in a function no test file was seen to call", t["idle"])) if on]
+            L.append("- " + " > ".join(plain(x) for x in t["under"] + [t["title"]]) + (f": {plain(t['says'])}" if t["says"] else "") + (f" ({', '.join(what)})" if what else ""))
+        L.append("")
+    if more["out"]:
+        L += ["### Files that were left out", ""] + [f"- {plain(o['path'])}: {scripted.reason(o)}" for o in more["out"]] + [""]
+    return L
+
+
+def render(tests, kept="", more=None):
+    more, count = more or scripted.EMPTY, {}
     for t in tests:
         count[t["kind"]] = count.get(t["kind"], 0) + 1
     order = ["unit", "fuzz", "invariant", "coverage walk", "symbolic"]
@@ -317,7 +361,8 @@ def render(tests, kept=""):
          "test's name or its notice, then run the script again. Search this file before you write a test." + (
              " The part between the two" if kept else ""),
          *(["comment lines below is written by hand, and the script keeps it.", ""] if kept else [""]),
-         f"{len(tests)} test{'' if len(tests) == 1 else 's'}" + (": " + ", ".join(parts) + "." if parts else "."), ""]
+         f"{len(tests)} test{'' if len(tests) == 1 else 's'}{' in Solidity' if more['tests'] else ''}" + (": " + ", ".join(parts) + "." if parts else ".")
+         + (f" Together with the tests in other languages, {scripted.sentence({'tests': tests, 'scripted': more})}." if more["tests"] else ""), ""]
     if count.get("invariant", 0) > 1:
         L += ["This file counts test functions. `forge test` can print a smaller total: some versions of forge count the",
               "invariants of one contract as one test.", ""]
@@ -358,6 +403,7 @@ def render(tests, kept=""):
             L += [" ".join(head), ""]
         L += [f"- `{t['name']}`: {t['notice'] or '(no notice)'}" for t in mine]
         L.append("")
+    L += in_other_languages(more)
     return "\n".join(L).rstrip("\n") + "\n"
 
 
@@ -367,28 +413,35 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     project = open_project(a.project)
-    tests = scan(project)
-    path = os.path.join(project.root, OUT)
+    tests, more = scan(project), scripted.read(project)
+    count = scripted.sentence({"tests": tests, "scripted": more})
+    out = project.doc("testsList")
+    path = os.path.join(project.root, out)
     have = read(path)
-    text = render(tests, kept_of(have))
-    bad = problems(tests)
+    text = render(tests, kept_of(have), more)
+    bad = problems(tests, project.own_names)
+    if project.own_names and tests:
+        said = sum(1 for t in tests if t["notice"])
+        print(f"the tests keep the names this project gave them, and are cited by them. {said} of {len(tests)} also carry a sentence (`@notice`) that says what they promise")
     if a.check:
         stale = have is not None and have != text
         for b in bad + two_subjects(tests):
             print(b)
         if stale:
-            print(f"OUT OF DATE  {OUT}: run tests_list.py")
+            print(f"OUT OF DATE  {out}: run tests_list.py")
         if have is None:
             # the same word and the same outcome as check_docs.py: a list nobody generated yet is still to write,
             # not out of date, and fails only under `check_docs.py --strict`
-            print(f"TO WRITE     {OUT} does not exist yet: run tests_list.py ({len(tests)} tests)")
+            print(f"TO WRITE     {out} does not exist yet: run tests_list.py ({count})")
         elif not bad and not stale:
-            print(f"{OUT} is in step: {len(tests)} tests")
+            print(f"{out} is in step: {count}")
         sys.exit(1 if (bad or stale) else 0)
     write(path, text)
     for b in bad + two_subjects(tests):
         print(b)
-    print(f"wrote {OUT}: {len(tests)} tests" + (f", {len(bad)} to correct" if bad else ""))
+    if places.kept(project) is not None and places.write(project):
+        print(f"wrote {places.FILE}, the map, as the repository is now")
+    print(f"wrote {out}: {count}" + (f", {len(bad)} to correct" if bad else ""))
 
 
 if __name__ == "__main__":

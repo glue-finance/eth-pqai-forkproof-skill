@@ -2,9 +2,11 @@
 audit-poc/
 out-*/
 cache-*/
-audit/external/.cache/
+.forkproof/firms/.cache/
 .forkproof/cache/
 .forkproof/marks.json
 out/
 cache/
 lib/
+# what Lean builds from the model
+.lake/

@@ -4,7 +4,7 @@ description: Build, test, audit and review smart contracts for Ethereum and EVM 
 license: MIT
 metadata:
   author: lalilulel0x and Glue Finance
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Forkproof
@@ -62,19 +62,31 @@ Every script needs at least one `.sol` file under the source folder, and the sam
 the first contract of the user's own is saved, the app says that there is none, and `init.py` leaves the audit documents
 out. When that contract compiles, delete the sample and run `init.py` again.
 
-When tests, an audit or documents will be written and the project has no `audit/` folder and no test kit yet, set it
-up (it never overwrites a file):
+**The repository keeps its own order.** Every project organises its code, its tests and its documents as its people want.
+Read them where they are, and move, rename or copy none of them. A new test goes beside the ones of its kind, in the file
+that already tests that entry point when there is one; a document is written only when the project has none for that
+purpose. Before you create a file, look where its place is:
+
+```bash
+python3 <skill>/scripts/places.py <project>                    # where everything is, and where a new one goes
+python3 <skill>/scripts/places.py <project> --new unit Vault   # the file for a new test of Vault, and why there
+```
+
+A path in these pages (`audit/SECURITY.md`, `test/gas/`) is what a project gets that has nothing yet. What is only
+Forkproof's own stands in one folder, `.forkproof/` ([your-repository.md](references/working/your-repository.md)).
+
+When tests, an audit or documents will be written and the project was never set up, set it up (it never overwrites a file):
 
 ```bash
 python3 <skill>/scripts/init.py <project> --dry-run      # what it would write
-python3 <skill>/scripts/init.py <project>
+python3 <skill>/scripts/init.py <project>                # --documents docs/audit: another folder for the documents it writes
 ```
 
 That installs the working rules into `.claude/rules/` (and a block in `AGENTS.md`, which `GEMINI.md` imports, that
-sends every other tool to them), the test kit into `test/kit/`, the audit documents into `audit/`, and
-`.forkproof/` for what no contract shows. The audit documents are filled from the project's own code (entry
-points, who may call them, what the app depends on); read each row against the code, and answer what says `not
-answered yet`.
+sends every other tool to them), the audit documents the project does not have yet, the test kit when the project has no
+Solidity test (a part of it on request: `--kit HostileTokens --kit-to test/mocks`), and `.forkproof/`. The audit documents
+are filled from the project's own code (entry points, who may call them, what the app depends on); read each row against
+the code, and answer what says `not answered yet`.
 
 If a script reports that no compiler was found, run `python3 <skill>/scripts/selftest.py`: it says what is missing. If
 the app answers that it is not allowed to open a local port, the sandbox your commands run in refused it: ask the user
@@ -123,11 +135,13 @@ names two versions. Do the steps it lists, then stamp: the stamp is a statement 
 ## When the project goes public
 
 `website.py <project> --workflow` writes the review app's pages as plain files into `<project>/forkproof/`, and a workflow
-that puts them on GitHub Pages. It publishes nothing by itself. The folder holds the source code, the tests, the
-documents and the answers, so say that to the person and ask before you commit or push it. It refuses while a finding is
-open, a broken rule has no answer, or git ignores a file it would copy: fix that first, never by covering it (rule 1), and
-leave `--publish-open` to the person. After a change of the code, `check_docs.py` says that the site is out of date; run
-the command again. The site is the project's own review: never call it an audit, or a review by ETHBEAT.
+that puts them on GitHub Pages. It publishes nothing by itself. The folder holds no copy of the project's files: it names
+each with its SHA-256, and the pages read the original. It holds the names, the comments and the answers of the review, and
+the site shows the code, the tests and the documents, so say that to the person and ask before you commit or push it. Show it
+to them first with `website.py <project> --look`. It refuses while a finding is open, a broken rule has no answer, a proof has a
+counterexample, or git ignores a file its pages would show: fix that first, never by covering it (rule 1), and leave `--publish-open` to the person.
+After a change of the code, `check_docs.py` says that the site is out of date; run the command again. The site is the
+project's own review: never call it an audit, or a review by ETHBEAT.
 
 Other people's apps import that folder, to look at the project or to compare it with theirs
 ([website.md](references/working/website.md) describes it file by file). Asked to prepare a repository by the standard,
@@ -139,13 +153,14 @@ auditor from outside, and overwrites nothing.
 | The task | Read first | Then run |
 | --- | --- | --- |
 | Design or write a contract | [references/design/principles.md](references/design/principles.md) (the twelve, then the groups the feature touches), [conventions.md](references/design/conventions.md), [forkproof.md](references/forks/forkproof.md). A first contract needs less: see [How much to read](#how-much-to-read) | `review.py --check` after each change |
-| Accept or pay a token | [references/design/tokens.md](references/design/tokens.md) | the hostile tokens of `test/kit/` |
+| Accept or pay a token | [references/design/tokens.md](references/design/tokens.md) | the project's own hostile tokens, or the ones of the test kit |
 | "Is it fully on-chain?" / oracles, keys, bots / which protocols it depends on | [references/design/onchain-offchain.md](references/design/onchain-offchain.md) | `review.py --report --only crops`; for the person, the page "CROPS", second part |
 | "Is it CROPS?" / permissionless, decentralised, upgradeable, open source, private | [references/design/crops.md](references/design/crops.md) | the same report; for the person, the page "CROPS": how many of the four hold, from 0 to 4. Say which hold and what the others miss, never the number alone |
 | Write tests, or build the framework | [references/testing/framework.md](references/testing/framework.md) (the steps), [rules.md](references/testing/rules.md) (every test), [templates.md](references/testing/templates.md) (to copy) | `test_plan.py --next`, `tests_list.py` |
 | "Update forkproof" / "what changed in it?" | [Keeping it up to date](#keeping-it-up-to-date) | `update.py`, then `update.py --apply` once the person said yes |
 | "Which version is this project on?" / the app or a script names two versions / a project written with another version | [references/working/versions.md](references/working/versions.md) | `version.py`, then `version.py --stamp` once the steps are done |
 | Fuzzing, invariants, mutation | [references/testing/invariants.md](references/testing/invariants.md), [assertions.md](references/testing/assertions.md) | `mutate.py --propose`, then `mutate.py` |
+| "Prove it" / "formally verify" / Halmos, Certora, Lean or another prover / proofs the project already has | [references/testing/proofs.md](references/testing/proofs.md): first whether a proof is worth its cost here, then how | `proofs.py`; `proofs.py --run` starts a prover that reads the project's code; for the person, the page "Proofs" |
 | Measure gas or size | [references/testing/gas-and-size.md](references/testing/gas-and-size.md) | `gas_table.py`, `check_sizes.py` |
 | Audit or security review | [references/audit/method.md](references/audit/method.md), [bug-classes.md](references/audit/bug-classes.md) | `review.py --check`, `auditors.py --start`, `auditors.py --next`, `mutate.py --propose` |
 | "Import the checklist of an audit firm" / "what would Trail of Bits, Cyfrin, Pashov ... ask?" | [references/audit/external-checklists.md](references/audit/external-checklists.md) | `auditors.py --start <firm>`; for the person, the page "Auditors". Say that the firm did not audit the project |
@@ -158,8 +173,9 @@ auditor from outside, and overwrites nothing.
 | "Compare it with another project" / look at another project | [references/working/website.md](references/working/website.md) | the app's buttons "Import a project" and "Compare", with a GitHub link |
 | "Publish the review" / "prepare my repository by the Forkproof standard" / the project goes public | [When the project goes public](#when-the-project-goes-public) | `website.py --workflow`, then ask before anything is pushed |
 | Put a design choice to the user | [references/working/decisions.md](references/working/decisions.md) | |
-| Finish any change | [references/working/docs-in-step.md](references/working/docs-in-step.md) | `bash scripts/check.sh` in the project: every check in one run |
-| Add the skill to a project that already has its own audit documents, findings ids, tests list or roadmap file | [references/working/own-documents.md](references/working/own-documents.md) | the settings in `.forkproof/config.json`; `check_docs.py` says what is still different |
+| Finish any change | [references/working/docs-in-step.md](references/working/docs-in-step.md) | `bash .forkproof/check.sh` in the project: every check in one run |
+| "Where does this file go?" / a new test, mock or document / a folder was moved or is not found | [references/working/your-repository.md](references/working/your-repository.md) | `places.py`, `places.py --new <kind> <Contract>`; for the person, the page "Repository" |
+| Add the skill to a project that already has its own audit documents, findings ids, tests list or roadmap file | [references/working/own-documents.md](references/working/own-documents.md) | `places.py --use KEY=PATH`; `check_docs.py` says what is still different |
 | Work beside another AI on the same project | [assets/project/rules/agent-handoff.md](assets/project/rules/agent-handoff.md), which `init.py` copies into the project | read `AGENT-SYNC.md` first, write your entry last |
 
 Read the routed file before acting. The references hold the reasons, and the reasons are what let you handle the case
@@ -264,6 +280,7 @@ python3 <skill>/scripts/review.py [project] [--port 4680] [--no-open]
 | Gas | each function the gas tests measured, as a share of a token transfer, a Uniswap swap and an OpenSea sale, under Glamsterdam's rules, then with Hegotá's dearer signature check and without refunds; what can move a price later | see what a user pays |
 | Tests | the fifteen steps with what the test tree shows today, the generated plan per entry point (held, to read, owed), the invariants the state suggests | build the framework |
 | Documents | the project's audit documents and whether they are written, and the skill's reference library | read the method |
+| Repository | where the contracts, each kind of test, the documents and the gate are in this repository, how that is known, and the file a new test of each entry point goes into | find a file, or its place |
 
 The app opens at once with the review of the run before, and a line says so: while that line is there, the figures are the
 earlier ones. The page turns to the new review by itself ([versions.md](references/working/versions.md)).
@@ -328,7 +345,7 @@ that project's code.
 | 11 | Mutation testing: change the code and see a test fail |
 | 12 | Findings: two tests each |
 | 13 | The regression gate and the depth runs |
-| 14 | Optional: symbolic proofs and a formal layer |
+| 14 | Optional: proofs, for the few rules that must hold for every value; each one kept in step with the code |
 
 Every test follows the same form, because the tests list and the plan read it:
 
@@ -338,9 +355,11 @@ function test_VW7_aWithdrawalNeverPaysMoreThanTheSharesAreWorth() public { ... }
 ```
 
 An id is a family of capitals and a number (`VW7`), never used twice. The notice is the promise in one sentence, on
-one line. A revert is asserted with its typed error. Search `audit/TESTS-LIST.md` before writing a test: it may exist.
+one line. A project that had tests before keeps its own names (`"ids": { "test": "own" }` in `.forkproof/config.json`): a new test is then
+named as its neighbours are, and cited by that name. A revert is asserted with its typed error. Search `audit/TESTS-LIST.md` before writing a test: it may exist.
 
-The kit (`test/kit/`, copied by `init.py`): `HostileTokens.sol` (a token that keeps a part of a transfer, returns
+The kit (`assets/project/test/kit/` of the skill, copied by `init.py` into a project with no test, or part by part with
+`--kit`): `HostileTokens.sol` (a token that keeps a part of a transfer, returns
 nothing, returns false, answers bytes of any length, reverts, rebases, blocks an address, pauses, calls back, takes
 permits, and the plain control), `HostileActors.sol` (a receiver that refuses, a caller that re-enters, a callee that
 answers megabytes), `HostileFeed.sol` (a price feed that answers an old price, zero, a negative number, an incomplete
@@ -397,10 +416,13 @@ test, or a sentence that says why the change does nothing here, and `"breaks": t
 when it does. Say the date with what it counts: answers, not bugs.
 
 For the project, the answers live in two files: `audit/FORK-EXPOSURE.md` (where the code stands on each rule, in
-words) and `test/roadmap/ties.json` (which test or sentence answers which row of the registry). `roadmap_ties.py`
+words) and `.forkproof/ties.json` (which test or sentence answers which row of the registry). `roadmap_ties.py`
 lists the rows that touch the code and have no answer.
 
 ## What the skill writes in a project
+
+The paths are the ones a project gets that has no such file. One that keeps its own under another name keeps it, and every
+script reads and writes it there: `places.py <project>` prints the project's own list.
 
 | Path | What it is | Written by |
 | --- | --- | --- |
@@ -411,29 +433,32 @@ lists the rows that touch the code and have no answer.
 | `audit/FINDINGS.md` | the ledger of findings `F-n`, each with its two tests | you |
 | `audit/DEPENDENCIES.md` | what the app needs in order to run, and what a user can always do | `init.py` starts it from the code, you finish it |
 | `audit/FORK-EXPOSURE.md` | where the code stands on the fifteen rules and on each tolerated failure | you |
-| `audit/TESTS-LIST.md` | every test by name and promise, the families of ids, the helpers | `tests_list.py` |
+| `audit/TESTS-LIST.md` | every test by name and promise, the families of ids, the helpers; the tests in JavaScript, TypeScript and Python by file and title | `tests_list.py` |
 | `audit/claims.json`, `audit/CLAIMS-MAP.md` | every promise the comments make, and the test that holds it | you answer in the first, `claims_map.py` writes the second |
-| `audit/SWEEP.md`, `audit/external/` | every class of bug the skill knows, and every row of the audit firms' public lists, with a verdict and what stands behind it | `auditors.py --start` writes the rows, you answer them |
+| `.forkproof/SWEEP.md`, `.forkproof/firms/` | every class of bug the skill knows, and every row of the audit firms' public lists, with a verdict and what stands behind it | `auditors.py --start` writes the rows, you answer them |
 | `audit/mutants.json`, `audit/MUTATION.md` | the bugs planted in a copy, and the test that noticed each | `mutate.py --propose` starts the first and you add to it; `mutate.py` writes the second |
 | `audit/START-HERE.md` | where an outside auditor starts | `init.py --auditors`, you finish it |
 | `audit/GAS-COSTS.md` | the measured gas of each flow and the size of each contract | `gas_table.py` |
 | `audit/TEST-PLAN.md` | the generated plan, when you want it as a file | `test_plan.py --write` |
-| `scripts/check.sh` | the gate: a clean build and every check in one run; `--release` adds the deep runs and the planted bugs | `init.py`, and then it is the project's own |
+| `.forkproof/check.sh` | the gate: a clean build and every check in one run; `--release` adds the deep runs and the planted bugs | `init.py`, and then it is the project's own |
 | `AGENT-SYNC.md` | the hand-off between the AIs that work on the project; git ignores it | every AI that changes something |
 | `audit-poc/` | bug proofs of open findings; not committed | you |
-| `test/kit/` | the test kit | `init.py` |
-| `test/roadmap/ties.json` | the project's answers to the roadmap registry | you |
-| `.forkproof/` | `config.json`, `dependencies.json` (the off-chain parts the contracts need, the projects they depend on, and the answers about CROPS with the lines that were read), `runtime-edges.json` (calls the compiler cannot see), `seen.json` and `seen-edges.json` (what the tests did when they ran, and the calls only a run shows; `run_tests.py` writes both, never edit them), `review.json` (the answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with), `public.json` (what a visitor with no account saw at the project's repository) | `init.py`, you, the app, `version.py --stamp`, `check_public.py` |
+| `test/kit/` | the test kit, in a project that had no Solidity test | `init.py` |
+| `.forkproof/places.json` | the map: where each kind of thing is in this repository, and where a new one goes | `places.py --write` |
+| `.forkproof/ties.json` | the project's answers to the roadmap registry | you |
+| `.forkproof/` | `config.json`, `proofs.json` (what the proofs rest on, and what each run of a prover said; `proofs.py` writes it), `dependencies.json` (the off-chain parts the contracts need, the projects they depend on, and the answers about CROPS with the lines that were read), `runtime-edges.json` (calls the compiler cannot see), `seen.json` and `seen-edges.json` (what the tests did when they ran, and the calls only a run shows; `run_tests.py` writes both, never edit them), `review.json` (the answers to the audit checks), `tour.md` (the guided tour), `gas.json` (ready-made mixes of calls for the gas page), `marks.json` (the reader's own marks and notes; git ignores it), `version.json` (the version of the skill the project's files are in step with), `public.json` (what a visitor with no account saw at the project's repository) | `init.py`, you, the app, `version.py --stamp`, `check_public.py` |
 
 ## Scripts
 
 | Script | What it does | Exit 1 when |
 | --- | --- | --- |
-| `review.py [--report [--only <section>] \| --json \| --check]` | the review app, or the same content in the terminal; `--only` prints one section (`entries`, `checks`, `crops`, `forks`, `gas`, `tests`, `docs`) | `--check`: a check fails without an answer, or a name is out of step |
-| `init.py [--dry-run] [--ci] [--auditors]` | sets a project up, the gate `scripts/check.sh` included; `--ci` adds a workflow that runs the gate, `--auditors` the page for an outside auditor; never overwrites | |
+| `review.py [--report [--only <section>] \| --json \| --check]` | the review app, or the same content in the terminal; `--only` prints one section (`entries`, `checks`, `crops`, `forks`, `gas`, `tests`, `proofs`, `docs`) | `--check`: a check fails without an answer, or a name is out of step |
+| `places.py [--new <kind> [<Contract>] \| --write \| --check \| --follow \| --use KEY=PATH \| --names own\|ids \| --apart PATH]` | where the contracts, each kind of test, the proofs and the documents are in this repository, and where a new one goes; moves and copies nothing | `--check`: the map, or a path the settings name, is no longer true |
+| `init.py [--dry-run] [--documents <folder>] [--kit [<parts>] [--kit-to <folder>]] [--ci] [--auditors]` | sets a project up, the gate `.forkproof/check.sh` included, unless a script of the project does both things already; `--ci` adds a workflow that runs the gate, `--auditors` the page for an outside auditor; never overwrites | |
 | `test_plan.py [--next \| --write]` | the test plan generated from the entry points | |
 | `run_tests.py [--plan] [--all] [--only <contracts>] [--check]` | runs the project's own tests with forge and keeps what each call really did, so that the test plan says "Seen in a run"; it runs only the test contracts that changed; `--plan` says how many, and runs none | a test contract has no up-to-date result, or a test failed |
-| `tests_list.py [--check]` | writes `audit/TESTS-LIST.md`; reports tests without id or notice | the list is out of date, or a test breaks a naming rule |
+| `proofs.py [--check \| --run [<layer>] \| --record <layer> \| --pin <what> <Contract.function> --by <name> \| --vectors <layer> <file> <test> \| --forget]` | the project's proofs, in thirteen tools, wherever it keeps them: what each statement says, what it supposes, whether it still holds, and what ties a model to the code. `--run` starts provers, and asks before it runs a command of the project's settings | `--check`: a pin, a run or a hole is out of step; `--run`: something was not proved |
+| `tests_list.py [--check]` | writes `audit/TESTS-LIST.md`; reports tests without id or notice, unless the project keeps its own names | the list is out of date, or a test breaks a naming rule |
 | `claims_map.py [--add \| --prune \| --check \| --strict]` | writes `audit/CLAIMS-MAP.md`: every promise of the contracts' comments, and the test that holds it | `--check`: the map is stale or names a missing test; `--strict`: also while a promise has no answer |
 | `auditors.py [--start [lists] \| --next [n] \| --check \| --strict \| --index \| --fetch [lists] \| --newer]` | the skill's sweep and the public lists of twelve audit firms: writes the documents to answer, hands out the next rows with the tests that ran the code in question, checks every answer. A row that the code answers by itself is not written | `--check`: an answer names a test or a finding that does not exist, or gives no reason; `--strict`: also while a row has no answer |
 | `mutate.py [--propose [n]] [--only <ids>] [--all] [--check] [--jobs <n>]` | `--propose` reads the contracts and lists bugs to plant; without it, plants the bugs of `audit/mutants.json` one at a time in private copies, and records which test turned red | a bug survived or could not be planted; `--check`: one has no result on today's code |
@@ -444,7 +469,7 @@ lists the rows that touch the code and have no answer.
 | `check_docs.py [--strict]` | lists what is out of date and what is still to write or answer; prints `every file in step` when both lists are empty | a document is out of date; with `--strict`, also when something is still to write or answer |
 | `check_public.py [--repo <url>] [--branch <name>]` | asks, as a visitor with no account, whether the project's repository can be read and whether every source file is in it as it stands here; writes what it saw into `.forkproof/public.json` | the repository is not open, or a source file is missing there or differs; 2 when nothing could be asked |
 | `check_deployed.py --rpc <url> --address <a> --contract <name>` | compares the code on the chain with the code of the build | they differ, or there is no code there |
-| `website.py [--workflow] [--check] [--out <folder>] [--publish-open]` | writes the review as a website into the project's folder `forkproof/`; publishes nothing itself | something git ignores or something open would become public; `--check`: the site is older than the code |
+| `website.py [--workflow] [--look [--port <n>]] [--check] [--out <folder>] [--publish-open]` | writes the review as a website into the project's folder `forkproof/`, with no copy of the project's files; `--look` serves it on 127.0.0.1 only; publishes nothing itself | something git ignores or something open would become public; `--check`: the site is older than the code |
 | `update.py [--project <project>] [--apply \| --since <version>]` | says what changed between this copy and the newest version; `--apply` renews what nobody changed | the repository cannot be reached, or git is missing |
 | `version.py [--stamp \| --check \| --json \| --list]` | says the version the project was written with and the one that runs here, and what to do once to bring the project to it; `--stamp` writes `.forkproof/version.json` | `--check`: the two versions differ; `--stamp`: the project is on a newer version, or was never set up |
 | `selftest.py` | checks that this copy of the skill works on this machine | a check stopped firing, or a file is missing |
@@ -490,7 +515,9 @@ Read the one the route names. Files over 300 lines open with a table of contents
 - [templates.md](references/testing/templates.md): tests to copy, one per kind.
 - [worlds.md](references/testing/worlds.md): the base contract, the actors, the hostile counterparts.
 - [assertions.md](references/testing/assertions.md): what to assert, and how tightly.
-- [invariants.md](references/testing/invariants.md): fuzzing, campaigns, coverage walks, proofs, mutants.
+- [invariants.md](references/testing/invariants.md): fuzzing, campaigns, coverage walks, mutants.
+- [proofs.md](references/testing/proofs.md): when a proof is worth its cost, which tool answers which question, how to tie a
+  model to the code, and what may be said about it in public.
 - [gas-and-size.md](references/testing/gas-and-size.md): the meter, the ledger, the size gate, what a local engine
   cannot show.
 - [fork-layer.md](references/testing/fork-layer.md): the tests of coming changes, and `ties.json`.
@@ -507,6 +534,8 @@ Read the one the route names. Files over 300 lines open with a table of contents
   answered, and how to add a list.
 
 **Working** (`references/working/`)
+- [your-repository.md](references/working/your-repository.md): the repository keeps its own order: how each place is found,
+  where a new file goes, and what to do when something was moved.
 - [decisions.md](references/working/decisions.md), [writing.md](references/working/writing.md),
   [docs-in-step.md](references/working/docs-in-step.md),
   [filled-documents.md](references/working/filled-documents.md): one filled example of each part of the audit documents,

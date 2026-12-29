@@ -154,7 +154,7 @@ The scan of the source found no proxy, clone or delegatecall. When you read the 
 | --- | --- | --- | --- | --- |
 | QS-37 | A new contract or clone is set up in the transaction that creates it, once, and by the deployer only. | READ |  | The constructor is the whole set-up and runs once, in the transaction that creates the vault; the only outside call in it reads the asset's `decimals`, and no function can set the vault up again |
 | QS-38 | The deploy script stops before its first transaction when the chain, the sender or any address is not the expected one. | N/A |  | The vault is not deployed (section 1 of SECURITY.md) and has no deploy script |
-| QS-39 | The keys that deploy or administer are never readable as plain text, and no outside contributor's change can reach them. | N/A |  | No key exists: the vault is not deployed, and the one script, `scripts/check.sh`, asks for none |
+| QS-39 | The keys that deploy or administer are never readable as plain text, and no outside contributor's change can reach them. | N/A |  | No key exists: the vault is not deployed, and the one script, `.forkproof/check.sh`, asks for none |
 | QS-40 | Anyone can rebuild the exact deployed code from the public source with the settings the repository pins. | N/A |  | The vault is not deployed (section 1 of SECURITY.md) and has no deploy script |
 | QS-41 | No address or call data of a deployment comes from an outside program whose output nobody checked. | N/A |  | The vault is not deployed (section 1 of SECURITY.md) and has no deploy script |
 | QS-42 | After deployment, a script reads the live contracts and confirms every role, address, limit and link before users arrive. | N/A |  | The vault is not deployed (section 1 of SECURITY.md) and has no deploy script |

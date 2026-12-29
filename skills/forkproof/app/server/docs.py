@@ -26,6 +26,7 @@ import re
 
 import compiler
 import firmlists
+import scripted
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(os.path.dirname(HERE))
@@ -38,7 +39,7 @@ EXPECTED = [
     ("findings", "The ledger of findings, each with its two tests"),
     ("forkExposure", "Where the contracts stand on Ethereum's coming changes"),
     ("dependencies", "What the app needs besides its own code: other contracts, off-chain parts, keys"),
-    ("testsList", "Every test by id, generated from the test tree"),
+    ("testsList", "Every test by its id or its name, generated from the test tree"),
     ("gasCosts", "The gas of every user flow and the size of every contract, measured"),
 ]
 # Documents a project has when it wants them. One that is there is listed beside the others, with what it still leaves to
@@ -105,17 +106,26 @@ def stamp(project):
 
 def _markdown(project):
     """Every Markdown file of the project that git does not ignore; without git, a walk that skips build folders."""
-    listed = project.git("ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md")
+    listed = project.git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md")          # -z: a name is given as it is
+    ours = lists_of(project)
     if listed is not None and listed.strip():
-        files = [p for p in listed.split("\n") if p.strip() and not (set(p.split("/")[:-1]) & SKIP_DIRS)]
+        files = [p for p in listed.split("\0") if p.strip() and not (set(p.split("/")[:-1]) & SKIP_DIRS and p not in ours)]
     else:
-        files = []
+        files = sorted(p for p in ours if p.startswith("."))    # the walk goes into no folder whose name begins with a dot
         for base, dirs, names in os.walk(project.root):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
             for n in names:
                 if n.lower().endswith(".md"):
                     files.append(os.path.relpath(os.path.join(base, n), project.root))
     return sorted(p for p in files if os.path.isfile(os.path.join(project.root, p)) and not is_website(project, os.path.dirname(p)))[:400]
+
+
+def lists_of(project):
+    """The files of the two lists Forkproof asks this project to answer: the sweep, the firms' lists and their index. They stand in `.forkproof/`,
+    where nothing else is a document of the project."""
+    folder = project.doc("firms").rstrip("/")
+    full = os.path.join(project.root, folder)
+    return {project.doc("sweep")} | ({f"{folder}/{n}" for n in os.listdir(full) if n.lower().endswith(".md")} if os.path.isdir(full) else set())
 
 
 def is_website(project, folder):
@@ -304,7 +314,7 @@ NEXT = re.compile(r"\bnext (?:free )?(?:id|number)(?: is|:|,)?[\s*`_:]*$", re.I)
 def cited(project):
     """One line for every cited `WHY-n`, `G-n` or `F-n` that its document does not define. A kind of id whose document does
     not exist is not looked up. A document that numbers something of its own in the same way (a firm's report) is named in
-    .forkproof/config.json, `otherIds`; `audit/external/` and the folders of the AI tools are never read."""
+    .forkproof/config.json, `otherIds`; the firms' lists and the folders of the AI tools are never read."""
     HOMES, CITED = homes(project), cited_rx(project)
     known = {k: {int(n) for n in rx.findall(_read(os.path.join(project.root, home)))} for k, (home, rx) in HOMES.items()
              if os.path.isfile(os.path.join(project.root, home))}
@@ -313,7 +323,8 @@ def cited(project):
         known[fk] |= {int(n) for n in HOMES[fk][1].findall(_read(os.path.join(project.root, project.doc("security"))))}
     cfg = project.config
     others = tuple(str(p).rstrip("/") for p in cfg.get("otherIds") or []) if isinstance(cfg.get("otherIds"), list) else ()
-    apart = lambda rel: rel.startswith(("audit/external/", project.doc("firms").rstrip("/") + "/", ".")) or rel == "AGENT-SYNC.md" or any(rel == o or rel.startswith(o + "/") for o in others)
+    sweep, never = project.doc("sweep"), ("audit/external/", project.doc("firms").rstrip("/") + "/", ".")
+    apart = lambda rel: rel.startswith(never) and rel != sweep or rel == "AGENT-SYNC.md" or any(rel == o or rel.startswith(o + "/") for o in others)
     out = []
 
     def look(rel, text, at=1):
@@ -341,6 +352,10 @@ def cited(project):
     return out
 
 
+# a test cited by its whole name. The proof of an open finding (`test_POC_...`) stands outside the test tree
+TEST_NAME = re.compile(r"^(?!test_POC_)(?:test|testFuzz|testFork|invariant|statefulFuzz)(?:_|[A-Z])\w+$")
+
+
 def run(index, project):
     fns = index["functions"]
     shorts = {f["short"] for f in fns.values()}
@@ -349,9 +364,9 @@ def run(index, project):
     # every other thing the code declares: a constant, a state variable, a struct and its fields, an event, an error, an
     # enum, a modifier. A document that names one names code that exists.
     declared = {d.get("name") for d in index.get("decls", {}).values()} | {c.get("short") or c.get("name") for c in index["contracts"].values()}
-    tests = index.get("tests", [])
+    tests = index.get("tests", []) + scripted.names(index)
     test_ids = firmlists.known_tests(tests)      # ids, names, the further ids a name carries, an id without its letter
-    have_tests = bool(tests)
+    have_tests = bool(index.get("tests")) or any(t["id"] for t in tests)
     out_of_step = []
     F = re.escape(project.finding)
     WHY_DOC, SEC_DOC, FIND_DOC, FORK_DOC = project.doc("why"), project.doc("security"), project.doc("findings"), project.doc("forkExposure")
@@ -373,7 +388,9 @@ def run(index, project):
 
     def check_test(doc, name):
         if have_tests and re.match(r"^[A-Z][A-Za-z0-9]{0,7}?\d+[a-z]?$", name) and name not in test_ids:
-            out_of_step.append(f"{doc}: `{name}` is no test id of the test tree")
+            out_of_step.append(f"{doc}: `{name}` is no test of the test tree")
+        elif have_tests and TEST_NAME.match(name) and name not in test_ids:
+            out_of_step.append(f"{doc}: `{name}` is no test of the test tree")
 
     def text_of(rel):
         return _read(os.path.join(project.root, rel))

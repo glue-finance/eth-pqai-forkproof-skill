@@ -257,51 +257,16 @@ When the two sides disagree, decide from the specification which one is wrong. "
 
 ## 10. Symbolic checks
 
-A symbolic tool (halmos runs on Foundry tests) treats the inputs as unknowns and asks a solver whether any value
-breaks the assertion. When it finishes with no counterexample, the property holds for every input inside the bounds
-you wrote.
-
-**Good subjects:** packed words (write then read gives the same fields, and the neighbours do not move), id encodings,
-a multiply-divide and its rounding side, a split whose parts never sum above the total. **Poor subjects:** loops of
-unknown length, `keccak` over unknown data, whole entry points with outside calls.
-
-- Name the functions `check_<ID>_<property>`, and give each one a fuzz test of the same property. A solver that times
-  out then leaves a property that is at least fuzzed.
-- Run one check per command, under a wall-clock cap. A whole sweep in one command may never end.
-
-  ```bash
-  FOUNDRY_PROFILE=symbolic timeout -k 10 300 halmos --match-contract '^MathSymbolic$' --match-test '^check_VSH1_'
-  ```
-
-- Give the tool a profile with its own output folder, so that it never writes into the build the tests run.
-- Bound the inputs so that the test's own casts cannot wrap; otherwise the counterexample is the test's.
-- Take mapping keys from storage or from the constructor, never from a compile-time constant. The compiler turns a
-  constant key's slot into a literal, the tool may not see that it is the slot the library hashes at run time, and the
-  library then reads an empty record: a false counterexample.
-- **Replay every counterexample on the real EVM** through the same body before you believe it.
-- Write each verdict as what it is: proved, timed out, hit the cap, or counterexample. "No counterexample before the
-  cap" is not a proof.
-- Keep one check that is false on purpose. If the tool ever reports it as proved, the setup proves nothing.
+A symbolic tool (Halmos, Kontrol, hevm) runs the compiled code with inputs that stand for every value at once, and asks a solver whether
+any of them breaks the assertion. It fits what a fuzz test leaves open: packed words, id encodings, one multiply-divide, a permission.
+Loops of unknown length, hashes of unknown data and whole flows with outside calls stay with the campaigns above. How to write a check,
+what each answer of the tool means and how to record it: [proofs.md](proofs.md), sections 5 to 9.
 
 ## 11. A formal layer
 
-A proof assistant (Lean, for example) checks a theorem for every input, with no bound and no time limit. What it
-checks is a model. The work is in tying the model to the bytecode that ships.
-
-| Part | What it is | What fails without it |
-| --- | --- | --- |
-| Specification | the function written in the proof assistant: line by line where the algorithm is the claim, on plain integers elsewhere | nothing to prove |
-| Theorems | checked by the proof assistant's kernel, with no unfinished proof | a claim with a hole in it |
-| Vectors | inputs and results printed by the specification (edge cases, a seeded stream, the refusals), replayed through the shipping bytecode by an ordinary `forge test` that asserts how many it ran | a correct theorem about another function |
-| Axiom audit | a listing of what each headline theorem rests on | a proof that rests on an assumption nobody saw |
-| Source pins | a digest of the text of each transcribed Solidity function | the contract changes and the model does not |
-| A document of gaps | what is not proved: the transcription, the compiler, the parts with no model | readers take "formally verified" to cover the whole app |
-
-A vector that disagrees with the contract is a candidate finding. Do not edit the vector or the contract to make the
-two agree before you know which is right.
-
-It is worth its cost for core arithmetic that will never change. It says nothing about access control, about the order
-of calls or about a hostile token.
+A proof assistant (Lean, for example) checks a statement for every number, with no bound and no time limit. What it checks is a model
+that somebody wrote, so the work is in tying that model to the contract that ships: by its own answers, run through the contract by an
+ordinary test, and by a pin on each function it was written from. [proofs.md](proofs.md), sections 6 and 8.
 
 ## 12. Mutation testing
 

@@ -12,6 +12,7 @@ import os
 import re
 import time
 
+import compiler
 import depend
 import effects
 import flow
@@ -21,6 +22,7 @@ import kept
 import progress
 import purse
 import samekey
+import scripted
 import seen
 import settled
 import sides
@@ -67,6 +69,7 @@ QUIET = re.compile(r"^(approve|permit|delegate|deposit|supply|stake|lock|settle|
 # that checks what happened (`assertEq`, `require`, `fail`)
 EXPECTS = re.compile(r"expect", re.I)
 CHECKS = re.compile(r"^_*(assert|require|fail|check|verify)", re.I)
+REFUSED = {"expectRevert", "expectPartialRevert"}           # the cheatcodes that say: the next call is refused
 THING_ARG = re.compile(r"^_?(token|currency|asset|collateral|underlying|coin|pool|pair|market|vault|hook|strategy|oracle|feed|router|"
                        r"reserve|collection|nft|implementation|target|spender|operator)", re.I)
 USER = ("caller", "named", "owner")
@@ -229,7 +232,7 @@ def _bits(t):
 def _git(project):
     """What git says about the code now: asked at every reading, also when the index itself is the one kept from before."""
     return {"commit": project.git("rev-parse", "--short", "HEAD"), "subject": project.git("log", "-1", "--format=%s")[:120],
-            "dirty": [l[3:] for l in project.git("status", "--porcelain", "--", project.src).split("\n") if l.strip()]}
+            "dirty": [l[3:] for l in project.git("status", "--porcelain", "--", *project.src_folders).split("\n") if l.strip()]}
 
 
 def build(project, with_tests=True, say=None):
@@ -244,11 +247,15 @@ def build(project, with_tests=True, say=None):
             say.skip(name, "kept from the reading before: no source file changed")
         index["project"].update(_git(project))
         index["kept"] = True
-        return seen.join(project, index)
+        seen.join(project, index)
+        return scripted.join(project, index) if with_tests else index
     index, read = _build(project, with_tests, say)
     if index.get("ok"):
         kept.index_put(project, with_tests, index, read)
         seen.join(project, index)                               # after it is kept: a run of the tests changes no source file
+        if with_tests:
+            say.say("the tests in other languages than Solidity")
+            scripted.join(project, index)                       # read again each time: no compiler reads those files
     return index
 
 
@@ -291,6 +298,7 @@ def _build(project, with_tests, say):
     things = set()          # address variables the code treats as a contract: it calls them, or hands them on as a token
     map_keys = {}           # a state mapping keyed by an address -> what each key the code uses stands for
     list_writes = {}        # a stored list (its variable, the members on the way) -> every place the project's code writes one row of it
+    idle = set()            # the functions `test()` that test nothing
     mods_of = {}            # a function -> the declarations of its modifiers, in the order of their names
     by_hash = {}            # the hash of an event's or an error's signature -> its declarations
     hash_of = {}            # a declaration of an event or an error -> the hash of its signature
@@ -1092,7 +1100,8 @@ def _build(project, with_tests, say):
 
         ctx = {"loop": 0, "catch": 0, "unchecked": 0, "expect": 0, "check": 0}
         # in a test: what it names and what it calls, in the order it is written (`["n", error or event]`, `["c", function]`,
-        # `["l", line]` for a call the compiler does not name)
+        # `["l", line]` for a call the compiler does not name, `["x"]` where the next call is expected to be refused, `["e"]`
+        # where a branch of an `if` ends)
         seq = [] if where(f.path) == "test" else None
         sized, key_args = set(), set()          # a number that is added, compared by size, sent or stored; a number used as a key
 
@@ -1836,6 +1845,9 @@ def _build(project, with_tests, say):
                         on = flow.contract_type(e.get("expression")) if nt_e == "MemberAccess" and ck == "external" else ""
                         if seq is not None and not ctx["expect"]:
                             seq.append(["c", tgt])
+                            # `expectRevert(what, 0)` says that no call is refused
+                            if (e.get("memberName") or "") in REFUSED and not any(flow.bare(a).get("kind") == "number" and _zero(a) for a in x.get("arguments") or []):
+                                seq.append(["x"])
                         if (tgt, ln) not in seen_calls:
                             seen_calls.add((tgt, ln))
                             r["calls"].append(dict({"to": tgt, "kind": ck, "line": ln}, **({"dropped": True} if dropped else {}),
@@ -2146,6 +2158,8 @@ def _build(project, with_tests, say):
                             continue
                         if isinstance(v, (dict, list)):
                             walk(v, node)
+                            if seq is not None and nt == "IfStatement" and k in ("trueBody", "falseBody"):
+                                seq.append(["e"])
                 if key:
                     ctx[key] -= 1
             elif isinstance(node, list):
@@ -2194,6 +2208,8 @@ def _build(project, with_tests, say):
         rlist = (n.get("returnParameters") or {}).get("parameters", [])
         ptypes = [_clean_type(_type(p)) for p in plist]
         code = "\n".join(f.lines[start_line - 1:end_line])
+        if name == "test" and compiler.IDLE_TEST.search(strip_comments(code)):
+            idle.add(n["id"])
         mods_of[n["id"]] = [m_.get("modifierName", {}).get("referencedDeclaration") for m_ in n.get("modifiers", [])
                             if decls.get(m_.get("modifierName", {}).get("referencedDeclaration"), {}).get("kind") == "modifier"]
         return {
@@ -3120,6 +3136,7 @@ def _build(project, with_tests, say):
         for it in r_.get("_seq", ()):
             if it[0] == "n":
                 out.append(("n", it[1], it[2]))
+            if it[0] not in ("c", "l"):
                 continue
             for u in ([it[1]] if it[0] == "c" else placed_at.get(it[1], [])):
                 got = stands(u)
@@ -3134,12 +3151,59 @@ def _build(project, with_tests, say):
         wrote[t] = out
         return out
 
+    walks = {}
+
+    def refused(t, seen=()):
+        """(the first call, when nothing before it says whether it is refused; the calls that may land; the calls a refusal is expected
+        of; is one still expected at the end, None when nothing here says; the functions walked). An expectation written in one
+        branch of an `if` counts inside that branch only: `if (tooMuch) vm.expectRevert();` leaves the call after it open."""
+        if t in walks:
+            return walks[t]
+        first, free, shut, waits, walked = frozenset(), set(), set(), None, {t}
+        r_, placed_at = functions[t], {}
+        for c in r_["calls"] + r_["encodes"]:
+            if c.get("how") and c.get("line") is not None:
+                placed_at.setdefault(c["line"], []).append(c["to"])
+
+        def call(got):
+            nonlocal first, waits
+            if waits is None:
+                first = got
+            else:
+                (shut if waits else free).update(got)
+            waits = False
+
+        last = None
+        for it in r_.get("_seq", ()):
+            if it[0] == "l" and it == last:                 # one call by its text: its name and the call itself are two marks of one line
+                continue
+            last = it if it[0] in ("c", "l") else last
+            if it[0] == "x":
+                waits = True
+            elif it[0] == "e":
+                waits = False if waits else waits
+            for u in [it[1]] if it[0] == "c" else placed_at.get(it[1], []) if it[0] == "l" else []:
+                got = stands(u)
+                if got:
+                    call(got)
+                elif functions.get(u, {}).get("where") == "test" and u != t and u not in seen:
+                    first_, free_, shut_, waits_, walked_ = refused(u, seen + (t,))
+                    if first_:
+                        call(first_)
+                    free |= free_
+                    shut |= shut_
+                    walked |= walked_
+                    waits = waits if waits_ is None else waits_
+        walks[t] = first, free, shut, waits, walked
+        return walks[t]
+
     tests = []
     reach_kinds = inner | {"external"}
-    run = sum(1 for r in functions.values() if r["where"] == "test" and r["contractKind"] == "contract" and TEST_FN.match(r["name"]) and r["visibility"] in ("public", "external"))
+    is_test = lambda r: r["where"] == "test" and r["contractKind"] == "contract" and TEST_FN.match(r["name"]) and r["visibility"] in ("public", "external") and r["id"] not in idle
+    run = sum(1 for r in functions.values() if is_test(r))
     say.step("tests", f"{run:,} tests")
     for fid_, r in functions.items():
-        if r["where"] != "test" or r["contractKind"] != "contract" or not TEST_FN.match(r["name"]) or r["visibility"] not in ("public", "external"):
+        if not is_test(r):
             continue
         if len(tests) % 40 == 0:
             say.say(None, len(tests), run)
@@ -3148,10 +3212,11 @@ def _build(project, with_tests, say):
             for pressed in _pressed(r["contract"], functions, contracts, closure, inner):
                 cl |= closure(pressed, reach_kinds, follow_impl=True)
         hits = sorted(x for x in cl if functions[x]["where"] == "src" and functions[x]["contractKind"] != "interface")
-        m = re.match(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?([A-Z][A-Za-z0-9]*\d[a-z]?)(?:_|$)", r["name"])
+        notice = r["natspec"]["notice"].split("\n")[0] if r["natspec"]["notice"] else ""
         kind = ("coverage walk" if r["name"].startswith("test_coverage") else "invariant" if r["name"].startswith(("invariant", "statefulFuzz"))
                 else "symbolic" if r["name"].startswith(("check_", "prove_")) else "fuzz" if (r["name"].startswith("testFuzz") or r["params"]) else "unit")
-        named, direct = set(r["named"]), set()
+        named, direct, open_ = set(r["named"]), set(), set()
+        first, free, shut, _waits, walked = refused(fid_)
         for x in cl:
             fx = functions[x]
             if fx["where"] != "test":
@@ -3161,7 +3226,8 @@ def _build(project, with_tests, say):
             # fallback a call passes through
             for c in fx["calls"] + fx["encodes"]:
                 for t in [c["to"]] + impls.get(c["to"], []):
-                    direct.update([t] + routed.get(t, []))
+                    (direct if x in walked else open_).update([t] + routed.get(t, []))
+        direct |= open_                                     # what a function calls that the walk above did not pass through may land
         calls = sorted(x for x in direct if x in cl and functions[x]["where"] == "src" and functions[x]["contractKind"] != "interface")
         # an error or an event the test expects FROM a call: the call written after an expectation, the call before a check
         fl, expects = written(fid_), {}
@@ -3174,10 +3240,10 @@ def _build(project, with_tests, say):
                         if s_ in cl:
                             expects.setdefault(s_, set()).add(it[1])
                     break
-        tests.append({"fn": fid_, "id": m.group(1) if m else "", "name": r["name"], "kind": kind, "suite": r["contract"],
-                      "file": r["file"], "line": r["line"], "notice": (r["natspec"]["notice"].split("\n")[0] if r["natspec"]["notice"] else ""),
+        tests.append({"fn": fid_, "id": compiler.id_of(r["name"], notice, project.own_names), "name": r["name"], "kind": kind, "suite": r["contract"],
+                      "file": r["file"], "line": r["line"], "notice": notice,
                       "reaches": hits, "calls": calls, "names": sorted(named), "params": len(r["params"]),
-                      "expects": {str(k): sorted(v) for k, v in sorted(expects.items())}})
+                      "expects": {str(k): sorted(v) for k, v in sorted(expects.items())}, "refused": [x for x in calls if x in shut and x not in free and x not in first and x not in open_]})
     for r in functions.values():
         r.pop("_seq", None)
     reached_by = {}

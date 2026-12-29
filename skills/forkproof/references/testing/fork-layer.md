@@ -62,7 +62,7 @@ it is worth writing for a candidate. A costly model is worth it for what is sche
 
 ## 3. The ties file
 
-Your project says which of its tests answer which row, in `test/roadmap/ties.json`:
+Your project says which of its tests answer which row, in `.forkproof/ties.json`:
 
 ```json
 {

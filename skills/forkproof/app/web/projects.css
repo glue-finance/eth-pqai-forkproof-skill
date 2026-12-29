@@ -76,3 +76,7 @@
   .duel { grid-template-columns: 1fr 1fr; gap: 5px 10px; } .duel > b { grid-column: 1 / -1; grid-row: 1; } .duel-say.a { text-align: left; } .duel-say.b { text-align: right; } .duel-say { grid-row: 2; } .duel-say.b { grid-column: 2; } .duel-bar { grid-row: 3; }
   .duel.ask { grid-template-columns: 1fr 1fr; } .duel-plants { display: block; } .duel-plants .plants + span + .plants { margin-top: 12px; }
 }
+
+/* a file read from a repository that could not be read, or that changed since the review was made: said on a narrow screen too, where the line over the code is left out */
+#proof .notice { margin: 4px 0; flex: 1; font-size: 13px; line-height: 1.55; }
+@media (max-width: 720px) { #proof.tell { display: flex; } #proof.tell .how { display: none; } }

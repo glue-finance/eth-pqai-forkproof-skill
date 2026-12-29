@@ -14,7 +14,8 @@ async function getFile(path) {
   const f = await getJSON(`/api/file?path=${enc(path)}${whose()}`);
   if (f.text == null) return (FILES[path] = { text: "", sha256: "", ok: false, error: f.error || "cannot be read" });
   let ok = null;
-  try {
+  if ("changed" in f) ok = f.checked ? !f.changed : null;               // read from a repository: whoever read it compared it with the file the review was made from
+  else try {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.text));
     ok = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("") === f.sha256;
   } catch (e) { ok = null; }
@@ -27,6 +28,16 @@ function fnAt(path, line) {
   }
   return best;
 }
+/* the words beside a file: what it is, and where it was read. A published review and an imported one say what they were made from */
+function proofOf(f) {
+  if (f.changed) return st("warning", "!", "it changed since the review was made, so the lines may be off");
+  if (f.ok == null) return st("quiet", "-", "hash not checked in this browser");
+  if (!f.ok) return st("critical", "!", "the text does not match its hash");
+  return st("good", OKG, LIVE && !D.of ? "the text below is the file on disk" : "the text below is the file the review was made from") + (f.newer ? st("warning", "?", "the repository has a newer one") : "");
+}
+const readWhere = f => f.from || (f.committed === true ? "the same as the last commit" : f.committed === false ? "changed since the last commit" : "not in a git commit");
+const asSentence = s => `${s.replace(/\.$/, "")}.`;
+const linesOf = f => (f.changed ? [] : f.text.split("\n"));               // what the description reads beside a line: nothing, when the lines may be others
 const declAt = (path, line) => Object.values(D.index.decls).find(d => d.file === path && d.line === line);
 
 /* what a function is, in one word, and the colour it has in the list, the bar and the strip beside the code */
@@ -66,7 +77,7 @@ async function pageCode(parts, m) {
   }).join(""); };
   const own = files.filter(p => ix.files[p].where === "src"), tested = files.filter(p => ix.files[p].where !== "src");
   const part = (key, title, sign, ps, empty) => `<details class="files-part ${key}" data-part="${key}" ${RD.shut && RD.shut[key] && !ps.includes(path) ? "" : "open"}><summary>${icon(sign, 16)}<b>${title}</b><span>${ps.length}</span></summary>${names(ps) || `<p class="muted small">${empty}</p>`}</details>`;
-  const list = part("src", "Smart contracts", "cube", own, "No contract yet.") + part("test", "Tests", "tests", tested, "No test yet.");
+  const list = part("src", "Smart contracts", "cube", own, "No contract yet.") + part("test", "Tests", "tests", tested, scriptedOf(D).tests.length ? "None in Solidity." : "No test yet.") + (scriptedOf(D).tests.length ? `<p class="small muted files-more"><a href="#/tests">${plural(scriptedOf(D).tests.length, "test")} in ${esc(inLanguages(scriptedOf(D).tests))}</a></p>` : "");
   m.innerHTML = `<div id="reader"><div id="files">${list}</div>
     <div id="middle"><div id="tour-at"></div><div id="source"><div id="proof">Reading ${esc(path)}...</div><div id="stick"></div><div id="lines"></div></div><div id="strip" aria-hidden="true"></div></div>
     <div id="info"></div><button type="button" id="show-pane" title="Show the description (i)" hidden>${icon("info", 16)}<span>Show the description</span></button></div>`;
@@ -77,11 +88,9 @@ async function pageCode(parts, m) {
 
   const file = await getFile(path);
   if (!$("#lines") || RD.path !== path || RD.data !== D) return;
-  if (file.error) { $("#proof").textContent = file.error; return; }
-  const proof = file.ok === true ? st("good", OKG, "the text below is the file on disk")
-    : file.ok === false ? st("critical", "!", "the text does not match its hash") : st("quiet", "-", "hash not checked in this browser");
-  const commit = file.committed === true ? "the same as the last commit" : file.committed === false ? "changed since the last commit" : "not in a git commit";
-  $("#proof").innerHTML = `<span class="mono">${esc(path)}</span>${proof}<span title="${esc(file.sha256)}">SHA-256 <span class="mono">${esc(file.sha256.slice(0, 16))}</span></span><span>${commit}</span><span>${file.text.split("\n").length} lines</span>
+  $("#proof").classList.toggle("tell", !!(file.error || file.changed || file.newer));
+  if (file.error) { $("#proof").innerHTML = `<div class="notice"><b class="mono">${esc(path)}</b> cannot be shown here: ${esc(asSentence(file.error))} The description on this page says what the review found in it.</div>`; return; }
+  $("#proof").innerHTML = `<span class="mono">${esc(path)}</span>${proofOf(file)}<span title="${esc(file.sha256)}">${file.changed ? "SHA-256 then" : "SHA-256"} <span class="mono">${esc(file.sha256.slice(0, 16))}</span></span><span>${esc(readWhere(file))}</span><span>${file.text.split("\n").length} lines</span>
     <span class="how">Scroll, and the description follows. Click a function, a name or a line to see that one. <kbd>j</kbd> <kbd>k</kbd> next and previous, <kbd>o</kbd> the description alone, <kbd>i</kbd> hide it, <kbd>Esc</kbd> follow again.${canMark() ? " <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>0</kbd> mark it: checked, a question, wrong, no mark." : ""}</span>`;
   $("#lines").innerHTML = codeRows(path, file.text);
   RD.rows = [...$("#lines").children];
@@ -186,11 +195,11 @@ function jump(step) {
 
 /* the bar over the code: the function at the top of the screen */
 function drawBar() {
-  const f = RD.cur, i = f ? RD.fns.indexOf(f) : -1, box = $("#stick");
+  const f = RD.cur, i = f ? RD.fns.indexOf(f) : -1, box = $("#stick"), off = (FILES[RD.path] || {}).changed ? `<span title="This file changed since the review was made">${st("warning", "!", "lines may be off")}</span>` : "";
   const nav = `<span class="steps-nav"><span class="muted">${f ? `${i + 1} of ${RD.fns.length}` : plural(RD.fns.length, "function")}</span><button type="button" data-jump="-1" aria-label="Previous function" title="Previous function (k)">‹</button><button type="button" data-jump="1" aria-label="Next function" title="Next function (j)">›</button></span>`;
-  if (!f) { box.innerHTML = `<span class="where">${esc(RD.path.split("/").pop())}</span><span class="muted">outside any function</span>${nav}`; return; }
+  if (!f) { box.innerHTML = `<span class="where">${esc(RD.path.split("/").pop())}</span><span class="muted">outside any function</span>${off}${nav}`; return; }
   box.innerHTML = `<i class="role ${role(f)[0]}"></i><span class="where">${esc(f.contract || "")}</span><a class="name" href="#/fn/${f.id}">${esc(f.name || f.kind)}</a>
-    <span class="chip">${esc(role(f)[1])}</span>${f.entry && f.where === "src" ? `<span class="chip">${icon("user", 13)}${esc(guardText(f))}</span>` : ""}<span class="muted lines">lines ${f.line} to ${f.endLine}</span>${nav}`;
+    <span class="chip">${esc(role(f)[1])}</span>${f.entry && f.where === "src" && !off ? `<span class="chip">${icon("user", 13)}${esc(guardText(f))}</span>` : ""}${off || `<span class="muted lines">lines ${f.line} to ${f.endLine}</span>`}${nav}`;
 }
 /* the strip beside the code: the whole file in one look, one block for each function */
 function drawStrip() {
@@ -223,8 +232,8 @@ function drawPaneNow(what, pin) {
     if (f && f === RD.cur) markStep(topLine());
   };
   const file = what.fn ? what.fn.file : what.decl && D.index.files[what.decl.file] ? what.decl.file : "";
-  if (file && FILES[file]) draw(FILES[file].text.split("\n"));
-  else if (file) getFile(file).then(x => draw(x.text.split("\n")));
+  if (file && FILES[file]) draw(linesOf(FILES[file]));
+  else if (file) getFile(file).then(x => draw(linesOf(x)));
   else draw([]);
 }
 

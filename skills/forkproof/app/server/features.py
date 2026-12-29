@@ -277,8 +277,7 @@ class Code:
 
     def _others(self):
         """Code of the app that this reader does not read."""
-        base = os.path.join(self.project.root, self.project.src)
-        for root, dirs, names in os.walk(base):
+        for root, dirs, names in (x for d in self.project.src_folders for x in os.walk(os.path.join(self.project.root, d))):
             dirs[:] = [d for d in dirs if d not in SKIP and not d.startswith(".")]
             for n in sorted(names):
                 if n.endswith(OTHER_CODE):

@@ -7,6 +7,7 @@ written: the filled examples stay in the skill, in references/working/filled-doc
 import os
 import re
 
+import places
 from indexer import strip_comments
 
 OPEN = "not answered yet"
@@ -303,8 +304,8 @@ def _setup(project):
     else:
         lines += ["npm ci", "npx hardhat compile", "npx hardhat test"]
         tool = "Node.js"
-    if inside("scripts", "check.sh"):
-        lines.append("bash scripts/check.sh      # the whole gate; it needs a copy of the forkproof skill")
+    if inside(places.gate(project)):
+        lines.append(f"bash {places.gate(project)}      # the whole gate; it needs a copy of the forkproof skill")
     return f"You need {tool}" + (f" and solc {project.solc_version}, which it downloads by itself" if project.solc_version else "") + ".\n\n```bash\n" + "\n".join(lines) + "\n```"
 
 

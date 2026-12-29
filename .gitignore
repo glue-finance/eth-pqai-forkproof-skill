@@ -9,4 +9,5 @@ examples/*/out-*/
 examples/*/cache-*/
 examples/*/audit-poc/
 examples/*/lib/
+examples/*/formal/.lake/
 examples/*/.forkproof/cache/

@@ -3,8 +3,9 @@
 A report is a document somebody who did not write the code made about it: a PDF, or a text that names its auditor. It is
 not one of these, which live in the same folders and carry the same words:
 
-  the project's own audit documents    `audit/SECURITY.md`, `audit/FINDINGS.md`, `audit/SWEEP.md` and the others Forkproof keeps
-  the lists of public questions        `audit/external/`: a firm's name stands on each, and no firm saw the project
+  the project's own audit documents    `audit/SECURITY.md`, `audit/FINDINGS.md`, `audit/WHY.md` and the others Forkproof keeps
+  the lists of public questions        `.forkproof/firms/`, which is never read here, or `audit/external/` before 1.5.0: a firm's name stands on each, and no
+                                       firm saw the project
   a review the team or an AI wrote     it names the team, or an AI, as its reader
   a proposal, a scope, an invoice      a firm's name and a date, and no review
 
@@ -179,8 +180,8 @@ def find(tree, remotes=(), contracts=()):
     nothing ties it to any. `own`: documents of the audit folders that are no report; `lists`: the lists of firms' public
     questions among them."""
     project, out = tree.project, {"reports": [], "own": [], "lists": [], "unplaced": []}
-    kept = {project.doc(k) for k in compiler.DOCUMENTS} | set(compiler.DOCUMENTS.values())
-    lists = {project.doc("firms").rstrip("/") + "/", compiler.DOCUMENTS["firms"] + "/"}
+    kept = {project.doc(k) for k in compiler.DOCUMENTS} | set(compiler.DOCUMENTS.values()) | set(compiler.OLDER.values())
+    lists = {project.doc("firms").rstrip("/") + "/", compiler.DOCUMENTS["firms"] + "/", compiler.OLDER["firms"] + "/"}
     here = {re.sub(r"\.git$", "", "/".join(r.split("/")[-2:])).lower() for r in remotes}
     titles = {h.split("/")[-1] for h in here} | {os.path.basename(tree.root).lower()} | {c.lower() for c in contracts if len(c) > 5}
     known, tried = _known(tree, remotes, contracts), 0

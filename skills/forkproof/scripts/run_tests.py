@@ -3,10 +3,10 @@
 back, which events were logged. The test plan then says of a line "Seen in a run", and names the test.
 
   python3 run_tests.py [project]               run the test contracts that have no up-to-date result
-  python3 run_tests.py [project] --plan        run no test: say which test contracts would run, and in how many parts
+  python3 run_tests.py [project] --plan        run no test: say which test contracts would run, why, and in how many parts
   python3 run_tests.py [project] --all         run every test contract again
   python3 run_tests.py [project] --only A,B    run these test contracts, if they have no up-to-date result
-  python3 run_tests.py [project] --check       run no test; exit 1 when a test contract has no up-to-date result
+  python3 run_tests.py [project] --check       run no test; say why results are out of date, and exit 1 when one is or is missing
 
   --threads N    threads of forge (default 2)        --part N    tests in one call of forge (default 100)
 
@@ -17,9 +17,13 @@ It writes .forkproof/seen.json and, when the tests showed calls no source line s
 both, the published copy of the app shows them. forge writes its build folders as always. No file of the contracts or of
 the tests changes. It refuses while another forge works in the same folder, and says which process that is.
 
-A second run with nothing changed runs no test. A result is up to date while the test contract, every file it imports,
-`foundry.toml` and `remappings.txt` have the same bytes. What it cannot see is written at the top of app/server/seen.py: of
-a fuzz test the traces hold one case, of an invariant campaign one sequence of calls.
+A second run with nothing changed runs no test. A result is up to date while the code of the test contract, of every file it
+imports and of every contract it loads by name is the same, and the files it reads, `foundry.toml` and `remappings.txt` are.
+A comment changes no result, unless a test can see it (app/server/rests.py says when). A test that loads something by a name
+the script cannot read from the source rests on everything a test can load: --plan names the line. Results kept by an
+earlier version of this script stay good while the files are as they were, and a run writes them down again without running their tests.
+What a run cannot see is written at the top of app/server/seen.py: of a fuzz test the traces hold one case, of an invariant
+campaign one sequence of calls.
 
 Foundry only. Ctrl-C stops the run and keeps the test contracts that were done. Exit 0 when every test contract has a
 result, 1 when one has none or a test failed, 2 when the run could not start or broke off.
@@ -32,6 +36,55 @@ from _common import open_project
 import indexer
 import runner
 import seen
+
+
+def s_(n):
+    return "s" * (n != 1)
+
+
+def head(kept, todo, parts, a, asked):
+    """The first line: what is up to date in the whole folder, and what would run."""
+    n, ok, tests = kept["all"], kept["current"], sum(p["tests"] for p in parts)
+    runs = f"({tests} test{s_(tests)}, in {len(parts)} part{s_(len(parts))})"
+    if asked:
+        return f"{n} test contract{s_(n)}, {ok} with an up-to-date result. Of what --only names, {len(todo)} to run {runs}"
+    return f"{n} test contract{s_(n)}: {ok} with an up-to-date result, {len(todo)} to run {runs}" + (". --all runs those with an up-to-date result again" if a.all and ok else "")
+
+
+def why(kept, most=12):
+    """Why the results to be made are out of date: one line for each reason, the one of the most test contracts first."""
+    groups = {}
+    for k, said in sorted(kept["why"].items()):
+        if said:
+            groups.setdefault(said, []).append(k.rsplit(":", 1)[1])
+    rows = sorted(groups.items(), key=lambda g: (-len(g[1]), g[0]))
+    return [f"  {len(names):5}  {said}: {', '.join(names[:3])}" + (f" and {len(names) - 3} more" if len(names) > 3 else "") for said, names in rows[:most]] \
+        + ([f"         and {len(rows) - most} other reason{s_(len(rows) - most)}"] if len(rows) > most else [])
+
+
+def cut(parts):
+    """What each call of forge would run."""
+    names = lambda p: [k.rsplit(":", 1)[1] for k in p["contracts"]]
+    return [f"  {p['tests']:5} test{s_(p['tests'])}  {', '.join(names(p)[:6])}" + (f" and {len(names(p)) - 6} more" if len(names(p)) > 6 else "") for p in parts]
+
+
+def older(kept):
+    n = kept["older"]
+    return [f"{n} of the up-to-date results {'was' if n == 1 else 'were'} kept by an earlier version. Run this once without --plan and --check: "
+            f"it writes {'it' if n == 1 else 'them'} down as this version counts, and runs no test for {'it' if n == 1 else 'them'}."] if n else []
+
+
+def unsure(kept, most=8):
+    """The lines that make a test rest on everything, because the name of what they load could not be read."""
+    lines = {}
+    for file, at in kept["unsure"].items():
+        for x in at:
+            lines.setdefault(x, set()).add(file)
+    if not lines:
+        return []
+    n, rows = len(kept["unsure"]), sorted(lines.items(), key=lambda r: (-len(r[1]), r[0]))
+    return [f"{n} test file{s_(n)} load{'s' * (n == 1)} something by a name that could not be read from the source, so {'its results rest' if n == 1 else 'their results rest'} on everything a test can load:"] \
+        + [f"         {x}" + (f" (in {len(files)} test files)" if len(files) > 1 else "") for x, files in rows[:most]] + ([f"         and {len(rows) - most} more"] if len(rows) > most else [])
 
 
 def main():
@@ -52,15 +105,16 @@ def main():
     run = runner.Run(project, echo=lambda line: print(line, flush=True))
     how = {"every": a.all, "only": [x.strip() for x in a.only.split(",") if x.strip()], "size": max(1, a.part)}
     try:
-        _kept, todo, parts = run.plan(index, **how)
-        n, tests = len(seen.suites(index)), sum(p["tests"] for p in parts)
-        print(f"{n} test contract{'s' * (n != 1)}: {n - len(todo)} with an up-to-date result, {len(todo)} to run ({tests} tests, in {len(parts)} part{'s' * (len(parts) != 1)})")
+        kept, todo, parts = run.plan(index, **how)
+        print(head(kept, todo, parts, a, how["only"]))
         if a.plan or a.check:
-            for p in parts if a.plan else []:
-                names = [k.rsplit(":", 1)[1] for k in p["contracts"]]
-                print(f"  {p['tests']:5} tests  {', '.join(names[:6])}" + (f" and {len(names) - 6} more" if len(names) > 6 else ""))
+            for line in why(kept) + (cut(parts) + unsure(kept) if a.plan else []) + older(kept):
+                print(line)
             sys.exit(1 if a.check and todo else 0)
         if not todo:
+            n = run.renew(index)
+            if n:
+                print(f"{n} result{s_(n)} of an earlier version, still up to date, written down as this version counts, in {seen.FILE}. No test ran.")
             return
         run.start(index, threads=max(1, a.threads), **how)
         try:

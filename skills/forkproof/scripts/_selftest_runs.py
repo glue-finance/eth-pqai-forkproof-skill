@@ -8,6 +8,7 @@ and one that looks the same and shows nothing.
 
   python3 _selftest_runs.py --record      run that project again with forge, in a temporary folder, and write recorded.json
 """
+import argparse
 import copy
 import hashlib
 import json
@@ -25,6 +26,8 @@ import plan
 import runner
 import seen
 import serve
+import _selftest_rests
+import run_tests
 
 ROOT = os.path.join(SKILL, "app", "selftest", "seen")
 RECORD = os.path.join(ROOT, "recorded.json")
@@ -96,7 +99,7 @@ class Ran:
         self.bare = copy.deepcopy(self.plain)
         reader, rests, self.data = seen.Reader(self.plain, seen.Code(self.project, self.plain, rec["artifacts"])), seen.Rests(self.project, self.plain), {"contracts": {}, "forge": rec["forge"], "at": "a day"}
         for suite, sig, result in seen.results("warning: a line forge prints first\n" + json.dumps(rec["results"])):
-            c = self.data["contracts"].setdefault(suite, {"hash": rests.of(suite.rsplit(":", 1)[0]), "tests": {}, "edges": []})
+            c = self.data["contracts"].setdefault(suite, {"hash": rests.of(suite.rsplit(":", 1)[0]), "rests": rests.short(suite.rsplit(":", 1)[0]), "tests": {}, "edges": []})
             rows, edges = reader.rows(sig, result, tuple(suite.rsplit(":", 1)))
             c["tests"].update(rows)
             c["edges"] += [e + [sig.partition("(")[0]] for e in edges]
@@ -150,10 +153,14 @@ def run(bad):
             events(r, want)
             landings(r, want)
             others(r, want)
+            linked(r, want)
+            handed_on(r, want)
             edges(r, want)
             never_worse(r, want)
             out_of_date(r, want)
             starting(r, want)
+            one_run(r, want)
+        _selftest_rests.run(bad)
     finally:
         os.environ.pop("FORKPROOF_CACHE", None)
         if was is not None:
@@ -223,6 +230,67 @@ def others(r, want):
     want("one of two tolerated calls failed", [x[:2] for x in r.line("Till.tell", "tolerated", "fails")], [("read", "source")])
 
 
+def linked(r, want):
+    """A project whose contracts link a library: forge deploys it first, through its deployer, and its trace stands before the
+    test contract's. What the test itself called is read the same."""
+    with open(RECORD, encoding="utf-8") as fh:
+        rec = json.load(fh)
+    suite, sig, result = next(x for x in seen.results(json.dumps(rec["results"])) if "_RF1_" in x[1])
+    deployer, made = "0x4e59b44847b379578588920ca78fbf26c0b4956c", "0x" + "11" * 20
+    node = lambda idx, parent, children, to, kind: {"parent": parent, "children": children, "idx": idx, "logs": [], "ordering": [{"Call": 0}] if children else [],
+                                                    "trace": {"success": True, "address": to, "kind": kind, "data": "0x", "output": "0x"}}
+    library = ["Deployment", {"arena": [node(0, None, [1], deployer, "CALL"), node(1, 0, [], made, "CREATE2")]}]
+    reader = seen.Reader(r.plain, seen.Code(r.project, r.plain, rec["artifacts"]))
+    alone, with_ = (reader.rows(sig, dict(result, traces=t), tuple(suite.rsplit(":", 1))) for t in (result["traces"], [library, library] + result["traces"]))
+    want("a test whose contracts link a library", (with_, bool(alone[0][sig]["calls"])), (alone, True))
+
+
+def handed_on(r, want):
+    """A contract that works through a manager: it hands its call to the manager, is called back, and calls itself with the
+    bytes it was sent. What it refuses and logs there is its own. It is not when a contract of the tests stands between, or
+    when the bytes are others."""
+    with open(RECORD, encoding="utf-8") as fh:
+        rec = json.load(fh)
+    code = seen.Code(r.project, r.plain, rec["artifacts"])
+    rows = {next(w for w in ("RF1", "RF2", "LG1") if f"_{w}_" in x[1]): x for x in seen.results(json.dumps(rec["results"])) if any(f"_{w}_" in x[1] for w in ("RF1", "RF2", "LG1"))}
+    helper = next(c for (file, _), c in code.of.items() if c.where == "test")
+
+    def read(word, wrap=lambda arena: arena, middle=None):
+        suite, sig, result = rows[word]
+        reader = seen.Reader(r.plain, code)
+        got = [[phase, {"arena": wrap(t["arena"])} if phase == "Execution" else t] for phase, t in result["traces"]]
+        walk = reader._walk
+        reader._walk = lambda arena, own: (reader.at.update({"0x" + "77" * 20: middle} if middle else {}), walk(arena, own))
+        return reader.rows(sig, dict(result, traces=got), tuple(suite.rsplit(":", 1)))[0][sig]
+
+    def relay(same):
+        def wrap(arena):
+            """Every call of the test into the project runs inside a second one, reached through a manager."""
+            out = copy.deepcopy(arena)
+            at = {c["trace"]["address"] for c in out if c["trace"]["kind"] == "CALL" and c["parent"] == 0 and not c["trace"]["address"].startswith("0x7109")}
+            n = len(out) - 1
+            while n > 0:
+                x = out[n]
+                if x["parent"] == 0 and x["trace"]["kind"] == "CALL" and x["trace"]["address"] in at and len(x["trace"]["data"]) >= 10:
+                    for y in out:
+                        y["children"] = [c + 3 if c > n else c for c in y["children"]]
+                        y["parent"] = y["parent"] + 3 if y["parent"] is not None and y["parent"] >= n else y["parent"]
+                        y["idx"] = y["idx"] + 3 if y["idx"] >= n else y["idx"]
+                    frame = lambda i, up, to, data: {"parent": up, "children": [i + 1], "idx": i, "logs": [], "ordering": [{"Call": 0}], "trace": dict(x["trace"], address=to, data=data)}
+                    first = frame(n, 0, x["trace"]["address"], x["trace"]["data"] if same else x["trace"]["data"] + "00")
+                    out[n:n] = [first, frame(n + 1, n, "0x" + "77" * 20, "0x" + "ab" * 4), frame(n + 2, n + 1, x["trace"]["address"], "0x" + "cd" * 4)]
+                    x["parent"] = n + 2
+                n -= 1
+            return out
+        return wrap
+
+    for word in ("RF1", "RF2", "LG1"):
+        want(f"{word}, handed on and run again from a callback", (read(word, relay(True))["calls"], bool(read(word)["calls"])), (read(word)["calls"], True))
+    want("RF1, handed on through a contract of the tests", {c["by"] for c in read("RF1", relay(True), helper)["calls"] if "err" in c}, {"other"})
+    want("LG1, handed on through a contract of the tests", [c for c in read("LG1", relay(True), helper)["calls"] if "logs" in c], [])
+    want("RF1, a callback that carries other bytes", {c["by"] for c in read("RF1", relay(False))["calls"] if "err" in c}, {"other"})
+
+
 def edges(r, want):
     got = {(e["fromRef"], e["toRef"]): e for e in r.index["runtime"]}
     want("the calls no source line shows", sorted(got), [("IPost.send(uint256)", "Till.onPaid(uint256)"), ("Relay.pass(bytes)", "Till.bar(address)")])
@@ -264,23 +332,137 @@ def out_of_date(r, want):
         seen.join(r.project, index)
         return index, index["seen"]["contracts"], index["seen"]["oldNames"]
 
+    def shown(index):
+        P = {e["short"]: e for e in plan.run(index, r.project)["entries"]}
+        return [i["by"] for i in P["Till.take"]["items"] if "TooMuch" in i["text"]]
+
     all_ = len(seen.suites(r.plain))
     want("every result is of today", states()[1], {"all": all_, "current": all_, "old": 0, "never": 0})
     change("test/Refused.t.sol", "// a line\n")
+    change("src/Till.sol", "/// a line\n")
+    index, count, names = states()
+    want("a comment more in a test file and in a contract", (count["current"], shown(index)), (all_, ["run"]))
+    change("test/Refused.t.sol", "contract More {}\n")
     index, count, names = states()
     want("a changed test file", (count["current"], names), (all_ - 2, ["test/Refused.t.sol:HelperTest", "test/Refused.t.sol:RefusedTest"]))
-    P = {e["short"]: e for e in plan.run(index, r.project)["entries"]}
-    want("an old result holds no line", [i["by"] for i in P["Till.take"]["items"] if "TooMuch" in i["text"]], ["source"])
-    todo = sorted(runner.Run(r.project).plan(r.plain)[1])
-    want("only its contracts run again", todo, names)
-    want("a contract with a new test file is asked for by name", runner.Run(r.project).plan(r.plain, only=["RanTest"])[1], [])
+    want("an old result holds no line", shown(index), ["source"])
+    kept, todo, parts = runner.Run(r.project).plan(r.plain)
+    want("only its contracts run again", sorted(todo), names)
+    want("why they run again", kept["why"], {k: "`test/Refused.t.sol` changed" for k in names})
+    # the count is of the whole folder, whatever `--only` names
+    told = lambda only: run_tests.head(*runner.Run(r.project).plan(r.plain, only=only), argparse.Namespace(all=False), only)
+    some = runner.Run(r.project).plan(r.plain, only=["RanTest"])
+    want("a contract asked for by name, with a result of today", (some[1], some[0]["all"], some[0]["current"]), ([], all_, all_ - 2))
+    want("what is said of it", told(["RanTest"]), f"{all_} test contracts, {all_ - 2} with an up-to-date result. Of what --only names, 0 to run (0 tests, in 0 parts)")
+    want("what is said of one with an old result", told(["HelperTest"]), f"{all_} test contracts, {all_ - 2} with an up-to-date result. Of what --only names, 1 to run (2 tests, in 1 part)")
+    want("what is said of the whole folder", told([]), f"{all_} test contracts: {all_ - 2} with an up-to-date result, 2 to run (7 tests, in 1 part)")
+    want("the lines that say why", run_tests.why(kept), ["      2  `test/Refused.t.sol` changed: HelperTest, RefusedTest"])
+    # results an earlier version kept: good while the files are as they were, and written down again without a run
+    path, before = os.path.join(r.project.root, seen.FILE), seen.rests.Before(r.project, r.plain["imports"])
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    was, data["contracts"] = copy.deepcopy(data), {k: {x: v for x, v in c.items() if x != "rests"} for k, c in data["contracts"].items()}
+    for k, c in data["contracts"].items():
+        c["hash"] = before.of(k.rsplit(":", 1)[0]) if k not in names else "0" * 20
+    data.pop("files")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    kept = runner.Run(r.project).plan(r.plain)[0]
+    want("results of an earlier version", (states()[1]["current"], kept["current"], kept["older"]), (all_ - 2, all_ - 2, all_ - 2))
+    want("what is said of them", [("kept by an earlier version" in x) for x in run_tests.older(kept)], [True])
+    want("how many are written down again", (runner.Run(r.project).renew(r.plain), runner.Run(r.project).renew(r.plain)), (all_ - 2, 0))
+    now = seen.load(r.project)["contracts"]
+    want("they stand under the new hash", {k: c["hash"][:2] for k, c in now.items()}, {k: "00" if k in names else seen.rests.FORMULA for k in now})
     change("src/Till.sol", "// a line\n")
+    want("and a comment leaves them as they are", states()[1]["current"], all_ - 2)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(was, fh)
+    change("src/Till.sol", "contract More {}\n")
     want("a changed contract of the project", states()[1]["old"], all_)
     broken = seen.load(r.project)
-    want("a file of another reader", (bool(broken["contracts"]), broken.get("older")), (True, None))
-    with open(os.path.join(r.project.root, seen.FILE), "w", encoding="utf-8") as fh:
+    want("a file of this reader", (bool(broken["contracts"]), broken.get("older")), (True, None))
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write('{"reader": 0, "contracts": {"x": {}}}')
     want("a kept file from before this reader", (states()[1]["current"], states()[0]["seen"]["older"]), (0, True))
+    want("why its test contracts run again", set(runner.Run(r.project).plan(r.plain)[0]["why"].values()), {runner.UNREAD})
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(dict(was, contracts={}), fh)
+    want("why they run where nothing was kept", set(runner.Run(r.project).plan(r.plain)[0]["why"].values()), {"never run"})
+
+
+def one_run(r, want):
+    """A run from its start to its end, with a stand-in for forge that prints what forge printed when the fixture was recorded."""
+    with open(RECORD, encoding="utf-8") as fh:
+        rec = json.load(fh)["results"]
+    root = r.project.root
+    readme, at = os.path.join(root, "test", "README.md"), "test/Refused.t.sol:RefusedTest"
+
+    class Stand(runner.Run):
+        while_, loads_ = None, None                             # what happens to the project while the tests run, and what they load
+
+        def _configured(self, env, folder):
+            return env, []
+
+        def _forge(self, args, env, out):
+            if args[0] == "test":
+                if self.while_:
+                    self.while_()
+                got = copy.deepcopy({k: v for k, v in rec.items() if re.search(args[args.index("--match-contract") + 1], k.rsplit(":", 1)[1])})
+                for t in got[at]["test_results"].values() if self.loads_ and at in got else []:
+                    first = next(a["arena"] for phase, a in t["traces"] if phase == "Execution")[0]
+                    first["children"] = first["children"] + [len(next(a["arena"] for phase, a in t["traces"] if phase == "Execution"))]
+                    data = "0x60f9bb11" + f"{32:064x}{len(self.loads_):064x}" + self.loads_.encode().hex()
+                    next(a["arena"] for phase, a in t["traces"] if phase == "Execution").append(
+                        {"parent": 0, "children": [], "idx": first["children"][-1], "logs": [], "ordering": [], "trace": {"success": True, "address": seen.VM, "kind": "CALL", "data": data, "output": "0x"}})
+                with open(out, "w", encoding="utf-8") as fh:
+                    json.dump(got, fh)
+            return 0, ""
+
+    def go(while_=None, load=None, **how):
+        run_ = Stand(r.project)
+        run_.while_, run_.loads_ = while_, load
+        kept, todo, parts = run_.plan(r.plain, **how)
+        lock = runner.Lock(r.project)
+        lock.take()
+        run_.state = {"state": "starting", "began": 0}
+        run_._run(r.plain, kept, todo, parts, lock, 1)
+        return run_.snapshot(), seen.load(r.project)["contracts"]
+
+    def write(path, text, how="w"):
+        with open(path, how, encoding="utf-8") as fh:
+            fh.write(text)
+
+    busy, runner.at_work = runner.at_work, lambda *a, **k: ""
+    try:
+        os.remove(os.path.join(root, seen.FILE))
+        # a file that changes while the first part runs: forge may have read it before the change or after it
+        end, kept = go(lambda: write(os.path.join(root, "test", "Refused.t.sol"), "contract Again {}\n", "a"), only=["RefusedTest"])
+        want("a test file that changed while its tests ran", (at in kept, [f["contracts"] for f in end["failed"]], "changed while it ran" in end["failed"][0]["said"] if end["failed"] else ""), (False, [[at]], True))
+        end, kept = go(lambda: write(os.path.join(root, "test", "Refused.t.sol"), "// a word\n", "a"), only=["RefusedTest"])
+        want("a comment written while its tests ran", (at in kept, end["failed"]), (True, []))
+        all_ = len(seen.suites(r.plain))
+        ran = lambda k: k.startswith("test/Ran.t.sol")
+        end, kept = go(lambda: write(os.path.join(root, "test", "Ran.t.sol"), "contract Again {}\n", "a"))
+        want("a test file that changed while a part of several contracts ran", ({k for k in kept if ran(k)}, {k for f in end["failed"] for k in f["contracts"]}), (set(), {k for k in seen.suites(r.plain) if ran(k)}))
+        end, kept = go()
+        want("a whole run", (len(kept), end["failed"], end["state"], [k for k, c in kept.items() if c["hash"][:2] != seen.rests.FORMULA or not c["rests"] or "more" in c]), (all_, [], "done", []))
+        want("a second one", [runner.Run(r.project).plan(r.plain)[x] for x in (1, 2)], [[], []])
+        write(readme, "words")
+        want("a file of the tests that nobody reads", runner.Run(r.project).plan(r.plain)[1], [])
+        # the run shows a load that the source does not: the result is kept, and rests on everything a test can load
+        end, kept = go(load="test/README.md", only=["RefusedTest"], every=True)
+        want("a load only the run showed", (kept[at].get("more"), end["failed"]), ([["readFile", "test/README.md"]], []))
+        state = runner.Run(r.project).plan(r.plain)
+        want("it is of today, and the plan says what the run saw", (state[1], state[0]["unsure"]), ([], {"test/Refused.t.sol": ["test/Refused.t.sol: a run saw it load `test/README.md`"]}))
+        want("how the plan says it", run_tests.unsure(state[0])[1:], ["         test/Refused.t.sol: a run saw it load `test/README.md`"])
+        apart = os.path.join(root, "test", "Apart.t.sol")
+        end, kept = go(lambda: write(apart, "contract Again {}\n", "a"), "test/Apart.t.sol", only=["RefusedTest"], every=True)
+        want("a file that only the run showed, changed while the tests ran", [f["contracts"] for f in end["failed"]], [[at]])
+        write(readme, "other words")
+        state = runner.Run(r.project).plan(r.plain, only=["RefusedTest", "RanTest"])
+        want("it is out of date when that file changes, and one that does not read it is not", (state[1], list(state[0]["why"].values())), ([at], ["`test/Apart.t.sol` changed, and 1 more"]))
+    finally:
+        runner.at_work = busy
 
 
 def starting(r, want):

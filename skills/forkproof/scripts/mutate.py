@@ -60,9 +60,6 @@ import _bugs
 import indexer
 import tests_list
 
-LIST = os.path.join("audit", "mutants.json")
-LOG = os.path.join("audit", "mutation.json")
-DOC = os.path.join("audit", "MUTATION.md")
 START, END = "<!-- mutate.py:start -->", "<!-- mutate.py:end -->"
 MARK = ".forkproof-mutate"
 SEED = "0x1"
@@ -84,6 +81,7 @@ def tests_of(project):
 
 def load(project):
     """(the bugs, what is wrong with the list)."""
+    LIST = project.doc("mutants")
     text = read(os.path.join(project.root, LIST))
     if text is None:
         return None, [f"there is no {LIST}. Start one with mutate.py --propose, then add your own: mutate.py --help shows an entry, and references/testing/invariants.md, "
@@ -103,7 +101,7 @@ def load(project):
         elif name in seen:
             bad.append(f"{LIST}: the id {name} stands twice")
         elif not project.in_src(m["file"]) or ".." in m["file"].split("/"):
-            bad.append(f"{LIST}: {name} plants in {m['file']}, which is no file of {project.src}/")
+            bad.append(f"{LIST}: {name} plants in {m['file']}, which is no file of {' or '.join(f'{d}/' for d in project.src_folders)}")
         seen.add(name)
     return rows, bad
 
@@ -321,6 +319,7 @@ def table(project, rows, results, log):
 
 def record(project, block):
     """Put the tables into audit/MUTATION.md. A record without the markers belongs to its writer."""
+    DOC = project.doc("mutation")
     path = os.path.join(project.root, DOC)
     text = read(path)
     if text is None:
@@ -335,6 +334,7 @@ def record(project, block):
 
 def propose(project, limit):
     """Add bugs read off the contracts to the list. What a person wrote there stays."""
+    LIST = project.doc("mutants")
     path = os.path.join(project.root, LIST)
     rows, bad = load(project) if os.path.exists(path) else ([], [])
     if bad:
@@ -382,6 +382,7 @@ def main():
     if rows is None or bad:
         print("\n".join(bad))
         sys.exit(2)
+    LIST, LOG = project.doc("mutants"), project.doc("mutationLog")
     log = project._read_json(os.path.join(project.root, LOG)) or {}
     results = log.get("results") if isinstance(log.get("results"), dict) else {}
     tests, names = tests_of(project), {t["name"]: t["body"] for t in tests_list.scan(project)}
@@ -412,7 +413,7 @@ def main():
         sys.exit(1 if old or open_() else 0)
 
     def save():
-        write(os.path.join(project.root, LOG), json.dumps(dict(log, about="Written by mutate.py: the result of each bug of audit/mutants.json, and the code it was measured on.",
+        write(os.path.join(project.root, LOG), json.dumps(dict(log, about=f"Written by mutate.py: the result of each bug of {LIST}, and the code it was measured on.",
                                                               results=results), indent=1, ensure_ascii=False) + "\n")
 
     if todo:

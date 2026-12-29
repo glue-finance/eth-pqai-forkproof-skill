@@ -99,6 +99,11 @@ Every command runs from the project's root.
 
 ### b. Pick the id
 
+**When the project's tests keep their own names,** skip this step. `.forkproof/config.json` then says `"ids": { "test": "own" }`,
+and the map says "by the project's own names". Name the new test as its neighbours are named, write the promise as the
+first line of its `@notice`, and cite it in the documents by its whole name (`testPutAndTake`). Never rename a test that was
+there before you: a log, a script or a person may know it by that name.
+
 An id is a family's prefix, which starts with a capital letter, and a number: `VDP1`, `VWD3`. A prefix may hold a digit
 (`V4D18` is number 18 of the family `V4D`). A letter marks a second shape of the same guarantee (`VWD3b`). Your number is the
 family's highest number in the whole tree, plus one:
@@ -206,13 +211,13 @@ The mistakes that cost the most time while writing a body:
    families and the table of the helpers. Read what it prints: `NO ID`, `SAME ID` and a family with two subjects each name a
    test to correct.
 4. If the test pins a guarantee of `audit/SECURITY.md` or a choice of `audit/WHY.md`, add its id there.
-5. If it belongs to the fork layer, add its id to `test/roadmap/ties.json`.
+5. If it belongs to the fork layer, add its id to `.forkproof/ties.json`.
 6. If it does what an attacker would do, write or complete the row of `audit/ATTACK-MAP.md`. If it holds a sentence of a
    comment, name it in that sentence's entry of `audit/claims.json`.
 7. `python3 <skill>/scripts/check_docs.py` exits 0: it prints no `OUT OF DATE` line.
 8. Never type a count of tests into a document: the generated list holds the count, and a copy of it is wrong as soon
    as the next test lands.
-9. Before the change lands, the gate: `bash scripts/check.sh`. It runs the whole suite after a clean build, then every
+9. Before the change lands, the gate: `bash .forkproof/check.sh`. It runs the whole suite after a clean build, then every
    check of the skill. One forge at a time in one build folder: two people or two AI agents build in two copies.
 
 ## 3. Placement and naming
@@ -227,9 +232,11 @@ The mistakes that cost the most time while writing a body:
   list of unit tests.
 - When a suite no longer compiles because the test contract grew too large or a stack too deep, put the new tests into
   a second contract in the same file, on the same base.
-- Suites that need another profile (an auditor's checklist, a live chain, a symbolic prover) live in a folder of their
+- Suites that need another profile (an auditor's checklist, a live chain) live in a folder of their
   own that the default run skips, and stand in the gate's list so that somebody runs them
   ([worlds.md](worlds.md), "Separate layers").
+- A symbolic check stands with the other tests of its contract, beside the control of the same id: forge compiles it and does not run it
+  ([proofs.md](proofs.md)).
 
 ## 4. Mistakes the procedure prevents
 

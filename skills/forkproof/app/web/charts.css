@@ -95,3 +95,8 @@ a.cell:hover { text-decoration: none; transform: scale(1.18); }
 .plan-charts { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 1130px) { .checks-charts, .plan-charts { grid-template-columns: minmax(0, 1fr); } .path { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .path { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* the languages of the tests that are not in Solidity, and what such a test alone reaches */
+.sw.warning { background: var(--warning); }
+:is(.b-track, .seg) .lang-ts, .sw.lang-ts { background: color-mix(in srgb, var(--blue) 48%, var(--line)); } :is(.b-track, .seg) .lang-js, .sw.lang-js { background: color-mix(in srgb, var(--pink) 48%, var(--line)); }
+:is(.b-track, .seg) .lang-py, .sw.lang-py { background: color-mix(in srgb, var(--green) 48%, var(--line)); }

@@ -22,7 +22,7 @@ goes undetected without it, which files it creates and the command that shows it
 - Step 11. Mutation testing
 - Step 12. Findings: two tests each
 - Step 13. The regression gate and the depth runs
-- Step 14. Optional: symbolic proofs and a formal layer
+- Step 14. Optional: proofs
 - Which steps does my app need
 
 ## How to use the steps
@@ -61,7 +61,7 @@ Each line of the plan is one thing an entry point does: it lands, it refuses wit
 | The line says | When |
 | --- | --- |
 | held | a test calls THIS entry point and expects THIS error or event from that call: the expectation stands right before the call (`vm.expectRevert`, `vm.expectEmit`), or the check right after it |
-| to read | a test that calls the entry point names the error or the event, but not next to that call; or a test names it and reaches the entry point only through another call. The test may hold the line: the page cannot tell, so read it |
+| to read | a test that calls the entry point names the error or the event, but not next to that call; or a test names it and reaches the entry point only through another call. The test may hold the line: the page cannot tell, so read it. A line that only a test in JavaScript, TypeScript or Python speaks for is always here |
 | owed | no test that reaches the entry point names it |
 
 A test that reaches an entry point through a helper, a router or a callback does not hold its lines by naming them
@@ -80,7 +80,17 @@ called this entry point itself, the function's own code gave this error or this 
 for it. A plain transfer that reaches a `receive` or a `fallback` is seen, whatever the test calls the address.
 
 - Run it when the tests pass, and again after a change of the tests or of the contracts. It runs only the test contracts
-  whose files changed. `run_tests.py --check` ends with 1 while one has no up-to-date result.
+  whose result is out of date. `run_tests.py --plan` says which those are and which file changed, and runs nothing.
+  `run_tests.py --check` ends with 1 while one has no up-to-date result.
+- A result rests on the code of the test, of every file it imports and of every contract it loads by name, on the files it
+  reads, on `foundry.toml` and on `remappings.txt`. A comment changes no result, unless a test can see it: a file read as text,
+  a setting written in a comment, a hash of the code. A document beside the tests changes none, unless a test reads it.
+- Write the name of what a test loads as one text, or as a constant, or put it together from both:
+  `vm.readFile("test/data/a.json")`, `deployCodeTo("Vault.sol:Vault", at)`. A name that is known only while the test runs
+  makes its results rest on the folder the name begins with, or, when it begins with nothing that is known, on
+  everything `fs_permissions` lets a test read. `--plan` names those lines.
+- Forkproof never opens a `.env` file. Where the project has one, every variable a test asks for counts as unknown,
+  `vm.envOr` included.
 - A run never makes a line worse. A line it does not show keeps what the source says.
 - The calls no source line shows (a callback, a call through a raw address) go to `.forkproof/seen-edges.json`, each with
   the test that made it. The app reads that file beside your own `runtime-edges.json`, which it never writes.
@@ -95,6 +105,37 @@ The steps, the ids, the honest controls, the two tests of a finding, the roadmap
 review app are a method: they hold in any toolchain. The Solidity kit in `test/kit/`, the inline settings
 (`/// forge-config: ...`), the cheatcodes (`vm....`) and the gas meter are Foundry's.
 
+**If your project has tests in JavaScript, TypeScript or Python.** They stay where they are, in the shape the project
+gave them. Forkproof finds them by what they hold, in any folder, and reads their text. It copies none of them and runs
+none of them.
+
+| Read | Not read |
+| --- | --- |
+| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts` and `.cts` files with tests for mocha, Hardhat, `node:test`, vitest or jest, whatever library calls the contracts (ethers, viem, web3.js) | `.jsx` and `.tsx` files, and tests in any other language |
+| the Python files pytest collects: Ape, Brownie, Titanoboa, Wake, eth-tester, web3.py | what git ignores, packages, build output |
+| | a file of more than two million bytes whose name says that it is a test, a file the reader does not understand, and a file of which no test loads or calls a contract of the project, like the tests of a page. The Tests page and `audit/TESTS-LIST.md` name each of these files with the reason |
+
+Of each test it keeps the file, the line, the titles, the functions of the contracts it calls, and the errors and events
+it expects of those calls. A call is tied to a function through the contract the test deployed or loaded, through
+fixtures and helpers of other files too. What this shows is less than what a Solidity test shows, because nothing was
+compiled and nothing was run:
+
+- **Such a test never holds a line of the plan.** It lifts an owed line to "to read", with its title and its place. Open
+  it: when it asks for the error, the event or the amounts of the line, the line is covered, and the page goes on
+  saying "to read".
+- A call on a contract the text does not tell (a method taken from a table, a contract made by a helper that chooses it
+  while it runs) is named under "Not decided", and counts for no function when two contracts could be meant. When only
+  one contract of the project has a function of that name, the call counts, and the page says that only the name says so.
+- A test that is written to be skipped shows nothing, and neither does one that nothing was seen to run.
+- These tests owe no id and no notice: their titles are their names. A document or an answer names one by its whole
+  title between backticks. `tests_list.py` lists them in a part of their own.
+- `run_tests.py`, the gas meter and the mutation run use the Solidity tests alone. Run the others with the project's own
+  command (`npx hardhat test`, `npm test`, `pytest`, `ape test`), and put that command beside the others in
+  `scripts/check.sh`, so that one command still says whether everything holds.
+
+A project whose tests are all in one of these languages needs no copy of them in Solidity. What is worth adding in
+Solidity is what the kit is for: the fuzz tests, the invariant campaigns, the hostile tokens and the gas ledger.
+
 **If your project uses Hardhat.** What carries over whole: the order of the steps, the entry-point map, the hostile
 tokens and receivers (they are plain Solidity contracts, so a Hardhat project can compile and deploy them), the ids
 and notices, the registry `data/roadmap/eips.json` with the ties file, the size and deploy-cost arithmetic, the
@@ -106,6 +147,11 @@ tests run one bytecode and the deployment ships another.
 
 ### The folders you end with
 
+These are the folders of a project that starts from nothing. A project that already keeps its tests in an order of its own
+keeps that order: each layer goes beside what it has, and
+`python3 <skill>/scripts/places.py . --new <kind> <Contract>` names the file
+([your-repository.md](../working/your-repository.md)). Every path in the steps below is read that way.
+
 ```
 foundry.toml                 step 0
 src/                         the contracts
@@ -116,14 +162,16 @@ test/base/                   the project's own fixture, helpers and oracles, bui
 test/<area>/<Topic>.t.sol    the suites, one folder per area of the app (steps 2 to 6)
 test/invariant/              the campaigns and their handlers (step 7)
 test/gas/                    the gas ledger (step 8)
-test/roadmap/                the fork layer and its ties.json (step 9)
+test/roadmap/                the fork layer (step 9)
 test/fork/                   the tests against a live chain (step 10)
 audit-poc/                   the temporary proofs that a bug exists, outside test/ (step 12)
+formal/                      a model of the contracts in a proof assistant, when the project has one (step 14)
 audit/TESTS-LIST.md          generated: the families of ids, the helpers, every test (step 3)
 audit/GAS-COSTS.md           its table is generated from the ledger's log (step 8)
 audit/ATTACK-MAP.md          the attacks that were tried, their tests and outcomes (steps 4 to 7)
 audit/mutants.json           the bugs to plant (`mutate.py --propose` writes the first); MUTATION.md, the results, is generated (step 11)
-scripts/check.sh             the gate (step 13)
+.forkproof/ties.json         which test answers which change of Ethereum (step 9)
+.forkproof/check.sh          the gate (step 13)
 ```
 
 ---
@@ -274,6 +322,10 @@ grep -rhoE 'function (test|testFuzz|invariant)_[A-Za-z0-9_]+' test \
   | grep -vE '_(coverage_)?[A-Z][A-Z0-9]*[0-9]+[a-z]?_'
 ```
 
+A project that had tests before keeps their names. `init.py` writes `"ids": { "test": "own" }` into `.forkproof/config.json` when
+fewer than half of them have that form: none then owes one, this step is done when the list exists, and a document cites a test
+by its name. `places.py . --names ids` goes over to ids, on the day the project wants them.
+
 ## Step 4. The hostile counterparts
 
 **Add.** Tokens and receivers that behave badly on a switch, aimed at every entry point that moves value or calls out.
@@ -402,7 +454,7 @@ on, tied to that change's row in the roadmap registry.
 **Why.** An immutable contract is written once and lives under every later fork. A change that breaks one of its
 assumptions is cheap to find before the deploy and cannot be repaired in the contract after it.
 
-**Files.** `test/roadmap/<Fork>.t.sol` and `test/roadmap/ties.json`, against the skill's registry
+**Files.** `test/roadmap/<Fork>.t.sol` and `.forkproof/ties.json`, against the skill's registry
 `data/roadmap/eips.json`. The kinds of test, the ids and the shape of the ties file are in
 [fork-layer.md](fork-layer.md).
 
@@ -486,13 +538,14 @@ not on its setup, and no other test of the suite is red.
 **Why.** Each step above holds a promise only while it is run. A layer that runs on its own profile and stands on
 nobody's list can be red for months without a reader.
 
-**Files.** `scripts/check.sh`, a CI job that runs it, and a `[profile.deep]` in `foundry.toml`. `init.py` writes the first,
-and with `--ci` the second (`.github/workflows/forkproof-gate.yml`); it never overwrites one that is there. The third is
+**Files.** `.forkproof/check.sh`, a CI job that runs it, and a `[profile.deep]` in `foundry.toml`. `init.py` writes the first,
+and with `--ci` the second (`.github/workflows/forkproof-gate.yml`). It never overwrites one that is there, and a project whose
+own script already runs the tests and compares the documents keeps that script as its gate. The third is
 yours to write: the deep campaigns run longer than the default ones (`runs = 1_000` and `depth = 500` are a start).
 
 ```bash
-bash scripts/check.sh              # every change
-bash scripts/check.sh --release    # before a release: also the deep runs, and nothing left to answer
+bash .forkproof/check.sh              # every change
+bash .forkproof/check.sh --release    # before a release: also the deep runs, and nothing left to answer
 ```
 
 The script runs every step, also after one that fails, and ends with the names of the steps that failed. It is your
@@ -518,24 +571,29 @@ a comment above a test also holds under the deep profile and keeps the run small
 One forge at a time in one build folder. Two people or two AI agents that build at the same moment read each other's
 half-written build: each works in a copy of the project.
 
-## Step 14. Optional: symbolic proofs and a formal layer
+## Step 14. Optional: proofs
 
-**Add.** For the few statements that must hold for every input and not only for the ones tried: a symbolic check, or a
-machine-checked proof.
+**Add.** For the few statements that must hold for every number and every caller, and not only for the ones a test tried: a symbolic
+check of the compiled code, or a model whose proofs a small program checks.
 
-**Why.** A fuzz test of 512 cases can miss the one input that breaks a packed word. A symbolic check that finishes
-covers every input, on the small functions a solver can handle.
+**Why.** A fuzz test of 512 cases can miss the one value that breaks a packed word or a rounding. A proof covers every value its
+statement speaks of, and nothing beyond that statement.
 
-**Files.** `test/math/<Topic>Symbolic.t.sol` with `check_<ID>_<property>` functions, each with a fuzz test of the same
-property that runs in `forge test`. For a formal layer: a folder of its own with the proofs, the vectors and a
-document of what is not proved.
+**Files.** Where the project keeps its proofs already: Forkproof finds them by what is in the files. For a project with none, a
+symbolic check stands with the other tests of its contract, as `check_<ID>_<property>` beside a test of the same id with values worked
+by hand, and a model gets one folder of its own with a document of what it supposes and what is not proved.
 
-Good subjects: packed layouts, id encodings, a multiply-divide with its rounding, a split that must never pay more
-than its total. Poor subjects: whole entry points with loops and outside calls. Both techniques, and the gaps each one
-leaves, are in [invariants.md](invariants.md).
+**How.** [proofs.md](proofs.md) is the whole standard: when a proof is worth its cost, which tool fits which question, the five checks
+of a layer, how a model is tied to the contract, and what may be said about it. One command shows what there is, and one runs it:
 
-**Done when.** Each check ran alone under a time cap, its verdict is written (proved, timed out, or a counterexample
-replayed on the real EVM), and the fuzz test of the same property is green.
+```bash
+python3 <skill>/scripts/proofs.py .            # what is proved, about what, what it rests on. Nothing runs
+python3 <skill>/scripts/proofs.py . --run      # run the layers whose tool is on this computer, and record what came out
+```
+
+**Done when.** Each statement was proved in a recorded run and nothing it rests on changed since, no part of it is taken as true
+without a document that says so, and each model is tied to the functions it was written from. A statement that timed out stays "not
+decided", with a fuzz test of the same property. A project with no proof is done without this step.
 
 ---
 
@@ -560,7 +618,7 @@ needed. The other words say which part of the step is needed, or what to add to 
 | 11 mutation testing | if it computes | the value-moving files | yes | the value-moving files | the callbacks and the value-moving files |
 | 12 findings | yes | yes | yes | yes | yes |
 | 13 the gate, the depth runs | the gate | yes | yes | yes | yes |
-| 14 symbolic, formal | optional | optional | optional: worth it for packed words and the core arithmetic | optional | optional |
+| 14 proofs | optional | optional | optional: worth it for packed words and the core arithmetic | optional | optional |
 
 An upgradeable app needs the same steps and one more test: upgrade a populated contract, and show every balance, every
 role and every exit equal before and after. An upgrade path does not replace step 9: until somebody makes the upgrade,

@@ -8,7 +8,7 @@
   python3 review.py [project] --report     print the review as Markdown and stop (what an agent reads first)
   python3 review.py [project] --report --only crops
                                            one section of the report: entries, checks, auditors, crops, forks,
-                                           gas, tests or docs
+                                           gas, tests, proofs or docs
   python3 review.py [project] --json       print everything the pages show, as JSON
   python3 review.py [project] --check      print one line per open point and exit 1 when a check fails
   python3 review.py [project] --left [N]   print what is left for the AI that runs the skill: every place to read with its
@@ -50,11 +50,12 @@ import checks  # noqa: E402
 import compiler  # noqa: E402
 import gas  # noqa: E402
 import left  # noqa: E402
+import proofs  # noqa: E402
 import roadmap  # noqa: E402
 import serve  # noqa: E402
 from _common import open_project  # noqa: E402
 
-SECTIONS = ("entries", "checks", "auditors", "crops", "forks", "gas", "tests", "docs")
+SECTIONS = ("entries", "checks", "auditors", "crops", "forks", "gas", "tests", "proofs", "docs")
 
 
 def _n(count, word):
@@ -437,7 +438,7 @@ def report(d, only=None):
     head += [f"- Read by {ix['how']} in {ix['buildSeconds']} s; {pr['kind']} project, sources in `{pr['src']}/`, tests in `{pr['test']}/`"
           + (f", commit {pr['commit']}" if pr.get("commit") else "") + ("" if not pr.get("dirty") else f", {len(pr['dirty'])} source files changed since"),
           f"- {_n(len(src_contracts), 'contract')}, {_n(len([f for f in fns.values() if f['where'] == 'src']), 'function')}, "
-          f"{_n(len(ix['entryPoints']), 'entry point')}, {_n(len(ix['tests']), 'test')}"
+          f"{_n(len(ix['entryPoints']), 'entry point')}, {p['summary']['told']}"
           + ("" if ix.get("testsOk", True) else " (THE TESTS DO NOT COMPILE: the contracts were read alone)"),
           "- " + roadmap.expiry_line(r)]
     # a folder of the source folder that is test code, or only named like it: said, never dropped in silence
@@ -629,7 +630,7 @@ def report(d, only=None):
 
     ps = p["summary"]
     L = S["tests"]
-    L += ["## Tests", "", f"{ps['tests']} tests. The plan generated from the entry points has {ps['items']} lines: {ps['held']} held, "
+    L += ["## Tests", "", f"{ps['told']}. The plan generated from the entry points has {ps['items']} lines: {ps['held']} held, "
           f"{ps['read']} to read, {ps['owed']} owed; no test was found to reach {ps['untested']} of {ps['entries']} entry points that change state.", "",
           "| Step of the framework | State | What the project shows |", "| --- | --- | --- |"]
     for st in p["ladder"]:
@@ -637,6 +638,8 @@ def report(d, only=None):
     L += ["", "The whole plan: `python3 <skill>/scripts/test_plan.py`.", ""]
     for m in settings_notes(pr):
         L += [f"Configuration: {m}.", ""]
+
+    S["proofs"] += ["## Proofs", ""] + proofs.lines(d["proofs"], 200 if only == "proofs" else 8)
 
     L = S["docs"]
     L += ["## Documents", ""]

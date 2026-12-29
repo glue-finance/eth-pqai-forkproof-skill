@@ -212,15 +212,17 @@ def _reports(read, made, must):
     must(f["reports"][0]["here"] == "name", "a report about a repository of the same name under another owner is taken for one about this one")
     a, f = read({**git, f"audits/{day}-jar-{FIRM.lower()}.pdf": paper(ours, locked=True)})
     must(f["reports"][0]["locked"] and not f["reports"][0]["commit"] and "encrypted" in json.dumps(a["lines"]), "a report that is encrypted is said to be read")
-    none = {"the lists of firms' questions": {"audit/external/one.md": f"# {FIRM}\n\nThis is not an audit by {FIRM}.\n", "audit/external/README.md": "# Lists\n", "audit/SECURITY.md": "# Security\n", "audit/FINDINGS.md": f"# Findings\n\nAudit of 2026-03-01 by {FIRM}\n",
-                                              "audit/SWEEP.md": "# Sweep\n"},
+    none = {"the lists of firms' questions": {".forkproof/firms/one.md": f"# {FIRM}\n\nThis is not an audit by {FIRM}.\n", ".forkproof/firms/README.md": "# Lists\n", ".forkproof/SWEEP.md": "# Sweep\n"},
+            "the same lists, where an older version wrote them": {"audit/external/one.md": f"# {FIRM}\n\nThis is not an audit by {FIRM}.\n", "audit/external/README.md": "# Lists\n", "audit/SECURITY.md": "# Security\n", "audit/FINDINGS.md": f"# Findings\n\nAudit of 2026-03-01 by {FIRM}\n",
+                                                                 "audit/SWEEP.md": "# Sweep\n"},
             "a firm's questions in another folder": {f"audits/{FIRM.lower()}-{day}.md": f"# Security review checklist of {FIRM}\n\nThese are its public questions.\n"},
             "a review by the team": {f"audits/{day}-review.md": "# Security review of Jar\n\nReviewed by: the team\n"}, "a review by an AI": {f"audits/{day}-review.md": "# Security review of Jar\n\nReviewed by: an AI agent\n"},
             "an offer": {f"audits/{day}-{FIRM.lower()}-proposal.pdf": paper(ours)}, "the project's own paper": {"docs/jar-whitepaper.pdf": paper(words="Jar")}}
     for what, more in none.items():
         a, f = read({**git, **more})
         must(not f["reports"] and a["answer"] == "unknown" and "No audit report by somebody outside the project was found" in a["text"], f"{what}: taken for an audit report")
-    must(read({**git, **none["the lists of firms' questions"]})[1]["lists"] == ["audit/external/one.md"], "the lists of firms' questions are not told from the other documents")
+    must(read({**git, **none["the lists of firms' questions"]})[1]["own"] == [], "a file of Forkproof's own folder is read where the reports are looked for")
+    must(read({**git, **none["the same lists, where an older version wrote them"]})[1]["lists"] == ["audit/external/one.md"], "the lists of firms' questions are not told from the other documents where an older version wrote them")
 
 
 def _audited(read, made, of, must):
@@ -228,7 +230,7 @@ def _audited(read, made, of, must):
     ledger = lambda text: {"audit/FINDINGS.md": text}
     git, day = {".git/config": remote("https://github.com/o/jar.git")}, "2026-03-01"
     report = lambda link="https://github.com/o/jar", **k: {f"audits/{day}-jar-{FIRM.lower()}.pdf": paper(link, **k)}
-    clean, full = ledger(OPEN + NONE + CLOSED), {"audit/SWEEP.md": sweep()}
+    clean, full = ledger(OPEN + NONE + CLOSED), {".forkproof/SWEEP.md": sweep()}
     entry = lambda title, severity, state="OPEN": f"### {title}\n\n**Severity.** {severity}\n\n**State.** {state}\n\n**What happens.** Somebody loses a coin.\n\n"
 
     def want(what, more, answer, *words, without=()):
@@ -244,9 +246,10 @@ def _audited(read, made, of, must):
     want("a ledger with nothing in it", {**ledger(OPEN + CLOSED), **full}, "unknown", "no sentence that says that none is open")
     # right: the ledger is clean and the audit's own list is answered to its end. It is said whose audit that is
     a = want("a finished audit of the project's own", {**clean, **full}, "yes", "The project’s own audit", "No finding is open", "No audit report by somebody outside")
-    must({x["file"] for x in a["lines"]} >= {"audit/FINDINGS.md", "audit/SWEEP.md"}, "a finished audit does not name the files it rests on")
+    must({x["file"] for x in a["lines"]} >= {"audit/FINDINGS.md", ".forkproof/SWEEP.md"}, "a finished audit does not name the files it rests on")
+    want("a finished audit whose list an older version wrote into audit/", {**clean, "audit/SWEEP.md": sweep()}, "yes", "The project’s own audit")
     # dangerous: the ledger says the same, and half of the list has no answer, or there is no list
-    want("a clean ledger with half of the list empty", {**clean, "audit/SWEEP.md": sweep(0.5)}, "partly", "is not finished", "no answer yet")
+    want("a clean ledger with half of the list empty", {**clean, ".forkproof/SWEEP.md": sweep(0.5)}, "partly", "is not finished", "no answer yet")
     want("a clean ledger and no list", clean, "partly", "is not finished")
     # right: a report that names this repository. Dangerous: another repository, another owner, a draft, a firm nobody knows, a firm's questions
     want("a report about this code", {**clean, **report()}, "yes", FIRM, "is not finished")
@@ -254,12 +257,12 @@ def _audited(read, made, of, must):
     want("a report about a repository of the same name under another owner", {**clean, **report("https://github.com/other/jar")}, "partly", "nothing in it that can be read here says that the code of this repository was read")
     want("a draft", {**clean, **report(words="DRAFT\nSecurity Review of the Jar contracts")}, "partly", "(a draft)")
     want("a report by a word that is no known firm", {**clean, f"audits/{day}-larkspur-reviews.pdf": paper("https://github.com/o/jar")}, "partly", "no firm Forkproof knows")
-    want("a firm's questions", {**clean, "audit/external/one.md": f"# {FIRM}\n\nThis is not an audit by {FIRM}.\n"}, "partly", "No audit report by somebody outside", without=(FIRM,))
+    want("a firm's questions", {**clean, ".forkproof/firms/one.md": f"# {FIRM}\n\nThis is not an audit by {FIRM}.\n"}, "partly", "No audit report by somebody outside", without=(FIRM,))
     # an open finding, whatever else is true
     for severity, answer in (("High", "no"), ("Critical", "no"), ("Medium", "partly"), ("Low", "partly")):
         a = want(f"an open finding of severity {severity}", {**ledger(OPEN + entry("F-3. A holder loses a coin", severity) + CLOSED), **full, **report()}, answer, "F-3", "A holder loses a coin")
         must(a["fixed"], "a written answer could raise the audit although a finding is open")
-    a = want("a row of the list that says that a finding is open", {**ledger(OPEN + NONE + CLOSED + "| F-4 | FIXED | A coin is counted once. |\n"), "audit/SWEEP.md": sweep(finding="F-4")}, "partly", "OPEN FINDING", "audit/SWEEP.md")
+    a = want("a row of the list that says that a finding is open", {**ledger(OPEN + NONE + CLOSED + "| F-4 | FIXED | A coin is counted once. |\n"), ".forkproof/SWEEP.md": sweep(finding="F-4")}, "partly", "OPEN FINDING", ".forkproof/SWEEP.md")
     must(a["fixed"], "a written answer could raise the audit although a row says that a finding is open")
     # a finding that was accepted is in the code still: named always, and a grave one never gives a yes
     for severity, answer in (("Critical", "partly"), ("High", "partly"), ("Low", "yes"), ("", "partly"), ("To be decided", "partly")):

@@ -1,0 +1,14 @@
+/* The page "Repository" (places.js): the map of where each kind of thing is. */
+.place .caption { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; } .place .caption svg { flex: none; color: var(--blue); }
+.place-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.place-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 5px 0; overflow-wrap: anywhere; } .place-list li + li { border-top: 1px solid var(--line); }
+.place-list .mono { font-size: 13px; } .place-how { margin: 10px 0 0; }
+.place-tests { padding: 4px 20px; }
+.place-kind { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(110px, .8fr) minmax(200px, 1.6fr) minmax(190px, 1.4fr); gap: 8px 22px; align-items: start; padding: 16px 0; } .place-kind + .place-kind { border-top: 1px solid var(--line); }
+.place-kind small { display: block; margin-top: 3px; } .place-kind .place-list { margin: 0; } .place-kind .place-list li { padding: 0 0 4px; border: 0; }
+.place-kind .mono { overflow-wrap: anywhere; }
+.place-kind > div:nth-child(2) { display: flex; align-items: center; gap: 10px; } .place-kind .b-track { flex: 1; min-width: 50px; } .place-n { font: 600 13px var(--mono); }
+.place-cards { columns: 2 400px; column-gap: 16px; } .place-cards .card { break-inside: avoid; margin-bottom: 16px; }
+.place-homes td { vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .place-kind { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 640px) { .place-kind { grid-template-columns: minmax(0, 1fr); } }

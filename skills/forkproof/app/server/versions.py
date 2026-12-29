@@ -53,13 +53,16 @@ def stands(x):
 def of_project(project):
     """{"version", "stamped", "at", "history", "setUp"}: the version a project's files are in step with.
 
-    `setUp` is False for a folder the skill never set up (no `.forkproof/config.json`): it has no version at all."""
+    `setUp` is False for a folder the skill never set up: it has no version at all. There `.forkproof/config.json` is missing, or
+    says so itself, because `places.py` wrote it first (`"setUp": false`)."""
     data = project._read_json(os.path.join(project.root, STAMP))
     version = data.get("forkproof") if isinstance(data, dict) else None
     if isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version):
         history = [h for h in data.get("history", []) if isinstance(h, dict) and isinstance(h.get("forkproof"), str)] if isinstance(data.get("history"), list) else []
         return {"version": version, "stamped": True, "at": str(data.get("at", ""))[:10], "history": history[-20:], "setUp": True}
-    set_up = os.path.isfile(os.path.join(project.root, ".forkproof", "config.json"))
+    config = os.path.join(project.root, ".forkproof", "config.json")
+    said = project._read_json(config)
+    set_up = os.path.isfile(config) and not (isinstance(said, dict) and said.get("setUp") is False)
     return {"version": FIRST if set_up else None, "stamped": False, "at": "", "history": [], "setUp": set_up}
 
 

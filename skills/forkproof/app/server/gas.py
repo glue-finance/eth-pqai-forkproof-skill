@@ -37,9 +37,7 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOW = os.path.join(os.path.dirname(HERE), "knowledge", "gas.json")
-FOLDER = os.path.join("audit", "gas")
 MIXES = os.path.join(".forkproof", "gas.json")
-TABLE = os.path.join("audit", "GAS-COSTS.md")
 LINE = re.compile(r"GAS\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)\|(\d+)\|(\d+)(?:\|(\d+)\|(\d+)\|(\d+)\|(\d+))?(?:\|(landed|refused)\b)?")
 SLOT = re.compile(r"^\s*\+ (\S+) (0x[0-9a-fA-F]{1,64})\s*$")      # a storage slot the call of the line above created, and where
 FIT = re.compile(r"GASCAP\|([^|\n]+)\|([^|\n]*)\|(\d+)\|(\d+)")
@@ -103,18 +101,19 @@ def main_ledger(project):
     """(the text of the project's main ledger, the shape of its rows): the log it names itself, with its word and columns,
     else audit/gas/ledger.txt in the standard's own shape (None)."""
     mine = own(project)
-    return (_read(os.path.join(project.root, mine[0])), mine[1:]) if mine else (_read(os.path.join(project.root, FOLDER, "ledger.txt")), None)
+    return (_read(os.path.join(project.root, mine[0])), mine[1:]) if mine else (_read(os.path.join(project.root, project.doc("gasFolder"), "ledger.txt")), None)
 
 
 def files(project):
     """The gas records of a project, as paths from its root."""
-    base, mine = os.path.join(project.root, FOLDER), own(project)
-    return ([os.path.join(FOLDER, n) for n in sorted(os.listdir(base)) if re.match(r"(ledger[-\w]*\.txt|(functions|measured)\.json)$", n)] if os.path.isdir(base) else []) + ([mine[0]] if mine else [])
+    folder, mine = project.doc("gasFolder"), own(project)
+    base = os.path.join(project.root, folder)
+    return ([os.path.join(folder, n) for n in sorted(os.listdir(base)) if re.match(r"(ledger[-\w]*\.txt|(functions|measured)\.json)$", n)] if os.path.isdir(base) else []) + ([mine[0]] if mine else [])
 
 
 def stamp(project):
     t = 0.0
-    for p in [KNOW, os.path.join(project.root, MIXES), os.path.join(project.root, TABLE), os.path.join(project.root, FOLDER)] + [os.path.join(project.root, f) for f in files(project)]:
+    for p in [KNOW, os.path.join(project.root, MIXES), os.path.join(project.root, project.doc("gasCosts")), os.path.join(project.root, project.doc("gasFolder"))] + [os.path.join(project.root, f) for f in files(project)]:
         try:
             t = max(t, os.path.getmtime(p))
         except OSError:
@@ -269,7 +268,7 @@ def missing(project, index=None):
 def rules_of(project, rows):
     """The rules the main ledger was measured under: what gas_table.py wrote down, else what the figures show (only
     Glamsterdam's rules have state gas)."""
-    noted = [k for k, v in (_json(os.path.join(project.root, FOLDER, "measured.json")).get("ledger") or {}).items() if isinstance(v, dict) and not v.get("other")]
+    noted = [k for k, v in (_json(os.path.join(project.root, project.doc("gasFolder"), "measured.json")).get("ledger") or {}).items() if isinstance(v, dict) and not v.get("other")]
     return noted[0] if len(noted) == 1 else RULES if any(r["state"] for r in rows) else "older"
 
 
@@ -280,7 +279,7 @@ def measured_under(project):
     if not rows:
         return ""
     under = rules_of(project, rows)
-    return RULES if under in OLDER | {"older"} and os.path.exists(os.path.join(project.root, FOLDER, f"ledger-{RULES}.txt")) else under
+    return RULES if under in OLDER | {"older"} and os.path.exists(os.path.join(project.root, project.doc("gasFolder"), f"ledger-{RULES}.txt")) else under
 
 
 def belongs(what, f):
@@ -618,7 +617,7 @@ def middle(values):
 def shown(project):
     """({rules: rows} of the ledger the page shows, the rows of the project's main ledger). Without any ledger the rows
     come from the tables of audit/GAS-COSTS.md, and the project's main ledger is empty."""
-    base = os.path.join(project.root, FOLDER)
+    base = os.path.join(project.root, project.doc("gasFolder"))
     main, sets = ledger(*main_ledger(project)), {}
     named = ledger(_read(os.path.join(base, f"ledger-{RULES}.txt")))
     if main and rules_of(project, main) not in OLDER | {"older"}:       # Glamsterdam's, or a later fork's the engine already runs
@@ -626,7 +625,7 @@ def shown(project):
     elif named:
         sets[RULES] = named
     elif not main:                                                      # no ledger at all: the document may hold one
-        rows = table(_read(os.path.join(project.root, TABLE)))
+        rows = table(_read(os.path.join(project.root, project.doc("gasCosts"))))
         if any(r["state"] for r in rows):                               # only Glamsterdam's rules have state gas
             sets[RULES] = rows
     return sets, main
@@ -634,7 +633,7 @@ def shown(project):
 
 def run(index, project, roadmap=None, checks=None):
     know = json.loads(_read(KNOW))
-    base = os.path.join(project.root, FOLDER)
+    base = os.path.join(project.root, project.doc("gasFolder"))
     sets, main = shown(project)
     old_rules = bool(main) and not sets                         # there is a ledger, and it is of the rules before Glamsterdam
     report, stamps, now = {k: v for k, v in _json(os.path.join(base, "functions.json")).get("rules", {}).items() if k == RULES}, _json(os.path.join(base, "measured.json")), code_hash(project)
@@ -715,7 +714,7 @@ def run(index, project, roadmap=None, checks=None):
     return {"landmarks": {**{k: v for k, v in know["landmarks"].items() if k != "list"}, "list": list(marks.values())}, "rules": know["rules"], "moves": know["moves"],
             "functions": out, "reads": reads, "foreign": [{**x, "rows": [shows(r) for r in x["rows"]]} for x in at["foreign"]], "unsure": [{**u, "row": shows(u["row"])} for u in at["unsure"]], "others": others, "series": lengths, "when": when, "fits": fits, "code": now,
             "quality": grade(know["quality"], mix, rows, doors, marks["swap"][RULES]["paid"], {i for i, x in said["functions"].items() if x.get("often") == "again"}), "sets": sorted(sets), "reports": sorted(report), "oldRules": old_rules,
-            "readFrom": TABLE.replace(os.sep, "/") if sets and not main and not _read(os.path.join(base, f"ledger-{RULES}.txt")) else "", "mixes": mix,
+            "readFrom": project.doc("gasCosts") if sets and not main and not _read(os.path.join(base, f"ledger-{RULES}.txt")) else "", "mixes": mix,
             "habits": habits(index, doors, sets, when, others, checks, {"at": at, "series": lengths, "evidence": said["evidence"], "inside": len(out) - len(doors), "ownLog": bool(own(project)), "rows": rows})}
 
 

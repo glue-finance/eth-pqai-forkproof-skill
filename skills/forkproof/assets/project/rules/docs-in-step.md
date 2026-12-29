@@ -12,8 +12,17 @@ python3 <skill>/scripts/check_docs.py        # must exit 0: no OUT OF DATE line.
 python3 <skill>/scripts/review.py --check    # no FAIL line without a written answer
 ```
 
-`<skill>` is the folder of the forkproof skill. `bash scripts/check.sh` runs both after the build, the tests and the other
-checks: it is the gate a change passes before it lands.
+`<skill>` is the folder of the forkproof skill. The gate, `bash .forkproof/check.sh`, runs both after the build, the tests and the
+other checks: a change passes it before it lands. A project that has a gate of its own keeps it: `.forkproof/places.json` names it.
+
+## Where things are
+
+The repository keeps its own order. `.forkproof/places.json` says where the contracts, each kind of test and each document are in
+this one, and the paths below are the usual ones: read `audit/SECURITY.md` as the threat model, wherever this project keeps it.
+
+- **A new test goes beside the ones that exist:** `python3 <skill>/scripts/places.py --new unit <Contract>` prints the file.
+- **Nothing is written twice.** No contract, test or document is copied into another folder, `.forkproof/` included.
+- **A folder or a document moved?** `places.py --follow` writes the new path into the settings, `places.py --write` renews the map.
 
 ## One entry point at a time
 
@@ -21,8 +30,8 @@ An entry point is finished before the next one is started. It is finished when i
 
 1. its promise in one sentence, the `@notice`, and the code that keeps it;
 2. the tests of that promise;
-3. its gas: a test in `test/gas/` that prints its row, then `gas_table.py`;
-4. an answer in `test/roadmap/ties.json` to each scheduled change of Ethereum that touches it: `roadmap_ties.py` lists them.
+3. its gas: a test beside the project's gas tests that prints its row, then `gas_table.py`;
+4. an answer in `.forkproof/ties.json` to each scheduled change of Ethereum that touches it: `roadmap_ties.py` lists them.
 
 When what it does changes, the four are looked at again.
 
@@ -38,7 +47,7 @@ When what it does changes, the four are looked at again.
 | a new external call, role, signature, feed or step somebody must press | `audit/DEPENDENCIES.md`, with the name of the project behind a new external contract; and `.forkproof/dependencies.json` for what no contract shows |
 | a call the compiler cannot see (a callback, a self-call, a fallback route) | a line of `.forkproof/runtime-edges.json` |
 | gas on a path users run, or a contract's size | `audit/GAS-COSTS.md`: run `gas_table.py`. Every figure is measured under Glamsterdam's rules |
-| anything a coming fork of Ethereum touches (gas, calls that fail, storage, time, the caller, signatures) | `audit/FORK-EXPOSURE.md`, and `test/roadmap/ties.json` |
+| anything a coming fork of Ethereum touches (gas, calls that fail, storage, time, the caller, signatures) | `audit/FORK-EXPOSURE.md`, and `.forkproof/ties.json` |
 | an attack that was tried, also one that failed | a row of `audit/ATTACK-MAP.md` with its tests and its outcome |
 | a finding opened or closed | `audit/FINDINGS.md`, with its two tests |
 | a use of a function, an error, an event or a constant removed | the declaration too, when nothing else uses it: `check_dead_code.py` names it |
@@ -56,7 +65,9 @@ When what it does changes, the four are looked at again.
 
 ## Every test
 
-- Name: `test_<ID>_<whatItPromises>()`; `testFuzz_<ID>_…`, `invariant_<ID>_…`, `test_coverage_<ID>_…`.
+- Name: `test_<ID>_<whatItPromises>()`; `testFuzz_<ID>_…`, `invariant_<ID>_…`, `test_coverage_<ID>_…`. When
+  `.forkproof/config.json` says `"ids": { "test": "own" }`, the tests keep this project's own names: name a new one as its
+  neighbours are named, and rename none.
 - Notice: `/// @notice <ID>: <the promise, in one sentence>.` The whole promise stands on the first line.
 - Assert a typed error with its selector, never a bare `vm.expectRevert()`.
 - A fuzz test and an invariant each have a control that shows the test can fail.

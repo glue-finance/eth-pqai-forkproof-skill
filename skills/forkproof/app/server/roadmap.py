@@ -7,7 +7,7 @@ What is read:
   <skill>/references/forks/roadmap.md           the dated snapshot of each upgrade, and what does not change
   <skill>/references/forks/forkproof-rules.md   the fifteen rules (Rule, Why, Smell, Instead)
   <skill>/app/knowledge/mechanisms.json         the upgrades in order, and the mechanisms that tie a row to code
-  <project>/test/roadmap/ties.json              the project's own answers: which of its tests answers which row
+  <project>/.forkproof/ties.json                the project's own answers: which of its tests answers which row
   <project>/<its own registry>                  a project that follows the roadmap itself names its registry in
                                                 .forkproof/config.json (`"registry": "test/fixtures/roadmap/eips.json"`):
                                                 the same rows, read in place of the skill's, and a row may name the
@@ -30,6 +30,7 @@ import json
 import os
 import re
 
+import scripted
 from depend import AMM_FNS, ORACLE_FNS
 from indexer import strip_comments
 
@@ -86,8 +87,10 @@ def stamp(project):
 
 
 def ties_path(project):
-    cfg = project._read_json(os.path.join(project.root, ".forkproof", "config.json")) or {}
-    return os.path.join(project.root, cfg.get("ties", os.path.join(project.test or "test", "roadmap", "ties.json")))
+    """The project's answers: where the settings say, else beside its roadmap tests when the file is there (a project set up before 1.5.0),
+    else in Forkproof's own folder."""
+    said, old = project._within(project.config.get("ties")), os.path.join(project.test or "test", "roadmap", "ties.json")
+    return os.path.join(project.root, said or (old if os.path.isfile(os.path.join(project.root, old)) else os.path.join(".forkproof", "ties.json")))
 
 
 def _read(path):
@@ -366,7 +369,7 @@ def run(index, project, docs=None, hits=None, measured=None):
     ties = ties_doc.get("rows", {})
     mech_ties = ties_doc.get("mechanisms", {})
     test_ids = {}
-    for t in index.get("tests", []):
+    for t in index.get("tests", []) + scripted.names(index):
         if t.get("id"):
             test_ids.setdefault(t["id"], []).append(t)
         test_ids.setdefault(t["name"], []).append(t)

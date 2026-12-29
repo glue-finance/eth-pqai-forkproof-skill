@@ -14,7 +14,7 @@ What --apply brings to the newest version, and only when it is byte for byte wha
 
   this repository, when the skill runs from a clone of it (git merge --ff-only: never over your own commits)
   the copies in ~/.agents/skills, ~/.claude/skills, ~/.codex/skills, ~/.cursor/skills and ~/.gemini/skills
-  with --project: its .claude/rules/fp-*.md and its test kit
+  with --project: its .claude/rules/fp-*.md and the parts of the test kit it has, in the folder it keeps them
 
 A copy inside `node_modules` is npm's, and one inside Claude Code's plugins is Claude Code's: the command says how to
 renew those. A copy or a file that somebody changed is named and left as it is. A copy that is replaced is moved to the system's
@@ -256,12 +256,10 @@ def put_copy(repo, commit, place):
 def of_project(repo, tip, project):
     """[(file in the project, its path in the skill, state)] for the rules and the test kit the skill copied there.
     States: `same`, `older` (nobody changed it), `changed` (somebody did), `missing` (new in the skill)."""
-    try:
-        with open(os.path.join(project, "." + NAME, "config.json"), encoding="utf-8") as fh:
-            test = json.load(fh).get("test") or "test"
-    except (OSError, ValueError, AttributeError):
-        test = "test"
-    pairs = ((RULES, os.path.join(".claude", "rules"), "fp-"), (KIT, os.path.join(test, "kit"), ""))
+    sys.path.insert(0, os.path.join(SKILL, "app", "server"))
+    import compiler
+    import places
+    pairs = ((RULES, os.path.join(".claude", "rules"), "fp-"), (KIT, places.kit_at(compiler.Project(project)) or os.path.join("test", "kit"), ""))
     ever = {}
     for commit in repo.history(tip):
         for path, sha in repo.tree(commit).items():
@@ -273,8 +271,12 @@ def of_project(repo, tip, project):
         there = lambda p: os.path.join(folder, prefix + p[len(start):])
         if not any(os.path.isfile(os.path.join(project, there(p))) for p in mine):
             continue                                            # this project was set up without that part
+        # of the kit a project has the parts it uses: a part that is not there is named only when one that is there needs it
+        needs = {m for p in mine if start == KIT and os.path.isfile(os.path.join(project, there(p))) for m in re.findall(r'"\./(\w+\.sol)"', repo.text(tip, p) or "")}
         for p in mine:
             full = os.path.join(project, there(p))
+            if start == KIT and not os.path.isfile(full) and os.path.basename(p) not in needs:
+                continue
             sha = blob(full) if os.path.isfile(full) else None
             out.append((there(p), p, "missing" if sha is None else "same" if sha == now[p] else "older" if sha in ever.get(p, ()) else "changed"))
     return out
@@ -383,7 +385,7 @@ def run(skill, source=None, apply=False, project=None, since=None, home=None, sa
                     done["left"].append(file)
                     L.append(f"changed   {file} (in the project): somebody changed it, so it stays as it is. The skill's own is {path}")
                 elif state == "missing":
-                    L.append(f"missing   {file} (in the project): `init.py` writes it")
+                    L.append(f"missing   {file} (in the project): `init.py{' --kit ' + os.path.basename(path)[:-4] if path.startswith(KIT) else ''}` writes it")
         if L:
             say("## Copies" + (" and project files" if project else ""))
             say("")

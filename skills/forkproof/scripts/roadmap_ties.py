@@ -8,7 +8,7 @@
 The registry of changes is data/roadmap/eips.json of the skill (its date is printed first: a level or a date may have
 moved since). A project that follows the roadmap itself names its own registry in .forkproof/config.json
 (`"registry": "test/fixtures/roadmap/eips.json"`): the same rows, and a row that names its tests (`tests`, `existing`)
-is tied by them, with no entry in the ties file. The answers are the project's own file test/roadmap/ties.json:
+is tied by them, with no entry in the ties file. The answers are the project's own file .forkproof/ties.json:
 
   {"rows": {"Glamsterdam|8037": {"tests": ["VR1"], "note": "one sentence: what the code relies on"}},
    "mechanisms": {"signatures": {"tests": [], "note": "the app verifies no signature"}}}

@@ -5,7 +5,9 @@ What a run does. It looks which test contracts have no up-to-date result, builds
 `forge build`, and runs those contracts in parts of about a hundred tests, one `forge test --json -vvvv` after the other. A
 large contract is cut into several parts; its invariants stay together, because forge runs them as one campaign. What a
 part printed goes to a temporary file outside the project and is deleted once it is read. The result of a contract is
-kept when all of its parts ran and no file it rests on changed meanwhile.
+kept when all of its parts ran and no file it rests on changed meanwhile. What its tests were seen loading by name is compared
+with what the source shows (rests.py, `missed`). A result an earlier version kept, and that is still of today, is written down
+again as this version counts, with no test run for it.
 
 What it may touch. It runs the project's own tests, which is the project's own code. They run under the default profile, with
 none of the shell's `FOUNDRY_` settings, without `ffi` and with every file permission of the build configuration reduced
@@ -31,8 +33,10 @@ import tempfile
 import threading
 import time
 
+import loads
 import seen
 
+UNREAD = "kept by another version of Forkproof, which reads a run in another way, so it is not used"
 PART = 100                                      # tests in one call of forge: their traces are held in memory together
 SAVE = 60                                       # seconds between two writes of the kept file during a long run
 SEED = "0x1"                                    # the fuzz tests get the same inputs every time, unless the project fixes its own seed
@@ -175,8 +179,7 @@ class Lock:
 # ── how forge is started ─────────────────────────────────────────────────────────────────────────────────────────────
 def settings(shell=None):
     """The environment forge runs in: the shell's own, without its settings for forge. An address of a live chain stays."""
-    env = {k: v for k, v in (os.environ if shell is None else shell).items()
-           if not k.startswith(("FOUNDRY_", "DAPP_", "FORGE_")) or "RPC" in k or k == "FOUNDRY_DIR"}
+    env = {k: v for k, v in (os.environ if shell is None else shell).items() if not k.startswith(loads.OWN) or "RPC" in k or k == "FOUNDRY_DIR"}
     return dict(env, FORGE_SNAPSHOT_CHECK="false", FORGE_SNAPSHOT_EMIT="false", FORGE_SUPPRESS_SUCCESSFUL_TRACES="false", NO_COLOR="1")
 
 
@@ -263,11 +266,15 @@ class Run:
 
     # ── what is to do ──
     def plan(self, index, every=False, only=(), size=PART):
-        """(the kept results, the test contracts to run, their parts). `every`: also those whose result is up to date."""
+        """(the kept results, the test contracts to run, their parts). `every`: also those whose result is up to date. Beside the
+        results stand, for the whole project whatever `only` names: `all`, how many test contracts there are; `current`, how many
+        have an up-to-date result; `older`, how many of these were kept under the hash of an earlier version, and are to be written
+        down under the new one; `why`, for each contract to run, why its result is out of date; and `unsure`, {test file: the lines
+        that load something by a name that could not be read}: such a file rests on everything a test can load."""
         if self.project.kind != "foundry":
             raise Refused("The tests are run with forge, and this is not a Foundry project.")
         if not index.get("testsOk") or not index.get("tests"):
-            raise Refused("There is no test to run." if index.get("testsOk") else "The tests do not compile, so none can run. The compiler's first words: " + str((index.get("testErrors") or [""])[0])[:300])
+            raise Refused(("There is no test in Solidity to run." + (" Its other tests are run with the project's own command." if (index.get("scripted") or {}).get("tests") else "")) if index.get("testsOk") else "The tests do not compile, so none can run. The compiler's first words: " + str((index.get("testErrors") or [""])[0])[:300])
         fns, all_, kept, rests = index["functions"], seen.suites(index), seen.load(self.project), seen.Rests(self.project, index)
         names = {k: [fns[str(i)]["name"] for i in ids] for k, ids in all_.items()}
         if only:
@@ -275,9 +282,33 @@ class Run:
             lost = [o for o in only if not any(o in (k, k.rsplit(":", 1)[1]) for k in all_)]
             if lost:
                 raise Refused(f"There is no test contract named {', '.join(lost)}.")
-        todo = [k for k in all_ if every or (kept["contracts"].get(k) or {}).get("hash") != rests.of(k.rsplit(":", 1)[0])]
+        unread = bool(kept.get("older"))
         kept["contracts"] = {k: c for k, c in kept["contracts"].items() if k in names}
+        file = lambda k: k.rsplit(":", 1)[0]
+        today = {k for k, c in kept["contracts"].items() if rests.current(file(k), c)}
+        older = [k for k in today if not kept["contracts"][k]["hash"].startswith(seen.rests.FORMULA)]
+        for k in older:
+            kept["contracts"][k].update(hash=rests.of(file(k)), rests=rests.short(file(k)))
+        todo = [k for k in all_ if every or k not in today]
+        kept.update(all=len(names), current=len(today), older=len(older), why={k: UNREAD if unread else rests.why(file(k), kept["contracts"].get(k)) for k in todo},
+                    unsure={f: rests.where(f) for f in sorted({file(k) for k in names}) if rests.where(f)})
+        for k in sorted(today):
+            for cheat, name in kept["contracts"][k].get("more", []):
+                kept["unsure"].setdefault(file(k), []).append(f"{file(k)}: a run saw it load `{name[:200] or cheat}`")
         return kept, todo, parts_of(todo, names, size)
+
+    def renew(self, index):
+        """Write the results an earlier version kept, and that are of today, under the hash of this one. No test runs. Returns how
+        many there were."""
+        lock = Lock(self.project)
+        lock.take()
+        try:
+            kept = self.plan(index)[0]
+            if kept["older"]:
+                seen.save(self.project, kept)
+            return kept["older"]
+        finally:
+            lock.leave()
 
     # ── start, stop ──
     def start(self, index, **how):
@@ -338,6 +369,8 @@ class Run:
                 return json.loads(got.stdout[got.stdout.index("{"):])
             except (OSError, ValueError, subprocess.SubprocessError):
                 raise Refused("forge could not read the build configuration (`forge config --json` gave no answer).")
+        # the build folder is the one the project's own file names, and a test that asks for it is told: so what such a test reads is known
+        env = dict(env, FOUNDRY_OUT=self.project.profile.get("out") or self.project.out)
         own = config(env)
         if risky(own):
             path = os.path.join(folder, "foundry.toml")
@@ -357,6 +390,9 @@ class Run:
         folder = tempfile.mkdtemp(prefix="forkproof-run-")
         try:
             if todo:
+                began, file = seen.Rests(self.project, index), lambda k: k.rsplit(":", 1)[0]
+                was = {k: began.of(file(k)) for k in todo}      # the files as they are before forge reads them
+                began.items(file(todo[0]), [["ffi", ""]])       # and everything, for a test that loads more than its source shows
                 env, taken = self._configured(settings(), folder)
                 self._say("building the project (forge build)" + (f". Its configuration lets a test {' and '.join(taken)}: not here" if taken else ""), state="building", without=taken)
                 out = os.path.join(folder, "out.json")
@@ -366,7 +402,7 @@ class Run:
                 reader = seen.Reader(index, seen.Code(self.project, index))
                 version = _ask("forge", "--version")
                 kept["forge"] = (re.search(r"\d+\.\d+\.\d+\S*", version.stdout if version else "") or [""])[0]
-                began, saved, half = seen.Rests(self.project, index), time.time(), {}
+                saved, half = time.time(), {}
                 left = {k: sum(1 for p in parts if k in p["contracts"]) for k in todo}
                 for n, part in enumerate(parts):
                     if self.stopping:
@@ -388,15 +424,18 @@ class Run:
                         continue
                     now = seen.Rests(self.project, index)       # the files again: a result of code that changed while it ran is nobody's
                     for key in part["contracts"]:
-                        got = half.setdefault(key, {"hash": began.of(key.rsplit(":", 1)[0]), "at": time.strftime("%Y-%m-%d"), "seconds": 0, "tests": {}, "edges": []})
+                        got = half.setdefault(key, {"hash": was[key], "at": time.strftime("%Y-%m-%d"), "seconds": 0, "tests": {}, "edges": []})
                         tests, edges = rows.get(key, ({}, []))
                         got["tests"].update(tests)
                         got["edges"] += edges
                         got["seconds"] = round(got["seconds"] + (time.time() - t0) * len(tests) / max(1, sum(len(t) for t, _ in rows.values())), 1)
                         left[key] -= 1
                         if not left[key]:
-                            if got["hash"] and now.of(key.rsplit(":", 1)[0]) == got["hash"]:
-                                got["edges"] = seen.hashed(index, got["edges"])
+                            more = began.missed(file(key), reader.loaded.get(key))
+                            if got["hash"] and now.of(file(key), more) == began.of(file(key), more):
+                                got.update(hash=began.of(file(key), more), rests=began.short(file(key), more), edges=seen.hashed(index, got["edges"]))
+                                if more:
+                                    got["more"] = more
                                 kept["contracts"][key] = got
                                 new += 1
                             else:
@@ -415,6 +454,8 @@ class Run:
             try:
                 if new:
                     end["edges"], end["kept"] = self._save(index, kept), kept["at"]
+                elif kept["older"]:
+                    seen.save(self.project, kept)
             except OSError as e:
                 end = {"state": "failed", "error": f"What the tests ran could not be written: {e}"}
             lock.leave()

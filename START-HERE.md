@@ -13,7 +13,8 @@ missing part by its line numbers before you go on (this page ends with "What to 
 Two names are used in every command:
 
 - `<skill>` is the folder `skills/forkproof/` beside this file.
-- `<project>` is the folder of the person's own app. The contracts, the tests and the audit documents go there. Never
+- `<project>` is the folder of the person's own app. Its contracts, tests and documents are there, in the order its people
+  gave them, and they stay there: you read them in place, and add to them in place. Never move or copy them, and never
   write them into this repository. `examples/vault/` is a sample to look at: it is never the project.
 
 ## Step 1. Check that the tools work here
@@ -143,9 +144,9 @@ their project.
 5. **Write one entry point at a time, and finish it before the next one.** It is finished when it has all of these:
    - what it promises, in one sentence (its `@notice`), then the code;
    - the tests of that promise, by [`rules.md`](skills/forkproof/references/testing/rules.md);
-   - its gas: a test in `test/gas/` that prints its row, then `python3 <skill>/scripts/gas_table.py <project>`;
+   - its gas: a gas test that prints its row (`test/gas/` in a new project), then `python3 <skill>/scripts/gas_table.py <project>`;
    - an answer to each scheduled change of Ethereum that touches it: `python3 <skill>/scripts/roadmap_ties.py <project>`
-     lists them, and `test/roadmap/ties.json` holds the answers.
+     lists them, and `.forkproof/ties.json` holds the answers.
 
    Then run [the loop](#the-loop-after-every-change). This is what keeps the pages of the review app true while you
    build: the person sees each function arrive with its description, its tests, its gas and the contracts' expiry date.
@@ -172,6 +173,10 @@ their project.
 
    It prints every entry point and who may call it, the audit checks that fired, what the app depends on, the coming
    fork changes that touch it, and where its tests stand.
+
+   Then see how the repository is organised: `python3 <skill>/scripts/places.py <project>` prints where the contracts,
+   each kind of test, the proofs and the documents are, and where a new one goes. That order is theirs. Work in it, and move
+   nothing. Tests are read in Solidity, JavaScript, TypeScript and Python: look for one in all of them before you write another.
 2. **Their project is in the review app** since
    [step 4](#step-4-put-their-project-in-the-review-app-in-place-of-the-example): give them the address.
 3. **Now read the source yourself.** The scan finds patterns; it does not know what the app is meant to do. A mark that
@@ -188,10 +193,15 @@ their project.
 6. **Set the project up** when tests or an audit will be written:
 
    ```bash
-   python3 <skill>/scripts/init.py <project> --dry-run      # say what it adds
+   python3 <skill>/scripts/init.py <project> --dry-run      # say what it adds, and what it leaves alone
    python3 <skill>/scripts/init.py <project>
-   forge install foundry-rs/forge-std                       # in <project>, when it has no lib/forge-std: the kit needs it
+   forge install foundry-rs/forge-std                       # in <project>, when it has no lib/forge-std and no test yet
    ```
+
+   It changes no file that is there. Its own files go into `.forkproof/`. It writes an audit document only when the project
+   has none for that purpose: `--documents docs/audit` chooses the folder, and a line `NOTE` names a file of theirs that may
+   already be one. Read that file, then say which it is with `places.py --use` or `places.py --apart`. Tests they have stay
+   where they are, and the test kit is not added to them. A new test goes into the file `test_plan.py --next` names.
 
    Outside a git repository add `--no-git` to the last command. The audit documents are filled from the contracts: the
    entry points, who may call each, what the app depends on. Read each row against the code and correct it. What says
@@ -208,7 +218,7 @@ An audit here is work that leaves a record another auditor can check. Follow
 [`method.md`](skills/forkproof/references/audit/method.md); these are the commands it uses, in order:
 
 ```bash
-python3 <skill>/scripts/auditors.py <project> --start      # audit/SWEEP.md, and one file for each of twelve audit firms' public lists
+python3 <skill>/scripts/auditors.py <project> --start      # .forkproof/SWEEP.md, and one file for each of twelve audit firms' public lists
 python3 <skill>/scripts/auditors.py <project> --next 10    # the next rows: what must hold, what to try, where to read about it
 python3 <skill>/scripts/mutate.py <project> --propose      # the first bugs to plant, read off the contracts
 python3 <skill>/scripts/mutate.py <project>                # plants each one in a copy, and says which test noticed
@@ -225,7 +235,7 @@ Answer it, and set nothing up. Read the one reference the route table of `SKILL.
 only the section that matters:
 
 ```bash
-python3 <skill>/scripts/review.py <project> --report --only crops     # or: checks, auditors, forks, gas, entries, tests, docs
+python3 <skill>/scripts/review.py <project> --report --only crops     # or: checks, auditors, forks, gas, entries, tests, proofs, docs
 ```
 
 A fact about a future fork is given with how firm it is and the date it was checked.
@@ -255,7 +265,7 @@ python3 <skill>/scripts/tests_list.py <project>           # writes the list of t
 python3 <skill>/scripts/check_docs.py <project>           # exits 0: no document is out of date
 ```
 
-`bash scripts/check.sh` in `<project>` runs all of this after a clean build, with the sizes, the code nobody uses and the
+`bash .forkproof/check.sh` in `<project>` runs all of this after a clean build, with the sizes, the code nobody uses and the
 gas table. Run it before you call a change done. It is slower than the four lines above, so use those while you work, and
 never start two builds of one project at the same time.
 
@@ -312,12 +322,12 @@ Everything here is true, or the person knows which line is not:
       can do when each part stops.
 - [ ] The audit of [`method.md`](skills/forkproof/references/audit/method.md) was done, and no finding is open. Each
       accepted finding is in the ledger with its severity and the person's reason, and the person has seen the list.
-- [ ] `auditors.py --strict` exits 0: every class of `audit/SWEEP.md` has its verdict, and so has every row of the audit firms' lists that
+- [ ] `auditors.py --strict` exits 0: every class of `.forkproof/SWEEP.md` has its verdict, and so has every row of the audit firms' lists that
       were started. Somebody read the test each row names; none of these firms audited the project.
 - [ ] `claims_map.py --strict` exits 0: each promise the comments make names the test that holds it.
 - [ ] `mutate.py --check` exits 0: bugs were planted in a copy of today's code, and a test noticed each one.
 - [ ] `check_docs.py --strict` prints `every file in step`.
-- [ ] `bash scripts/check.sh --release` ends with `the gate is green`.
+- [ ] `bash .forkproof/check.sh --release` ends with `the gate is green`.
 - [ ] Somebody who did not write the code has audited it. This skill prepares that audit and does not replace it.
 
 Deploying, sending a transaction or publishing anything is the person's decision: ask first, every time.
@@ -342,18 +352,21 @@ each commit, and do not push before their yes in step 5.
 
 2. **Put the link of the review in their `README.md`:** `https://<owner>.github.io/<repository>/`. It opens once the site is
    switched on. Do it before the next step: the review includes the README, and a README changed later makes it out of date.
-3. **Write it, and let them look.** This writes files and publishes nothing. The review names the commit it was made from
-   when the code is committed, so ask for that commit first:
+3. **Write it, and let them look.** This writes files and publishes nothing. Commit the code first, with their yes: the
+   review names that commit, and a visitor finds there only what it holds. The second command prints an address of this
+   computer that shows the review as a visitor will see it:
 
    ```bash
    python3 <skill>/scripts/website.py <project> --workflow
+   python3 <skill>/scripts/website.py <project> --look
    ```
 
    If it refuses, it names why: a file git ignores, an open finding, a broken rule with no answer. Fix the code or write
    what is true: never close, soften or move a finding so that the command goes through. `--publish-open` exists for a
    person who wants the open points shown, and only they can decide it.
 4. **Say what becomes public:** the source code, the tests and every Markdown document of the project, with the answers
-   written in the review. GitHub can show the Pages of a private repository to everybody.
+   written in the review. The folder holds no copy of these files, and the site shows them all the same. GitHub can show the
+   Pages of a private repository to everybody.
 5. **Ask, then commit and push** the folder and the files of `.github/workflows/`. The person switches it on once:
    the repository's Settings, Pages, Source "GitHub Actions". The command prints the address.
 6. **Check that the code can be read, all of it,** once the person made the repository public:
@@ -366,7 +379,8 @@ each commit, and do not push before their yes in step 5.
    differs. The page CROPS shows the answer under "Open source". Make a repository public only when the person does it or
    tells you to: never to raise the level.
 7. **Renew it when the code changes.** `check_docs.py` says when it is out of date; run `website.py` again, and
-   `check_public.py` after the push.
+   `check_public.py` after the push. The site changes when the folder is written and pushed again, not at every push of the
+   code.
 
 Never call the site an audit, and never write that ETHBEAT or anybody else reviewed the project because of it.
 

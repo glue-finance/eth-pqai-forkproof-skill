@@ -45,6 +45,7 @@ import origin
 import powers
 import public
 import publishes
+import scripted
 import whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -649,13 +650,20 @@ def run(index, project, dep, checks, docs, roadmap, lists_=None):
           f"{checks['summary']['rulesRun']} rules ran, and nothing waits to be read.") + told_kept) if broken or to_read or kept else
         f"{checks['summary']['rulesRun']} rules ran and none stands open. A scan finds patterns; it does not prove that no bug is there.",
         [h.get("fn") for h in broken + to_read + kept])
-    unreached = [e for e in changing if not fns[str(e["fn"])].get("tests")]
-    say("S-TESTS", "yes" if not unreached else "no" if len(unreached) == len(changing) else "partly",
-        ("No function changes state." if not changing else f"A test reaches the {_changing(len(changing))}." if len(changing) == 1 else f"A test reaches each of the {_changing(len(changing))}.") if not unreached else
+    # an entry point only a test in JavaScript, TypeScript or Python reaches is reached; where that rests on the bare name of the
+    # function, or on a call a test only writes down as data, it is still to be read
+    others = scripted.about(index)
+    by_text = [e for e in changing if not fns[str(e["fn"])].get("tests") and others.get(str(e["fn"]), {}).get("reaching")]
+    bare = [e for e in by_text if not others[str(e["fn"])]["sure"]]
+    unreached = [e for e in changing if not fns[str(e["fn"])].get("tests") and e not in by_text]
+    told = (f" {len(by_text)} {'others' if unreached and len(by_text) > 1 else 'other' if unreached else 'of them'} {'is' if len(by_text) == 1 else 'are'} reached only by tests in {scripted.spoken(t['lang'] for e in by_text for t in others[str(e['fn'])]['reaching'])}, which are read as text."
+            if by_text else "") + (f" For {_list([e['short'] for e in bare])} this is not certain: a test names the function on a contract that could not be read, or only writes the call down as data. Open that test." if bare else "")
+    say("S-TESTS", ("partly" if bare else "yes") if not unreached else "no" if len(unreached) == len(changing) else "partly",
+        ("No function changes state." if not changing else f"A test reaches the {_changing(len(changing))}." if len(changing) == 1 else f"A test reaches each of the {_changing(len(changing))}.") + told if not unreached else
         f"No test was found to reach {len(unreached)} of {_changing(len(changing))}: {_list([e['short'] for e in unreached])}."
         + (" A `receive` or a fallback is also reached by a plain transfer, or a raw call, to an address the scan cannot tie to its contract, so a test "
            "can reach " + _list([e["short"] for e in unreached if fns[str(e["fn"])]["kind"] in ("receive", "fallback")]) + " without being seen here."
-           if any(fns[str(e["fn"])]["kind"] in ("receive", "fallback") for e in unreached) else ""), [e["fn"] for e in unreached])
+           if any(fns[str(e["fn"])]["kind"] in ("receive", "fallback") for e in unreached) else "") + told, [e["fn"] for e in unreached + bare])
     ledger = folder.run(project, docs, lists_)["audit"]         # from the ledger, the audit's own lists and the reports in the folder
     A["S-AUDIT"] = {"answer": ledger["answer"], "text": ledger["text"], "fns": [], "from": "folder", "proof": {k: ledger[k] for k in ("from", "decided", "says", "lines")}}
     owed = roadmap["summary"].get("scheduledOwed", 0)
@@ -671,8 +679,8 @@ def run(index, project, dep, checks, docs, roadmap, lists_=None):
         """The written answer becomes the answer of the page. What the scan says stays beside it."""
         A[key].update(scan=A[key]["answer"], scanText=A[key]["text"], scanFrom=A[key].get("from") or FROM.get(key, "code"), answer=answer, text=text, said=True, lines=lines, **{"from": who})
 
-    own = {project.doc(k) for k in compiler.DOCUMENTS}
-    ours = lambda file: file in own or file.startswith((project.doc("firms").rstrip("/") + "/", ".forkproof/")) or file.endswith((".sol", ".vy"))
+    own, lists = {project.doc(k) for k in compiler.DOCUMENTS}, (project.doc("firms").rstrip("/") + "/", ".forkproof/")
+    ours = lambda file: file in own or file.startswith(lists) or file.endswith((".sol", ".vy"))
 
     def covers(key, answer, lines, wrong, why):
         """Why a written answer may not take the place of the scan's: one sentence, or "" when it may."""

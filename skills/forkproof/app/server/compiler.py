@@ -46,8 +46,19 @@ def _no_comments(text):
         return t if t[0] in "\"'" else re.sub(r"[^\n]", " ", t)
     return _COMMENT.sub(blank, text)
 
+# A test file that stands beside the code it tests, and a script that does: `src/Vault.t.sol`, `src/Deploy.s.sol`. The name
+# alone decides nothing here either (`Project.helpers`).
+_BESIDE = re.compile(r"\.[ts]\.sol$")
+# A function forge, a prover or a fuzzer runs as a test: what makes a Solidity file outside the test folder a test file.
+# `function test() public {}` in a mock or a script tests nothing: it is the known way to keep the file out of a coverage report. Nor does a
+# `test()` that gives a value back
+IDLE_TEST = re.compile(r"\bfunction\s+test\s*\(\s*\)[^{;]*(?:\{\s*\}|\breturns\b)")
+_TESTS = re.compile(r"(?!%s)\bfunction\s+(?:test|invariant|statefulFuzz|check_|prove_|echidna_)\w*\s*\(" % IDLE_TEST.pattern)
+FOLDER = "audit"                         # where the documents of the standard stand when the project has no such folder yet
+
 # The audit documents of the standard, each under the key a project uses in .forkproof/config.json, `documents`, to say
-# that it keeps that document under a name of its own. A project that says nothing has the standard names.
+# that it keeps that document under a name of its own. `documents.folder` names another folder for all of them at once, but
+# for the two in `.forkproof/`. A project that says nothing has the standard names.
 DOCUMENTS = {
     "security": "audit/SECURITY.md",
     "why": "audit/WHY.md",
@@ -61,9 +72,29 @@ DOCUMENTS = {
     "claimsMap": "audit/CLAIMS-MAP.md",
     "mutation": "audit/MUTATION.md",
     "startHere": "audit/START-HERE.md",
-    "sweep": "audit/SWEEP.md",
-    "firms": "audit/external",           # a folder: one file for each audit firm's list, and their index, README.md
+    # Forkproof's own two lists of questions, answered for the project, stand in its own folder
+    "sweep": ".forkproof/SWEEP.md",
+    "firms": ".forkproof/firms",         # a folder: one file for each audit firm's list, and their index, README.md
+    # what the scripts keep beside them: read by machines, and written by them
+    "testPlan": "audit/TEST-PLAN.md",
+    "claims": "audit/claims.json",
+    "mutants": "audit/mutants.json",
+    "mutationLog": "audit/mutation.json",
+    "gasFolder": "audit/gas",
 }
+# Where 1.0.0 to 1.4.0 wrote those two lists. A project that has them there keeps them there.
+OLDER = {"sweep": "audit/SWEEP.md", "firms": "audit/external"}
+_LISTS = re.compile(r"\bnot an audit by\b|\bpublic lists, answered\b")          # the first lines of a file of a firm's list, and of their index
+
+
+TEST_ID = re.compile(r"^(?:test|testFuzz|testFork|invariant|statefulFuzz|check|prove)_(?:coverage_)?([A-Z][A-Za-z0-9]*\d[a-z]?)(?:_|$)")
+
+
+def id_of(name, notice="", own=False):
+    """The id a test's name carries, or "". Where the tests keep their own names, one may be called `test_ERC20_pays`: there the word with
+    the number is an id only when the test's notice opens with it."""
+    m = TEST_ID.match(name)
+    return m.group(1) if m and (not own or re.match(re.escape(m.group(1)) + r"\b", notice)) else ""
 
 
 class Project:
@@ -75,8 +106,10 @@ class Project:
         self.root = os.path.abspath(root)
         self.name = os.path.basename(self.root)
         self.kind = "plain"
-        self.src = "src"
-        self.test = "test"
+        self.src = "src"            # the folder of the contracts; the first one, when the project keeps them in several (src_folders)
+        self.test = "test"          # the folder of the tests; the first one, when it keeps them in several (test_folders)
+        self.src_folders = ["src"]
+        self.said = {}              # which file said where a folder is: {"src": "foundry.toml", ...}
         self.out = "out"
         self.libs = ["lib"]
         self.solc_version = None
@@ -84,19 +117,70 @@ class Project:
         self.remappings = []
         self.config = {}        # .forkproof/config.json, as written
         self._helpers = None    # (when it was read, what `helpers` found)
+        self._tests = None      # (when it was read, every folder of tests)
+        self._names = None      # (when it was read, every file of the repository by its name)
         self._detect()
 
     # ── the project's own names ──
+    @staticmethod
+    def _within(path):
+        """A path the settings name, as it is written in the project, or None when it is none or leaves the project."""
+        if not isinstance(path, str) or not path.strip():
+            return None
+        rel = os.path.normpath(path.strip()).replace(os.sep, "/")
+        return None if rel.startswith(("../", "/")) or rel in ("..", ".") or re.match(r"^[A-Za-z]:", rel) else rel
+
     def doc(self, key):
         """Where the project keeps one document of the standard: the standard's own path, unless
-        .forkproof/config.json names another under `documents` (`{"documents": {"security": "docs/SECURITY-AUDIT.md"}}`).
-        A path that leaves the project is not taken."""
-        own = (self.config.get("documents") or {}).get(key) if isinstance(self.config.get("documents"), dict) else None
-        if isinstance(own, str) and own.strip():
-            rel = os.path.normpath(own.strip()).replace(os.sep, "/")
-            if not rel.startswith(("../", "/")) and rel != "..":
-                return rel
-        return DOCUMENTS[key]
+        .forkproof/config.json names another under `documents` (`{"documents": {"security": "docs/SECURITY-AUDIT.md"}}`), or
+        another folder for all of them (`{"documents": {"folder": "docs/audit"}}`). A path that leaves the project is not
+        taken. A document that was moved since is followed (`moved`). Forkproof's own two lists stand in `.forkproof/`, or
+        where an older version wrote them (`OLDER`)."""
+        own = self.config.get("documents") if isinstance(self.config.get("documents"), dict) else {}
+        named, folder = self._within(own.get(key)), self._within(own.get("folder"))
+        if named:
+            return self.moved(named) or named
+        if key in OLDER:
+            older = (folder or FOLDER) + OLDER[key][len(FOLDER):]
+            return older if self._listed(key, older) and not os.path.exists(os.path.join(self.root, DOCUMENTS[key])) else DOCUMENTS[key]
+        return folder + DOCUMENTS[key][len(FOLDER):] if folder else DOCUMENTS[key]
+
+    def _listed(self, key, path):
+        """Did an older version of Forkproof write this list there? A folder `audit/external/` may hold the project's own papers about audit
+        firms: it is Forkproof's only when a file in it opens as Forkproof's do."""
+        full = os.path.join(self.root, path)
+        if key == "sweep":
+            return os.path.isfile(full)
+        try:
+            names = [n for n in sorted(os.listdir(full)) if n.endswith(".md")]
+        except OSError:
+            return False
+        return any(_LISTS.search((self._read(os.path.join(full, n)) or "")[:600]) for n in names)
+
+    def moved(self, path):
+        """Where a file of the project went that the settings name and that is not there any more: the one file of the repository
+        with its name. None when it is there, or when no file or more than one has the name: then nothing is guessed."""
+        if os.path.exists(os.path.join(self.root, path)):
+            return None
+        there = [p for p in self._by_name().get(os.path.basename(path), []) if os.path.isfile(os.path.join(self.root, p))]
+        return there[0] if len(there) == 1 else None
+
+    def _by_name(self):
+        now = time.monotonic()
+        if not self._names or now - self._names[0] > 5:
+            out = {}
+            listed = [p for p in (self.git("-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard") or "").split("\n") if p]
+            if not listed:                                      # no git here, or a folder git ignores: the files as they stand
+                for dirpath, dirnames, filenames in os.walk(self.root):
+                    dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+                    listed += [os.path.relpath(os.path.join(dirpath, f), self.root).replace(os.sep, "/") for f in filenames]
+                    if len(listed) > 50000:
+                        break
+            for p in listed:
+                if not set(p.split("/")[:-1]) & SKIP_DIRS:
+                    out.setdefault(p.rsplit("/", 1)[-1], []).append(p)
+            self._names = (now, out)
+        return self._names[1]
 
     def docs_named(self):
         """{standard path: the project's own path} for every document the project keeps under another name."""
@@ -109,6 +193,12 @@ class Project:
         own = (self.config.get("ids") or {}).get("finding") if isinstance(self.config.get("ids"), dict) else None
         return own if isinstance(own, str) and re.fullmatch(r"[A-Z][A-Za-z]{0,7}", own) else "F"
 
+    @property
+    def own_names(self):
+        """Do the tests keep the names the project gave them (`{"ids": {"test": "own"}}`)? A project that had tests before Forkproof
+        came does: its tests are named and cited as they are, and none owes an id."""
+        return isinstance(self.config.get("ids"), dict) and self.config["ids"].get("test") == "own"
+
     # ── layout ──
     def _detect(self):
         cfg = self._read_json(os.path.join(self.root, ".forkproof", "config.json")) or {}
@@ -120,31 +210,115 @@ class Project:
             prof = self.profile = self._profile(toml)
             self.src = prof.get("src", "src")
             self.test = prof.get("test", "test")
+            self.said = {k: "foundry.toml" for k in ("src", "test") if k in prof}
             self.out = prof.get("out", "out")
             libs = prof.get("libs")
             if libs:
-                self.libs = re.findall(r'"([^"]+)"', libs) or self.libs
+                self.libs = [(a or b).strip("/") for a, b in re.findall(r"\"([^\"]+)\"|'([^']+)'", libs)] or self.libs
             self.solc_version = prof.get("solc") or prof.get("solc_version")
-        elif any(os.path.exists(os.path.join(self.root, f)) for f in
-                 ("hardhat.config.js", "hardhat.config.ts", "hardhat.config.cjs", "hardhat.config.mjs")):
-            self.kind = "hardhat"
-            self.src, self.test, self.out, self.libs = "contracts", "test", "artifacts", ["node_modules"]
         else:
-            for cand in ("src", "contracts"):
-                if os.path.isdir(os.path.join(self.root, cand)):
-                    self.src = cand
+            named = {}
+            for f in ("hardhat.config.js", "hardhat.config.ts", "hardhat.config.cjs", "hardhat.config.mjs"):
+                text = self._read(os.path.join(self.root, f))
+                if text is not None:
+                    self.kind = "hardhat"
+                    self.src, self.test, self.out, self.libs = "contracts", "test", "artifacts", ["node_modules"]
+                    block = re.search(r"\bpaths\s*:\s*\{([^{}]*)\}", _no_comments(text))
+                    for key, word in (("src", "sources"), ("test", "tests")):
+                        m = re.search(r"\b" + word + r"\s*:\s*[\"'`]([^\"'`$]+)[\"'`]", block.group(1)) if block else None
+                        if m and self._within(m.group(1)):
+                            named[key] = self._within(m.group(1))
+                            self.said[key] = f
                     break
-        self.src = cfg.get("src", self.src).strip("/")
-        self.test = cfg.get("test", self.test).strip("/")
+            self.src, self.test = named.get("src", self.src), named.get("test", self.test)
+        for key, usual in (("src", ("src", "contracts")), ("test", ("test", "tests"))):
+            # neither the settings nor the toolchain says where, and the usual folder holds no Solidity file: another usual one that
+            # does, then the one folder at the top that holds Solidity files of that kind
+            if not self._folders(cfg.get(key)) and key not in self.said and not self._walk(getattr(self, key)):
+                there = [c for c in usual if self._walk(c)] or self._holding(tests=key == "test")
+                if there and (len(there) == 1 or there[0] in usual):
+                    setattr(self, key, there[0])
+                    self.said[key] = "found"
+        self.src_folders = self._folders(cfg.get("src")) or [self.src.strip("/")]
+        self.src = self.src_folders[0]
+        self.test = (self._folders(cfg.get("test")) or [self.test.strip("/")])[0]
+        self.said.update({k: ".forkproof/config.json" for k in ("src", "test") if self._folders(cfg.get(k))})
         self.solc_version = cfg.get("solc", self.solc_version)
         self.remappings = self._remappings()
+
+    @staticmethod
+    def _folders(value):
+        """The folders a setting names: one, or a list of them. One that leaves the project is not taken."""
+        listed = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+        return [x for x in ("." if isinstance(v, str) and os.path.normpath(v.strip() or "..") == "." else Project._within(v) for v in listed) if x]
+
+    def _holding(self, tests):
+        """The folders at the top of the project that hold Solidity files: the ones with tests in them, or the ones without."""
+        out = []
+        try:
+            names = sorted(os.listdir(self.root))
+        except OSError:
+            return out
+        for name in names:
+            if name in SKIP_DIRS or name in DEPLOY_DIRS or name.startswith(".") or not os.path.isdir(os.path.join(self.root, name)) or name in self.libs:
+                continue
+            files = self._walk(name)
+            if files and any(_TESTS.search(_no_comments(self._read(os.path.join(self.root, p)) or "")) for p in files[:400]) == tests:
+                out.append(name)
+        return out
+
+    @property
+    def test_folders(self):
+        """Every folder the project keeps Solidity tests in, the first one first: the one its toolchain names, the ones another
+        profile of `foundry.toml` names, and the ones found by what they hold (a file with a function forge or a prover runs, in
+        a folder that is neither the code, nor a library, nor a project of its own). The settings name them all when they are written
+        as a list: then nothing is looked for."""
+        named = self._folders(self.config.get("test"))
+        if len(named) > 1:
+            return named
+        now = time.monotonic()
+        if not self._tests or now - self._tests[0] > 5:
+            self._tests = (now, self._read_tests())
+        return [self.test] + [t for t in self._tests[1] if t != self.test]
+
+    def _read_tests(self):
+        """{folder: what says that tests are there}, without the first folder."""
+        out, inside = {}, lambda p, d: p == d or p.startswith(d.rstrip("/") + "/")
+        apart = lambda p: any(inside(p, d) for d in [self.test, *self.src_folders, *out])
+        toml = self._read(os.path.join(self.root, "foundry.toml")) or ""
+        profile = ""
+        for line in toml.split("\n"):
+            s = line.strip()
+            if s.startswith("["):
+                m = re.match(r"\[profile\.([\w-]+)\]$", s.replace(" ", ""))
+                profile = m.group(1) if m else ""
+            m = re.match(r"test\s*=\s*[\"']([^\"']+)[\"']", s)
+            rel = self._within(m.group(1)) if m and profile and profile != "default" else None
+            if rel and not apart(rel) and os.path.isdir(os.path.join(self.root, rel)):
+                out[rel] = f"foundry.toml, profile {profile}"
+        for path in sorted(p for name, ps in self._by_name().items() if name.endswith(".sol") for p in ps):
+            top = path.split("/")
+            if len(top) < 2 or apart(path) or top[0] in DEPLOY_DIRS or path.startswith(".") or self._own_project(path) or path.endswith(".s.sol") \
+                    or inside(path, str(self.profile.get("script") or "script").strip("/")):
+                continue
+            if _TESTS.search(_no_comments(self._read(os.path.join(self.root, path)) or "")):
+                # the folder at the top, unless the code or another known folder stands in it: then the file's own folder
+                folder = top[0] if not any(inside(d, top[0]) for d in [self.test, *self.src_folders, *out]) else "/".join(top[:-1])
+                out[folder] = "it holds tests"
+        return out
+
+    def _own_project(self, path):
+        """Does a folder between the project and this file hold a toolchain's settings of its own? Then it is another project."""
+        parts = path.split("/")[:-1]
+        return any(os.path.isfile(os.path.join(self.root, *parts[:i], f)) for i in range(1, len(parts) + 1)
+                   for f in ("foundry.toml", "hardhat.config.js", "hardhat.config.ts", "hardhat.config.cjs", "hardhat.config.mjs"))
 
     @staticmethod
     def _read(path):
         try:
             with open(path, encoding="utf-8") as f:
                 return f.read()
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return None
 
     @staticmethod
@@ -157,10 +331,15 @@ class Project:
 
     @staticmethod
     def _profile(toml):
-        """The plain `key = value` lines of `[profile.default]` (no TOML library: Python 3.9 has none)."""
-        out, on = {}, False
+        """The plain `key = value` lines of `[profile.default]`, a list over several lines too (no TOML library: Python 3.9 has none)."""
+        out, on, more = {}, False, None
         for line in toml.split("\n"):
             s = line.strip()
+            if more:                                            # inside a list that did not end on its line
+                s = re.sub(r"(^|\s)#.*$", "", s)
+                out[more] += " " + s
+                more = None if "]" in s else more
+                continue
             if s.startswith("["):
                 on = s.replace(" ", "") == "[profile.default]"
                 continue
@@ -168,6 +347,7 @@ class Project:
                 k, _, v = s.partition("=")
                 v = v.split(" #")[0].strip()
                 out[k.strip()] = v.strip('"').strip("'") if not v.startswith("[") else v
+                more = k.strip() if v.startswith("[") and "]" not in v else None
         return out
 
     def _remappings(self):
@@ -206,22 +386,31 @@ class Project:
                     found.append(os.path.relpath(os.path.join(dirpath, f), self.root).replace(os.sep, "/"))
         return sorted(found)
 
+    @staticmethod
+    def _under(path, folder):
+        return folder in ("", ".") or path == folder or path.startswith(folder + "/")
+
+    def _walk_all(self, folders):
+        """Every Solidity file under these folders, once and sorted. A folder of tests inside a folder of code is told apart by `helpers`."""
+        return sorted({p for d in folders for p in self._walk(d)})
+
     def sources(self, folder):
-        """Every .sol file under a folder of the project, relative to the root, sorted. The source folder is listed
-        without the folders `helpers` sets aside as test code, and the test folder with them."""
-        found = self._walk(folder)
-        if folder not in (self.src, self.test):
-            return found
-        aside = self._aside()
-        if not aside:
-            return found
+        """Every .sol file under a folder of the project, relative to the root, sorted. `src` answers with every folder of
+        contracts, without what `helpers` sets aside as test code, and `test` with every folder of tests, and that with them."""
         if folder == self.src:
-            return [p for p in found if not p.startswith(aside)]
-        return sorted(set(found) | {p for p in self._walk(self.src) if p.startswith(aside)})
+            aside = self._aside()
+            return [p for p in self._walk_all(self.src_folders) if not p.startswith(aside)] if aside else self._walk_all(self.src_folders)
+        if folder == self.test:
+            aside, code = self._aside(), self._walk_all(self.src_folders)
+            found = {p for p in self._walk_all(self.test_folders) if not self.in_src(p)}
+            return sorted(found | ({p for p in code if p.startswith(aside)} if aside else set()))
+        return self._walk(folder)
 
     def in_src(self, path):
-        if not (path == self.src or path.startswith(self.src + "/")):
+        if not any(self._under(path, d) for d in self.src_folders):
             return False
+        if any(d in ("", ".") for d in self.src_folders) and (path.split("/")[0] in SKIP_DIRS | set(DEPLOY_DIRS) | set(self.libs) or self._under(path, self.test)):
+            return False                                        # the contracts stand at the project's top, beside everything else
         aside = self._aside()
         return not (aside and path.startswith(aside))
 
@@ -229,7 +418,7 @@ class Project:
         if self.in_src(path):
             return False
         aside = self._aside()
-        return path.startswith(self.test + "/") or bool(aside and path.startswith(aside))
+        return any(d not in ("", ".") and path.startswith(d + "/") for d in self.test_folders) or bool(aside and path.startswith(aside))
 
     # ── what deploys the app ──
     def _deploy_files(self):
@@ -239,7 +428,7 @@ class Project:
             found = []
             for folder in dict.fromkeys(list(DEPLOY_DIRS) + [x for x in (self.profile.get("script"),) if x] + ["", ".github/workflows"]):
                 top = os.path.join(self.root, folder) if folder else self.root
-                if not os.path.isdir(top) or folder == self.src or folder.startswith(self.src + "/") or folder == self.test:
+                if not os.path.isdir(top) or folder and any(self._under(folder, d) for d in self.src_folders if d not in ("", ".")) or folder in self.test_folders:
                     continue
                 for dirpath, dirnames, filenames in os.walk(top):
                     dirnames[:] = [] if folder in ("", ".github/workflows") else [x for x in dirnames if x not in SKIP_DIRS and not x.startswith(".")]
@@ -286,7 +475,7 @@ class Project:
 
     # ── test code kept inside the source folder ──
     def _aside(self):
-        """The folders set aside, each as a prefix that ends with `/`: a tuple `str.startswith` takes."""
+        """What is set aside, each folder as a prefix that ends with `/` and each file whole: a tuple `str.startswith` takes."""
         return self.helpers()["prefixes"]
 
     def helpers(self):
@@ -294,7 +483,8 @@ class Project:
 
         {"aside": [{"folder", "files", "read", "scripts"}], "kept": [{"folder", "by", "line", "text", "why"}], "prefixes": (...)}
 
-        A folder is set aside when THREE things hold, each read from the files on disk: its own name says tests or
+        A file that stands beside the code and is named like a test or a script (`Vault.t.sol`, `Deploy.s.sol`) is read by the same
+        rule, alone. A folder is set aside when THREE things hold, each read from the files on disk: its own name says tests or
         mocks (`HELPER_DIRS`, or it is the test folder the project's own settings name); no file of the source folder
         outside it imports one of its files; and no file of a deploy folder names one of its files or one of the
         contracts it declares. One import this reader cannot place, with the name of a file of the folder, keeps the
@@ -307,22 +497,29 @@ class Project:
         return out
 
     def _read_helpers(self):
-        base = self.src + "/"
-        own_test = self.test + "/" if self.test.startswith(base) else None
-        folders, app = {}, []                           # a candidate folder -> its files; every other file of the source folder
-        for path in self._walk(self.src):
-            parts = path[len(base):].split("/")[:-1]
-            at = next((i for i, seg in enumerate(parts) if seg.lower() in HELPER_DIRS), None)
-            named = base + "/".join(parts[:at + 1]) if at is not None else None
-            if own_test and path.startswith(own_test) and (named is None or len(named) >= len(own_test) - 1):
-                folders.setdefault(own_test[:-1], []).append(path)
-            elif named is not None:
-                folders.setdefault(named, []).append(path)
-            else:
-                app.append(path)
+        folders, app, read = {}, [], set()              # a candidate folder or file -> its files; every other file of the source folders
+        for top in self.src_folders:
+            base = top + "/" if top not in ("", ".") else ""
+            own_test = self.test + "/" if base and self.test.startswith(base) else None
+            for path in self._walk(top):
+                if path in read:
+                    continue                                    # one source folder inside another
+                read.add(path)
+                parts = path[len(base):].split("/")[:-1]
+                at = next((i for i, seg in enumerate(parts) if seg.lower() in HELPER_DIRS), None)
+                named = base + "/".join(parts[:at + 1]) if at is not None else None
+                if own_test and path.startswith(own_test) and (named is None or len(named) >= len(own_test) - 1):
+                    folders.setdefault(own_test[:-1], []).append(path)
+                elif named is not None:
+                    folders.setdefault(named, []).append(path)
+                elif _BESIDE.search(path):
+                    folders.setdefault(path, []).append(path)
+                else:
+                    app.append(path)
         if not folders:
             return {"aside": [], "kept": [], "prefixes": ()}
-        owner = lambda path: next((d for d in folders if path.startswith(d + "/")), None)
+        owner = lambda path: next((d for d in folders if path == d or path.startswith(d + "/")), None)
+        shown = lambda d: f"`{d}`" if d.endswith(".sol") else f"`{d}/`"
         names = {d: {os.path.basename(f) for f in files} for d, files in folders.items()}
         kept = {}
 
@@ -342,7 +539,7 @@ class Project:
                         pre = pre.split(":")[-1]
                         if pre and imp.startswith(pre):
                             tries.append(os.path.normpath(os.path.join(to, imp[len(pre):])).replace(os.sep, "/"))
-                    tries += [os.path.normpath(os.path.join(top, imp)).replace(os.sep, "/") for top in ["", self.src] + list(self.libs)]
+                    tries += [os.path.normpath(os.path.join(top, imp)).replace(os.sep, "/") for top in ["", *self.src_folders] + list(self.libs)]
                 hit = next((owner(t) for t in tries if owner(t)), None)
                 placed = hit is not None or any(os.path.isfile(os.path.join(self.root, t)) for t in tries)
                 yield line, m.group(0), hit, placed, imp
@@ -400,16 +597,16 @@ class Project:
         n = lambda k, one, many: f"{k} {one if k == 1 else many}"
         read = len(app) + sum(len(folders[d]) for d in kept)
         aside = [{"folder": d, "files": len(folders[d]), "read": read, "scripts": scripts,
-                  "says": f"`{d}/` ({n(len(folders[d]), 'file', 'files')}) is read as test code and not as the app. Its name says so; "
-                          f"{'the one other Solidity file' if read == 1 else f'none of the {read} other Solidity files'} of `{self.src}/` "
+                  "says": f"{shown(d)}{'' if d.endswith('.sol') else ' (' + n(len(folders[d]), 'file', 'files') + ')'} is read as test code and not as the app. Its name says so; "
+                          f"{'the one other Solidity file' if read == 1 else f'none of the {read} other Solidity files'} of {' and '.join(f'`{x}/`' for x in self.src_folders)} "
                           f"{'does not import' if read == 1 else 'imports'} a file of it; and "
                           + (f"neither a deploy script nor a line about deploying, in a file at the project's root or in a workflow, names a "
                              f"file of it or a contract it declares ({n(scripts, 'file', 'files')} read)." if scripts
                              else "the project has no deploy script and no file at its root that could name it.")}
                  for d in sorted(folders) if d not in kept]
         for k in kept.values():
-            k["says"] = f"`{k['folder']}/` is named like test code and is read as the app, because {k['why']}: `{k['by']}:{k['line']}` (`{k['text']}`)."
-        return {"aside": aside, "kept": [kept[d] for d in sorted(kept)], "prefixes": tuple(a["folder"] + "/" for a in aside)}
+            k["says"] = f"{shown(k['folder'])} is named like test code and is read as the app, because {k['why']}: `{k['by']}:{k['line']}` (`{k['text']}`)."
+        return {"aside": aside, "kept": [kept[d] for d in sorted(kept)], "prefixes": tuple(a["folder"] if a["folder"].endswith(".sol") else a["folder"] + "/" for a in aside)}
 
     # ── the compiler ──
     def _pragma_minor(self):
@@ -500,7 +697,7 @@ class Project:
         if with_tests:
             files = files + [p for p in self.sources(self.test) if p not in files]
         if not files:
-            return {"sources": {}}, [f"No .sol file under `{self.src}/` of {self.root}."], "none"
+            return {"sources": {}}, [f"No .sol file under {' or '.join(f'`{d}/`' for d in self.src_folders)} of {self.root}."], "none"
         solc, ver = self.solc()
         why = ""
         if not solc and shutil.which("forge"):

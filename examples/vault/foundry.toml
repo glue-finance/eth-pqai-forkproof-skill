@@ -15,7 +15,7 @@ hardfork = "amsterdam"
 # context, as if in one transaction, so a lock or a transient mark one call leaves is met by the next. A test that
 # prices a call asks for isolation itself, with `/// forge-config: default.isolate = true` (test/gas/).
 isolate = false
-fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "src" }]
+fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "src" }, { access = "read", path = "test/fixtures" }]
 
 # Every change: the campaign fails on a revert the handler did not expect.
 [profile.default.invariant]

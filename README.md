@@ -84,7 +84,7 @@ With ❤️ by lalilulel0x and [Glue Finance](https://www.glue.finance).
 
 ## What it adds to your project
 
-Eight things, for a new project or for one you already have. The pictures come from the app, showing the example project.
+Ten things, for a new project or for one you already have. The pictures come from the app, showing the example project.
 
 <table>
   <tr>
@@ -141,7 +141,21 @@ Eight things, for a new project or for one you already have. The pictures come f
       <img src="docs/screenshots/adds/compare.png" alt="Two projects side by side">
       <h3>8. A public review, and a way to compare</h3>
       One command turns the app into a website for your GitHub. Other people open your review in their app, and you open theirs
-      beside yours.
+      beside yours. Your files stay where they are: the website reads them there.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/proofs.png" alt="The proofs of the example, each with its state">
+      <h3>9. Mathematical proofs, kept true</h3>
+      A test tries some values, a proof covers all of them. It finds the proofs you have, in thirteen tools from Halmos to Lean, and
+      says in plain words what each one covers, what it leaves out, and when your code changed since.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/adds/places.png" alt="Where each kind of test is in the example's repository">
+      <h3>10. Your repository, in your order</h3>
+      Contracts, tests, proofs and documents stay in your folders, under your names. It keeps track of where everything is, and
+      puts a new test beside the ones you have.
     </td>
   </tr>
 </table>
@@ -150,7 +164,7 @@ And **one command says whether all of it still holds**. It ends with `the gate i
 failed:
 
 ```bash
-bash scripts/check.sh
+bash .forkproof/check.sh
 ```
 
 ### One function, from start to finish
@@ -185,8 +199,9 @@ npx forkproof add
 It lists every file it would write, and asks once. Say yes, and the app opens on your own contracts.
 
 > [!IMPORTANT]
-> **It changes no contract and no test of yours, and it writes over no file.** If you already have an `AGENTS.md` or a
-> `.gitignore`, it adds its lines at the end. `git status` shows you all of it before you commit anything.
+> **Your repository stays the way you organised it.** Forkproof changes, moves and copies no contract, no test and no document
+> of yours, and it writes over no file. It finds out where you keep things, and works there. If you already have an
+> `AGENTS.md` or a `.gitignore`, it adds its lines at the end. `git status` shows you all of it before you commit anything.
 
 <details>
 <summary><b>Every file it puts in your folder</b></summary>
@@ -194,17 +209,28 @@ It lists every file it would write, and asks once. Say yes, and the app opens on
 
 | File or folder | What it is for |
 | --- | --- |
+| `.forkproof/` | everything that is only Forkproof's own: the settings, the map of your repository, what the contracts need from outside, your answers to Ethereum's changes and to the lists of questions, each with who wrote it |
+| `.forkproof/check.sh` | the one command that runs the tests and every check. If a script of yours already does both, that one is used, and none is written |
 | `AGENTS.md`, `GEMINI.md`, `.claude/rules/` | the working rules, so that any AI that opens the project later follows them too |
-| `scripts/check.sh` | the one command that runs the tests and every check |
-| `test/kit/` | the test kit: tokens, callers and price feeds that misbehave, a gas meter and more |
-| `test/roadmap/ties.json` | your answers to the coming changes of Ethereum |
-| `audit/` | seven audit documents, started from your code |
-| `.forkproof/` | the settings, what the contracts need from outside, and the answers that were written, each with who wrote it |
+| `audit/` | the audit documents you do not have yet, started from your code, seven at most. `--documents docs/audit` chooses another folder |
+| `test/kit/` | the test kit: tokens, callers and price feeds that misbehave, a gas meter and more. **Only when you have no Solidity test yet.** With tests of your own, you choose what you want: `--kit HostileTokens --kit-to test/mocks` |
 | `AGENT-SYNC.md` | where several AIs that share the project tell each other what they changed. Git ignores it |
 
 The skill itself goes where your AI looks for it: `~/.agents/skills/forkproof` and `~/.claude/skills/forkproof`.
 
 </details>
+
+**How does it know where my files are?** It reads your settings (`foundry.toml`, the Hardhat configuration) and then the files:
+a test is found by what it does, not by the name of its folder. The page **Repository** of the app shows the result, and the
+file a new test of each function goes into. In a terminal:
+
+```bash
+npx forkproof places                                   # where everything is, and where a new one goes
+npx forkproof places --use security=docs/THREATS.md    # "this file is our threat model"
+npx forkproof places --apart docs/FINDINGS.md          # "this one only has a similar name"
+```
+
+![The page Repository, for the example project](docs/screenshots/places.png)
 
 ### Step 2. Ask your AI where you stand
 
@@ -220,16 +246,17 @@ missing, and which upgrade touches it first.
 Run the one command:
 
 ```bash
-bash scripts/check.sh
+bash .forkproof/check.sh
 ```
 
-**On the first day it is red, and that is normal.** This is the real end of its output for a small bank contract that had one
-ordinary test:
+**On the first day it is often red, and that is normal.** These are real lines of its output for a small bank contract that had
+one ordinary test. The test is not among them: it keeps its name, and it counts as it is.
 
 ```text
+TO WRITE     audit/SECURITY.md: 8 parts not answered yet
+FAIL  TOK-1  Bank.take  src/Bank.sol:24
+
 == the gate is red. These steps failed:
-  5. the list of the tests
-  8. the documents against the code
   9. the audit checks
 ```
 
@@ -238,8 +265,7 @@ Each line is a piece of work with a sentence you can say to your AI:
 | It says | What it means | What you say |
 | --- | --- | --- |
 | **the audit checks** `FAIL TOK-1 Bank.take` | A known mistake: here, a token transfer whose answer nobody reads. | "Show me each FAIL with a test that proves it. I decide what we fix." |
-| **the list of the tests** `NO ID testPutAndTake` | Your old tests still run and still count. They only need an id and one sentence that says what each promises. | "Give my tests ids and a one-sentence promise. Change no assertion." |
-| **the documents** `TO WRITE audit/SECURITY.md` | The documents were started from your code, and parts of them are not written yet. | "Finish the audit documents. Read what you can, and ask me the rest here, one question at a time." |
+| **the documents** `TO WRITE audit/SECURITY.md` | The documents were started from your code, and parts of them are not written yet. This turns the gate red only before a release. | "Finish the audit documents. Read what you can, and ask me the rest here, one question at a time." |
 
 ### Step 4. Work through it in this order
 
@@ -279,10 +305,15 @@ you.
 </details>
 
 <details>
-<summary><b>I use Hardhat</b></summary>
+<summary><b>I use Hardhat, or my tests are in JavaScript, TypeScript or Python</b></summary>
 <br>
 
-The app, the checks, the lists and the documents work as they are. The test kit and the gas meter are written for Foundry, and
+The app, the checks, the lists and the documents work as they are, and so do your tests. Forkproof reads them where they are: which
+function each one calls, and which error or event it expects. In the test plan such a test turns a missing line into one to read,
+with its file and its line. It never counts a line as covered by itself, because it reads these tests as text: somebody opens the
+test and looks.
+
+The test kit and the gas meter are written for Foundry, and
 are left out. You can add a `foundry.toml` beside your Hardhat configuration and use both on the same `src/`: both must then
 compile with the same settings.
 
@@ -292,9 +323,11 @@ compile with the same settings.
 <summary><b>I already have audit documents, an AGENTS.md or a CI</b></summary>
 <br>
 
-They stay as they are. A document with the same name is kept, and only the missing ones are added. Every Markdown file of your
-project shows on the app's page **Documents**. Your workflows are not touched: `npx forkproof add --ci` adds one of its own
-beside them, `forkproof-gate.yml`.
+They stay where they are, under the names they have. A document that you already have is not written a second time: Forkproof
+names the ones that look like the same thing (`docs/threat-model.md`), your AI reads them, and
+[one line](#keep-the-documents-you-already-have) says which is which. Every Markdown file of your project shows on the app's
+page **Documents**. Your workflows are not touched: `npx forkproof add --ci` adds one of its own beside them,
+`forkproof-gate.yml`.
 
 </details>
 
@@ -308,7 +341,7 @@ Commit what it added, and everybody has the same rules, whichever AI they use. T
 npm install --save-dev forkproof
 ```
 
-From then on `npx forkproof` and `scripts/check.sh` use the version in your `package.json`.
+From then on `npx forkproof` and `.forkproof/check.sh` use the version in your `package.json`.
 
 </details>
 
@@ -642,10 +675,32 @@ inside another call, have their own parts of the page and owe no figure of their
 - **"What the tests really did"** needs one run. Reading the source of a test only shows which function it names. Press the
   button there, or run `npx forkproof run-tests`: forge runs your tests, and the app keeps which call each test made and
   which error or event came back. A line of the plan then says **Seen in a run** when a test that passed did exactly that.
-  After a change, only the test contracts whose files changed run again. It never starts by itself.
+  After a change, only the test contracts whose code or data changed run again: a comment, or a page of text beside the
+  tests, makes nothing out of date. `npx forkproof run-tests --plan` says which ones have to run and which file is the reason. It never starts by itself.
 
 > [!WARNING]
 > `run-tests` runs the code of the project, as `forge test` does. Do not run it on a project you have not read.
+
+</details>
+
+<details>
+<summary><b>Proofs: what holds for every value, and what does not?</b></summary>
+<br>
+
+![The Proofs page](docs/screenshots/proofs.png)
+
+A test tries some values. A proof says that a statement holds for all of them. This page lists every statement somebody proved about
+your contracts, wherever your project keeps it, and says for each one:
+
+- **What it says,** in the sentence that stands above it in the file.
+- **What it is about:** the contract that ships, or a model of it that somebody wrote by hand. For a model, the page names the functions
+  it was written from, and says when one of them changed since.
+- **What it takes for granted:** a bound on a loop, a condition, a part nobody proved.
+- **Whether it still holds:** proved, proved before a change, not proved, not decided, or written and never run.
+
+Proofs are optional, and a project without one is never behind. `npx forkproof proofs --run` runs the tools that are on your computer.
+A tool that sends your code to a service, such as Certora, is never started: you write down what it said. The guide says
+when a proof is worth its cost: [`proofs.md`](skills/forkproof/references/testing/proofs.md).
 
 </details>
 
@@ -683,6 +738,17 @@ Without a file, the app offers a start made from the functions people can call.
 
 </details>
 
+<details>
+<summary><b>Repository: where is everything, and where does a new test go?</b></summary>
+<br>
+
+Every repository has its own order, and this page shows yours: the folder of the contracts, each kind of test, what the tests are
+built on, the proofs, the documents, and what runs the checks, each with how Forkproof knows it. **"Where a new test of each entry point
+goes"** names the file for every function. Two more things stand here when they happen: a contract in a folder nobody looked at,
+and two files that seem to be the same thing. Nothing on this page moves a file.
+
+</details>
+
 ### Look at somebody else's project, or compare it with yours
 
 Two buttons at the top of every page take a GitHub link:
@@ -710,11 +776,12 @@ plain text file in your project.
 | --- | --- | --- |
 | **a contract or a function** | "Add a function that ..., with its tests, its gas and its upgrades." | save the file. It appears on every page |
 | **a test** | "Write the next missing test." | [a name, a sentence, a check](#add-a-test) |
+| **a proof** | "Is there a rule here worth proving for every value? Then prove it." | [a check, or a model](#add-a-proof) |
 | **the reason why a marked place is right** | "This place is right because ... Check it, and write it down." | `npx forkproof review --answer`, which `--left` prints ready to use |
 | **a price feed, a bot, a key** | "Our contracts also need ..." | [`.forkproof/dependencies.json`](#add-something-your-app-needs-from-outside) |
 | **the name of a protocol you build on** | "Find out which protocols we depend on, and name them." | [the same file](#add-something-your-app-needs-from-outside) |
 | **the auditors' lists** | "Start the auditors' lists and answer them." | [`npx forkproof auditors --start`](#add-the-auditors-lists) |
-| **an answer to an upgrade** | "Answer the changes of the next upgrade." | [`test/roadmap/ties.json`](#add-an-answer-to-an-upgrade) |
+| **an answer to an upgrade** | "Answer the changes of the next upgrade." | [`.forkproof/ties.json`](#add-an-answer-to-an-upgrade) |
 | **the price of a function** | "Measure the gas of ..." | [a gas test](#add-a-gas-figure) |
 | **a planted bug** | "Plant bugs and tell me which ones no test noticed." | [`npx forkproof mutate --propose`](#add-planted-bugs) |
 | **a problem you found** | "Record this as a finding, with its two tests." | [`audit/FINDINGS.md`](#add-a-finding-or-a-reason) |
@@ -734,8 +801,9 @@ function test_BTK4_moreThanTheBalanceIsRefused() public {
 }
 ```
 
-`npx forkproof plan --next` proposes the id and the next test that is missing. `npx forkproof list-tests` writes the list of all
-of them into `audit/TESTS-LIST.md`.
+`npx forkproof plan --next` proposes the id and the next test that is missing, and names the file it goes into: the one of yours
+that already tests that function, or a new one beside your other tests, named the way you name them.
+`npx forkproof list-tests` writes the list of all of them into `audit/TESTS-LIST.md`.
 
 <details>
 <summary><b>What a good test looks like, in five lines</b></summary>
@@ -798,7 +866,7 @@ npx forkproof auditors --start sweep,cyf,tob  # or only some
 npx forkproof auditors --next                 # the next questions, with what to try for each
 ```
 
-That writes `audit/SWEEP.md` and one file for each firm into `audit/external/`. Questions that your code answers by itself are
+That writes `.forkproof/SWEEP.md` and one file for each firm into `.forkproof/firms/`. Questions that your code answers by itself are
 left out: with no trace of a signature in the code, a question about signatures does not apply. The app shows them with their
 proof, and a question comes back on the day your code gets what it is about. A row is a question, and you or your AI fill its
 three empty cells:
@@ -818,7 +886,7 @@ stays "no answer yet", and the app shows it.
 #### Add an answer to an upgrade
 
 `npx forkproof forks` lists the changes of Ethereum that touch your code and have no answer. An answer goes into
-`test/roadmap/ties.json`: the test that shows it, or a note that says why it changes nothing here.
+`.forkproof/ties.json`: the test that shows it, or a note that says why it changes nothing here.
 
 ```json
 {
@@ -859,6 +927,26 @@ A bug that no test notices is called a survivor. For each one, write the test th
 difference. Your own files are never changed. You can add bugs of your own to `audit/mutants.json`: the best ones need to know
 what your app is for.
 
+#### Add a proof
+
+A proof is worth its cost for a small piece of code whose rule must hold for every number or for every caller: rounding, a permission, an
+id that must never repeat. There are two kinds, and Forkproof reads both where you keep them:
+
+- **A check of the code.** It looks like a test, its name starts with `check_`, and Halmos tries every input at once. It stands beside your other
+  tests.
+- **A model.** Somebody writes the arithmetic of the contract again in a language such as Lean and proves the rule there. It has a folder of
+  its own, `formal/` when you have none. Two ties hold it to your contract: a test that compares their answers, and a pin that says when the function
+  changed.
+
+```bash
+npx forkproof proofs                                             # what is proved, and what is not
+npx forkproof proofs --run halmos                                # run one tool, and record what it said
+npx forkproof proofs --pin formal/Shares.lean Vault.deposit --by Ada   # "I compared these two today"
+```
+
+Your own command and documents go into the settings, under `formal`. [`proofs.md`](skills/forkproof/references/testing/proofs.md) goes
+through one proof of each kind from start to finish, with its real output.
+
 #### Add a finding, or a reason
 
 - **A finding** goes into `audit/FINDINGS.md` with two tests: one proves the problem, one will prove that it is gone. While a
@@ -870,8 +958,8 @@ what your app is for.
 
 #### Keep the documents you already have
 
-Your project had an audit folder, a list of findings or a list of tests before Forkproof came? Keep them. Say where they are
-in `.forkproof/config.json`, and Forkproof reads them there:
+Your project had an audit folder, a list of findings or a list of tests before Forkproof came? Keep them. Say where they are,
+with `npx forkproof places --use security=docs/SECURITY-AUDIT.md` or in `.forkproof/config.json`, and Forkproof reads them there:
 
 ```json
 {
@@ -882,9 +970,12 @@ in `.forkproof/config.json`, and Forkproof reads them there:
 
 | You have | You write |
 | --- | --- |
-| audit documents under other names or in another folder | `documents`, one line for each |
+| audit documents under other names or in another folder | `documents`, one line for each. When you move one later, `npx forkproof places --follow` writes its new place |
+| contracts or tests in folders your toolchain does not name | `src` and `test`: one folder, or a list |
 | finding ids like `BUG-12` | `ids.finding` |
+| tests with names of your own | nothing: the set-up sees it and writes `ids.test`, and no test is asked for an id |
 | your own file about Ethereum's coming changes, with the tests of each | `registry` |
+| proofs with a command and documents of your own | `formal`: `check` for the command, `assumptions` for the document that says what they suppose, `pins` for the file that ties them to the code |
 | a script that already decides which test holds which comment | `generator` in `audit/claims.json` |
 | a list of tests with a part written by hand | two comment lines around that part |
 | a log of your gas tests in another file, with lines of another shape | `gasLedger`: the file, the word that opens a row, the names of its numbers |
@@ -897,7 +988,7 @@ in `.forkproof/config.json`, and Forkproof reads them there:
 | When | What happens |
 | --- | --- |
 | **You save a file** | The open app reads the project again, within two seconds: checks, CROPS, upgrades, tests, documents. |
-| **A change is finished** | Your AI runs `scripts/check.sh` before it says "done". The setup writes that rule into your project. |
+| **A change is finished** | Your AI runs `.forkproof/check.sh` before it says "done". The setup writes that rule into your project. |
 | **You push to GitHub** | GitHub runs the same command, once you have added the workflow. |
 | **You prepare a release** | The same again, with long random runs, and with bugs planted in a copy to see whether the tests notice. |
 
@@ -905,7 +996,7 @@ in `.forkproof/config.json`, and Forkproof reads them there:
 deploy, commit, push or publish.
 
 <details>
-<summary><b>What <code>scripts/check.sh</code> goes through</b></summary>
+<summary><b>What <code>.forkproof/check.sh</code> goes through</b></summary>
 <br>
 
 Once the build passes, it goes on to the end and then names every step that failed.
@@ -918,11 +1009,12 @@ Once the build passes, it goes on to the end and then names every step that fail
 6. **Gas:** the gas table, against the code it was measured on.
 7. **Upgrades:** the tests you named as answers must exist. For a release, every scheduled change that touches your code
    needs an answer.
-8. **Documents:** every function, test and finding they name must exist, and so must every test an auditors' list names.
+8. **Documents:** every function, test and finding they name must exist, and so must every test an auditors' list names. The same step looks at the
+   map of your repository, and at every function a proof was written from: when one changed, somebody has to read the proof again.
 9. **Security checks:** a broken rule with no written answer fails.
 
-`bash scripts/check.sh --release` adds the long random runs, the tests that a list was answered with in `test/external/`, and the
-planted bugs.
+`bash .forkproof/check.sh --release` adds the long random runs, the tests written for the firms' lists when they stand on a profile of their
+own, and the planted bugs.
 
 </details>
 
@@ -1006,7 +1098,7 @@ Each step has a command that says when it is done. The full guide is
 | 11 | Planted bugs, to see the tests notice them |
 | 12 | Findings: one test that proves the bug, one that guarantees it is gone |
 | 13 | The one command that runs it all, and the long runs |
-| 14 | Optional: mathematical proofs |
+| 14 | Optional: proofs that hold for every value, for the few rules worth it |
 
 </details>
 
@@ -1054,7 +1146,7 @@ tell them, so their time goes into looking for bugs.
 | How does it work, and where is the money? | `ARCHITECTURE.md` |
 | Why is it built this way? | `WHY.md`: each choice, and what goes wrong without it |
 | What do you depend on? | `DEPENDENCIES.md` |
-| What did you try already? | `ATTACK-MAP.md`, `TESTS-LIST.md`, `SWEEP.md` and the folder `external/` |
+| What did you try already? | `ATTACK-MAP.md` and `TESTS-LIST.md`, and in `.forkproof/` the file `SWEEP.md` and the folder `firms/` |
 | Would your tests notice a bug? | `MUTATION.md`: the bugs planted, and the test that caught each |
 | Do your comments tell the truth? | `CLAIMS-MAP.md`: each promise in a comment, and its test |
 | What does it cost? | `GAS-COSTS.md` |
@@ -1067,35 +1159,36 @@ answered yet". Your AI fills it in from the code, and asks you in the chat for w
 
 ## Put your project on GitHub
 
-**The standard is one folder.** It is called `forkproof/`, it sits at the top of your public repository, and it holds the
-review of your project as a small website. With it, anybody can open your project in their own app, compare it with theirs,
-or read it in a browser.
+**Your repository keeps its own order.** The standard adds one folder to it, `forkproof/`, at the top of your public
+repository. It holds the review of your project as a small website. With it, anybody can open your project in their own app,
+compare it with theirs, or read it in a browser.
 
 Say this to your AI:
 
 > Prepare my repository by the Forkproof standard.
 
 It does the work and asks before each commit. You look at the result, and you decide when it is public. Your repository
-then looks like this:
+then looks like this. Only the names are examples: your contracts, tests and documents stay in the folders you chose.
 
 ```text
 your-app/
 ├── README.md               what your app is, with a link to its review
 ├── LICENSE
+├── src/                    your contracts, where you keep them
+├── test/                   your tests, where you keep them
+├── audit/                  your audit documents, in this folder or in one of yours
 ├── AGENTS.md, GEMINI.md    the rules for any AI
-├── src/                    your contracts
-├── test/                   your tests, with the test kit
-├── audit/                  your audit documents, and the auditors' lists with your answers
-├── scripts/check.sh        the one command that checks everything
-├── .github/workflows/      GitHub runs that command, and publishes the review
-└── forkproof/              THE STANDARD: your review, as a website
+├── .github/workflows/      GitHub runs the checks, and publishes the review
+├── .forkproof/             Forkproof's own files: settings, map, answers, and the one command that checks everything
+└── forkproof/              THE STANDARD: your review, as a website. It names your files and copies none of them
 ```
 
 > [!IMPORTANT]
-> The folder `forkproof/` contains your source code and your audit documents. Push it when they may be public.
+> The folder `forkproof/` holds no copy of your code, tests or documents: its pages read them where your repository keeps
+> them. It holds what the review says about them, so push it when the code may be public.
 
 The review carries its date and its commit, and says that it is your own review and not an independent audit. After a change
-of the code, make it again: `scripts/check.sh` tells you when it is older than the code.
+of the code, make it again: `.forkproof/check.sh` tells you when it is older than the code.
 
 <details>
 <summary><b>The same by hand, step by step</b></summary>
@@ -1115,17 +1208,20 @@ Run these in the folder of your project.
    [Forkproof review](https://<you>.github.io/<your repository>/)
    ```
 
-3. **Finish what is open, then commit the code.** `bash scripts/check.sh` ends with `the gate is green`, and
+3. **Finish what is open, then commit the code.** `bash .forkproof/check.sh` ends with `the gate is green`, and
    `npx forkproof check-docs --strict` prints `every file in step`. The review names the commit it was made from, so the code is
    committed first.
-4. **Make the review, and look at it.** Open `forkproof/index.html` from your disk:
+4. **Make the review, and look at it.** The second command prints an address of your own computer to open:
 
    ```bash
    npx forkproof website --workflow
+   npx forkproof website --look
    ```
 
-   It refuses, and says why, while the contracts do not compile, a finding is open, a broken rule has no answer, or a file
-   that git ignores would become public.
+   A double click on `forkproof/index.html` opens the pages too; they then read the code from GitHub.
+
+   It refuses, and says why, while the contracts do not compile, a finding is open, a broken rule has no answer, a run of a
+   proof found a counterexample, or a file that git ignores would become public.
 5. **Commit the folder, and push.** Leave out only what `.gitignore` names.
 6. **Switch the website on, once.** In the repository's Settings, under Pages, choose the source "GitHub Actions". GitHub can
    show the Pages of a private repository to everybody. Two more settings are worth it: a rule that requires the check
@@ -1342,8 +1438,10 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | --- | --- |
 | `npx forkproof add` | adds Forkproof to the project: it shows every file, asks, and opens the app |
 | `npx forkproof review` | opens the app and writes nothing into the project. `--report` prints it as text, `--json` as data, `--left` what your AI still has to read |
-| `npx forkproof plan --next` | names the next step of the tests, and the tests still missing |
+| `npx forkproof places` | where your contracts, each kind of test and your documents are, and where a new one goes. It moves nothing. `--names own` keeps the names of your tests |
+| `npx forkproof plan --next` | names the next step of the tests, and the tests still missing, each with the file it goes into |
 | `npx forkproof run-tests` | runs your tests with forge and keeps what they really did: the test plan then says which line was seen in a run. `--plan` runs no test and says which would run |
+| `npx forkproof proofs` | what is proved about your contracts, and what each proof leaves out. `--run` runs the tools you have, `--check` says which proof is older than your code |
 | `npx forkproof auditors` | the sweep and the firms' lists: `--start` writes them, `--next` shows the next questions, `--check` finds answers that do not stand |
 | `npx forkproof mutate` | plants bugs in a copy, and says which test noticed. `--propose` writes the first list |
 | `npx forkproof forks` | the coming changes that touch the code and have no answer, and the expiry date |
@@ -1362,7 +1460,8 @@ Your AI runs these for you. In the folder of your project, `npx forkproof help` 
 | `npx forkproof check-docs` | documents that no longer match the code |
 | `npx forkproof claims` | the promises in your comments, and the test that holds each |
 | `npx forkproof dead-code` | code that nothing uses |
-| `npx forkproof website --workflow` | writes the review as a website, in the folder `forkproof/` |
+| `npx forkproof website --workflow` | writes the review as a website, in the folder `forkproof/`, with no copy of your files |
+| `npx forkproof website --look` | shows the review on this computer as a visitor will see it |
 | `npx forkproof public` | can anybody read your repository, and is all the code in it? It says which address it asks, and sends nothing else |
 | `npx forkproof deployed ...` | after a deployment: is the code on the chain the code you tested? |
 | `npx forkproof update` | is there a newer version, and what changed? |
@@ -1410,6 +1509,16 @@ bug exists: no tool and no audit gives that.
 </details>
 
 <details>
+<summary><b>Do I need formal verification?</b></summary>
+<br>
+
+Most projects do not. Tests with random values and invariants find more for the same work. A proof is worth it for a few small rules where one
+missed case loses money. When you have some, the page **Proofs** says exactly what they cover, and Forkproof never calls a whole app
+"formally verified": only statements are proved.
+
+</details>
+
+<details>
 <summary><b>Is it about my website too?</b></summary>
 <br>
 
@@ -1436,6 +1545,16 @@ closed, with the fact that closed it.
 <br>
 
 Only when you ask for it. Ask for tests or an audit, and the contracts stay as they are.
+
+</details>
+
+<details>
+<summary><b>Do I have to use its folders?</b></summary>
+<br>
+
+No. Your contracts, your tests and your documents stay where they are, and new ones go beside them. Only what belongs to
+Forkproof alone has a fixed place: the folder `.forkproof/`, and the folder `forkproof/` when you publish your review. The names
+on this page (`test/`, `audit/`) are what a project gets that has nothing yet.
 
 </details>
 
@@ -1475,8 +1594,8 @@ workflows.
 <summary><b>Which projects can it read?</b></summary>
 <br>
 
-Solidity, with Foundry, with Hardhat or as a plain folder. The test kit and the gas meter need Foundry. It does not read
-Vyper.
+Solidity, with Foundry, with Hardhat or as a plain folder, in the folders you chose. The tests can be in Solidity, JavaScript,
+TypeScript or Python. The test kit and the gas meter need Foundry. It does not read contracts written in Vyper.
 
 </details>
 
@@ -1529,11 +1648,13 @@ its own calls fail. An input that makes somebody else lose money, or stops a cal
 | **Expiry date** | the first upgrade with a change that touches your code and has no answer yet |
 | **Ossification** | the day Ethereum stops changing its rules |
 | **CROPS** | censorship resistance, open source, privacy, security. The level, 0 to 4, is how many of the four are good, by [ETHBEAT's public criteria](https://ethbeat.org/crops). It is your own preview, not a review by ETHBEAT |
-| **Gate** | the one command, `scripts/check.sh`, that has to pass before a change is done |
+| **Gate** | the one command, `.forkproof/check.sh`, that has to pass before a change is done |
 | **Sweep** | going through every known kind of bug, one by one, with a written answer for each |
 | **Finding** | a problem somebody found, with a test that proves it |
 | **Planted bug** | a small mistake put into a copy of your code on purpose, to see whether a test notices |
 | **Invariant** | something that must be true after any series of calls, such as "the vault never owes more than it holds" |
+| **Proof** | a statement checked for every value at once, not for the ones a test tried. It covers that statement and nothing else |
+| **Model** | the arithmetic of a contract, written again in the language of a proof tool. What is proved there holds for the contract only as far as the two are the same |
 
 ## Where the knowledge comes from
 

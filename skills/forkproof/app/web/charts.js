@@ -59,7 +59,7 @@ function whereTheCodeIs() {
   return chartCard("Where the code is", `Lines of each contract${cs.length > 8 ? `, the longest 8 of ${cs.length}` : ""}`, rows.length ? bars(rows) + `<div class="legend">${kinds.map(([k, t]) => `<span><i class="sw ${k}"></i>${t}</span>`).join("")}</div>` : none("No contract yet."));
 }
 function whatTestsReach() {
-  const rows = D.index.entryPoints.map(F).filter(f => f && f.where === "src" && f.mutating).map(f => ({ label: f.name, value: (f.tests || []).length, href: `#/fn/${f.id}`, cls: "pink", tip: `${f.short}: ${plural((f.tests || []).length, "test")} ${(f.tests || []).length === 1 ? "reaches" : "reach"} it` })).sort((a, b) => a.value - b.value);
+  const rows = D.index.entryPoints.map(F).filter(f => f && f.where === "src" && f.mutating).map(f => ({ label: f.name, value: testsReaching(f), href: `#/fn/${f.id}`, cls: "pink", tip: `${f.short}: ${plural(testsReaching(f), "test")} ${testsReaching(f) === 1 ? "reaches" : "reach"} it` })).sort((a, b) => a.value - b.value);
   return chartCard("What the tests reach", `Tests that reach each entry point, the fewest first${rows.length > 10 ? `: 10 of ${rows.length}` : ""}`, rows.length ? bars(rows.slice(0, 10)) : none("No entry point changes state."));
 }
 

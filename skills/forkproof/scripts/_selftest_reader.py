@@ -82,6 +82,7 @@ def run(bad):
         gas_count(r, want)
         licences(want)
         profiles(want)
+        refusals(want)
     finally:
         if was is None:
             os.environ.pop("FORKPROOF_CACHE", None)
@@ -323,3 +324,56 @@ def profiles(want):
     with tempfile.TemporaryDirectory() as tmp:
         folder = _Folder(os.path.realpath(tmp), {"foundry.toml": '[profile.default]\nsrc = "src"\n'})
         want("a profile that leaves nothing out says nothing", plan.profiles(folder, tests), {})
+
+
+# what one test does with one function of the contract, and what the line "the call lands" then is: `held` where the call may land in it, `read`
+# where a refusal is expected of every call of it
+REFUSALS = {
+    "shut": ("vm.expectRevert(); g.shut();", "read"),
+    "next": ("vm.expectRevert(); g.shut(); g.next();", "held"),
+    "part": ("vm.expectPartialRevert(0x01020304); g.part();", "read"),
+    "never": ("vm.expectRevert(bytes4(0x01020304), 0); g.never();", "held"),
+    "bare": ('vm.expectRevert(""); g.bare();', "read"),
+    "posed": ("vm.expectRevert(); vm.prank(address(7)); g.posed();", "read"),
+    "again": ("vm.expectRevert(); g.again(); g.again();", "held"),
+    "after_": ("g.after_(); vm.expectRevert(); g.after_();", "held"),
+    "maybe": ("if (n > 5) vm.expectRevert(); g.maybe();", "held"),
+    "either": ("if (n > 5) { vm.expectRevert(); g.either(); } else { g.either(); }", "held"),
+    "inside": ("if (n > 5) { vm.expectRevert(); g.inside(); }", "read"),
+    "helped": ("_expectNo(); g.helped();", "read"),
+    "pressed": ("vm.expectRevert(); _press(); _look();", "read"),
+    "passed": ("_pass();", "held"),
+    "low": ("vm.expectRevert(); address(g).call(abi.encodeCall(g.low, ()));", "read"),
+    "tried": ("(bool ok, ) = address(g).call(abi.encodeCall(g.tried, ())); assert(ok);", "held"),
+    "sent": ("vm.expectRevert(); g.shut(); actor.send();", "held"),
+    "word": ('vm.expectRevert(); address(g).call(abi.encodeWithSignature("word()"));', "read"),
+    "behind": ("vm.expectRevert(); g.behind(); IActor(address(actor)).press();", "held"),        # the helper behind an interface lands it
+    "twice": ('address(g).call(abi.encodeWithSignature("told()")); vm.expectRevert(); address(g).call(abi.encodeWithSignature("told()")); g.twice();', "held"),
+    "told": ("", "held"),                                                # the test above lands it
+    "over": ("vm.expectRevert(); g.over(); _act();", "held"),                                    # what `_act` does is written where it is overridden
+    "back": ("vm.expectRevert(); g.back(); g.tell(actor);", "held"),                            # `tell` calls the helper back, and the helper lands it
+    "split": ("vm.expectRevert(); g.split();", "held"),                   # another test lands it
+}
+
+
+def refusals(want):
+    """A test that only expects a refusal does not show that the call lands."""
+    names = list(REFUSALS)                                  # with a campaign beside them, whose handlers are walked too
+    gate = "interface IHook { function hook() external; }\ncontract Gate {\n    uint256 public count;\n" + "".join(f"    function {n}() external {{ if (count > 9) revert(); count += 1; }}\n" for n in names) + "    function tell(IHook hook) external { hook.hook(); count += 1; }\n}\n"
+    test = ('import {Gate, IHook} from "../src/Gate.sol";\ninterface Vm { function expectRevert() external; function expectRevert(bytes calldata what) external; function expectRevert(bytes4 what, uint64 count) external; '
+            "function expectPartialRevert(bytes4 what) external; function prank(address who) external; }\n"
+            "interface IActor { function press() external; }\ncontract Actor is IActor, IHook { Gate g; function hook() external { g.back(); } constructor(Gate g_) { g = g_; } function send() external { g.sent(); } function press() external { g.behind(); } }\n"
+            "abstract contract Acts { function _act() internal virtual {} }\ncontract GateTest is Acts {\n    Vm internal constant vm = Vm(address(uint160(uint256(keccak256(\"hevm cheat code\")))));\n    Gate g = new Gate();\n    Actor actor = new Actor(g);\n"
+            "    function _act() internal override { g.over(); }\n    function _expectNo() internal { vm.expectRevert(); }\n    function _press() internal { g.pressed(); }\n    function _pass() internal { g.passed(); }\n    function _look() internal view { assert(g.count() < 9); }\n"
+            + "".join(f"    function testFuzz_GA{i}_{n}(uint256 n) external {{ {body} }}\n" for i, (n, (body, _)) in enumerate(REFUSALS.items(), 1)) + "    function test_GA99_split() external { g.split(); }\n    function invariant_GA100() external { assert(g.count() < 11); }\n}\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        for path, text in (("foundry.toml", ""), ("src/Gate.sol", gate), ("test/Gate.t.sol", test)):
+            os.makedirs(os.path.join(tmp, os.path.dirname(path)), exist_ok=True)
+            with open(os.path.join(tmp, path), "w", encoding="utf-8") as fh:
+                fh.write(("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n" if path.endswith(".sol") else "") + text)
+        project = compiler.Project(tmp)
+        index = indexer.build(project)
+        want("the project of the refusals compiles", (index.get("ok"), index.get("testsOk"), index.get("testErrors")), (True, True, []))
+        lines = {e["short"]: next(i for i in e["items"] if i["kind"] == "lands") for e in serve.build_all(project, index)["plan"]["entries"]}
+        want("does a test show that the call lands", {n: lines[f"Gate.{n}"]["state"] for n in names}, {n: state for n, (_, state) in REFUSALS.items()})
+        want("and the line says why not", {n for n in names if "expects a refusal" in lines[f"Gate.{n}"]["text"]}, {n for n, (_, state) in REFUSALS.items() if state == "read"})

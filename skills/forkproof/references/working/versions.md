@@ -61,7 +61,7 @@ project gains. A page that came with a later version says so where an older revi
 - An older review is read as it is. The pages that came later say that they came later.
 - A newer review is read as far as this version knows it. The app names the command that updates the skill.
 - A review whose folder `forkproof/` is written in a newer shape (`standard` in its `site.json`) is refused, with the same
-  command. The shape has been the same, 1, since the first version.
+  command. The shape is `2` from version 1.5.0 on, and `1` in the versions before it. This version reads both.
 
 ## What is kept between two runs
 

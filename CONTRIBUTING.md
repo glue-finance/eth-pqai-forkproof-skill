@@ -4,7 +4,7 @@ For people who change this repository, and for their AIs. After every change:
 
 ```bash
 python3 skills/forkproof/scripts/selftest.py        # the last line: self-test passed
-cd examples/vault && bash scripts/check.sh          # the last line: the gate is green
+cd examples/vault && bash .forkproof/check.sh          # the last line: the gate is green
 ```
 
 ## What each kind of change needs

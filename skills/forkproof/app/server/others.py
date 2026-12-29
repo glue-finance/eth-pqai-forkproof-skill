@@ -1,8 +1,15 @@
 """Another project, to look at or to compare with: its own review, read from GitHub.
 
 A project that publishes its review keeps it in a folder `forkproof/` of its repository (scripts/website.py writes it).
-That folder is the standard: `site.json` names what is in it, `data/index.js` holds everything the pages show, and each
-source file and document is one more file in `data/`. This module reads those files and nothing else.
+That folder is the standard, and `site.json` says what is in it. `data/index.js` holds everything the pages show but the text
+of the project's own files:
+
+  - standard 2: the folder has no copy of them. `site.json` names each file the review was made from with its SHA-256, and the
+    file is read from its own place in the repository: at the branch, tag or commit of the link, and when it differs there, at the
+    commit the review was made from. A file that is not the one the review was made from is shown and said to have changed.
+  - standard 1 (Forkproof 1.0.0 to 1.4.0): each source file and document is one more file in `data/`.
+
+This module reads those files and nothing else.
 
   - It asks one address only, raw.githubusercontent.com, and only when the reader named a project. A redirect to any
     other address is refused. What it sends is the address of the file.
@@ -12,6 +19,8 @@ source file and document is one more file in `data/`. This module reads those fi
   - It is kept in memory, for reading only, until the app stops. Nothing of it is written on this computer.
   - It is that project's own review of itself. Nothing here checks that it is true.
 """
+import datetime
+import hashlib
 import json
 import re
 import threading
@@ -21,12 +30,13 @@ import urllib.request
 
 HOST = "raw.githubusercontent.com"
 BASE = f"https://{HOST}/"
-STANDARD = 1                                # the shape of the folder this version writes and reads
+STANDARD = 2                                # the shape of the folder this version writes; it reads every one up to it
 FOLDER = "forkproof"
 MOST = {"site.json": 4 << 20, "data/index.js": 64 << 20, "data/site.js": 4 << 20}
 MOST_FILE, MOST_KEPT, SECONDS = 8 << 20, 8, 20
 NEEDS = {"index": dict, "checks": dict, "depend": dict, "docs": dict, "roadmap": dict, "plan": dict, "crops": dict}
 PART = re.compile(r"^(file|doc)-\d{1,6}$")
+COMMIT, HASH = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"), re.compile(r"^[0-9a-f]{64}$")
 
 
 class Refused(Exception):
@@ -103,6 +113,47 @@ def _about(data):
     return about if isinstance(about, dict) else {}, {str(k): v for k, v in table.items() if isinstance(v, str) and PART.match(v)}
 
 
+def _inside(path):
+    """Is this a plain path inside a folder: no way up, no root, no empty part and no sign that is not written?"""
+    return isinstance(path, str) and 0 < len(path) <= 1000 and not re.search(r"[\x00-\x1f\x7f\\]", path) and not any(p in ("", ".", "..") for p in path.split("/"))
+
+
+def _join(*parts):
+    return "/".join(p for p in parts if p)
+
+
+def _originals(site, at):
+    """What `site.json` of standard 2 says about the project's own files, found in the folder `at` of the repository: {path as the
+    index writes it: (its place in the project, its SHA-256)}, the project's folder in the repository now, the one it had at the
+    review's commit, and that commit. Refused when a word of it is not in the shape website.py writes."""
+    made, links = site.get("from"), site.get("links") or {}
+    was, folder, commit = site.get("project"), site.get("folder"), site.get("commit") or ""
+    if not isinstance(made, dict) or not isinstance(links, dict) or not (was == "" or _inside(was)) or not _inside(folder) or not isinstance(commit, str) or commit and not COMMIT.match(commit):
+        raise Refused("site.json is not in the shape this app reads")
+    files = {}
+    for path, sha in made.items():
+        place = links.get(path, path)
+        if _inside(path) and _inside(place) and isinstance(sha, str) and HASH.match(sha):       # any other is not asked for, whoever names it
+            files[plain(path)] = (place, sha)
+    now = at[:-len(folder)].strip("/") if ("/" + at).endswith("/" + folder) else was           # the project's folder may have been moved since
+    return files, now, was, commit
+
+
+def same(data, sha):
+    """Is this the file with that SHA-256? Git may change the ends of the lines between two computers: the lines are the same then."""
+    unix = data.replace(b"\r\n", b"\n")
+    return sha in (hashlib.sha256(x).hexdigest() for x in (data, unix, unix.replace(b"\n", b"\r\n")))
+
+
+def _day(iso):
+    """`2026-03-01` as a person writes it. A text of any other shape comes back as it is."""
+    try:
+        d = datetime.date.fromisoformat(iso)
+        return f"{d.day} {d.strftime('%B %Y')}"
+    except (TypeError, ValueError):
+        return iso
+
+
 def plain(x):
     """The same value, with every `<` and every `"` in it replaced by a sign that looks alike and means nothing to a page."""
     if isinstance(x, str):
@@ -139,13 +190,15 @@ class Others:
         site = _json(site.decode("utf-8", "replace"), "site.json")
         if not isinstance(site, dict) or not isinstance(site.get("files"), list):
             raise Refused("site.json is not in the shape this app reads")
-        if isinstance(site.get("standard"), int) and site["standard"] > STANDARD:
+        standard = site["standard"] if isinstance(site.get("standard"), int) else 1
+        if standard > STANDARD:
             raise Refused(f"this review was made by a newer Forkproof ({_say(site.get('version'), 20)}), which writes the folder in a shape "
                           "this one does not read. Update Forkproof on this computer (npx forkproof@latest update --apply), then import it again")
-        raw, about = _get(base + "data/index.js", MOST["data/index.js"]), _get(base + "data/site.js", MOST["data/site.js"])
+        source = _originals(site, base.split("/", 3)[3].strip("/")) if standard > 1 else None
+        raw, about = _get(base + "data/index.js", MOST["data/index.js"]), b"" if source else _get(base + "data/site.js", MOST["data/site.js"])
         if raw is None or about is None:
             raise Refused("a file of the review is missing from the repository")
-        data, (about, table) = _put(raw, "index"), _about(about)
+        data, (about, table) = _put(raw, "index"), ({"made": _day(site.get("made")), "commit": site.get("commit")}, {}) if source else _about(about)
         if not isinstance(data, dict) or data.get("ok") is not True or any(not isinstance(data.get(k), t) for k, t in NEEDS.items()) or not isinstance(data["index"].get("project"), dict):
             raise Refused(f"this review ({_say(site.get('version'), 20) or 'its version is not said'}) lacks a part every version of Forkproof writes, so it "
                           "cannot be read. That project writes it again with website.py")
@@ -162,7 +215,7 @@ class Others:
         data.update(stamp="", token="", projectId="", of=of)
         with self.lock:
             self.kept.pop(oid, None)
-            self.kept[oid] = {"of": of, "base": base, "map": table, "json": json.dumps(data, separators=(",", ":")).encode("utf-8"), "parts": {}}
+            self.kept[oid] = {"of": of, "base": base, "map": table, "source": source, "repo": f"{owner}/{repo}/", "ref": ref, "json": json.dumps(data, separators=(",", ":")).encode("utf-8"), "parts": {}}
             while len(self.kept) > MOST_KEPT:
                 self.kept.pop(next(iter(self.kept)))
         return of
@@ -182,6 +235,13 @@ class Others:
             got = self.kept.get(oid)
         if not got:
             return {"ok": False, "error": "this project is not open in the app any more: import it again"}
+        if got["source"]:
+            if path not in got["parts"]:
+                answer = self._original(got, path)
+                if not answer["ok"]:
+                    return answer
+                got["parts"][path] = answer
+            return got["parts"][path]
         name = got["map"].get(f"{kind}:{path}")
         if not name:
             return {"ok": False, "error": "it is not part of that project's review"}
@@ -194,3 +254,30 @@ class Others:
                 raise Refused(f"data/{name}.js is not in the shape this app reads")
             got["parts"][name] = {"ok": True, "path": path, "text": value["text"], "sha256": _say(value.get("sha256"), 64), "committed": value.get("committed") if isinstance(value.get("committed"), bool) else None}
         return got["parts"][name]
+
+    def _original(self, got, path):
+        """One file of a project, read from its own place in the repository. `changed`: it is not the file the review was made from.
+        `newer`: it is that file, and the place the reader named has another one now."""
+        files, now, was, commit = got["source"]
+        if path not in files:
+            return {"ok": False, "error": "it is not part of that project's review"}
+        (place, sha), ref, shown, gone = files[path], got["ref"], None, ""
+        at = "as its repository is now" if ref == "HEAD" else f"at {ref}"
+        tries = [(ref, now, at)] + ([(commit, was, f"at commit {commit[:7]}, the one of the review")] if commit and (commit, was) != (ref, now) else [])
+        for where, folder, words in tries:
+            try:
+                data = _get(got["repo"] + _join(where, folder, place), MOST_FILE)
+            except Refused:
+                if shown is None:                                           # nothing to show: the reader is told why
+                    raise
+                break
+            if data is None:
+                gone = f", because {'the repository' if ref == 'HEAD' else ref} does not have it now"
+                continue
+            as_made = same(data, sha)
+            answer = {"ok": True, "path": path, "text": data.decode("utf-8", "replace").replace("\r\n", "\n"), "sha256": sha, "checked": True, "changed": not as_made,
+                      "newer": as_made and shown is not None, "from": f"read from GitHub, {words}{gone}"}
+            if as_made:
+                return answer
+            shown = answer                                                  # when no place has the right one, the review's own commit is the nearest to it
+        return shown or {"ok": False, "error": f"{_join(was, place)} is not in the repository, neither {at} nor at the commit the review was made from"}

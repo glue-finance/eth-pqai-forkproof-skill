@@ -3,6 +3,83 @@
 The newest version is at the top. `update.py` prints the lines of every version after the one you have, so each line is
 written for the person who uses the skill: what is different for them, and what to do in a project that already uses it.
 
+## 1.5.0 (2026-12-29)
+
+**Your repository stays as you organised it.** Up to 1.4.0 Forkproof expected the project to look like its own example: tests
+in `test/kit/` and `test/gas/`, a gate in `scripts/`, a published folder with copies of your files. Now it finds where you keep
+things and keeps track of it. Your contracts, your tests and your documents stay in their folders, under the names you gave
+them. Nothing is moved, nothing is renamed, and nothing exists twice. What is only Forkproof's sits in one folder, `.forkproof/`.
+
+**In a project that uses the skill already,** nothing has to move. `version.py` (`npx forkproof version`) lists what to do
+once. What an older version wrote into `scripts/`, `test/roadmap/` and `test/kit/` stays there and is used there.
+
+**Where things are**
+
+- **New page "Repository", and `places.py`** (`npx forkproof places`). They show where the contracts, each kind of test, the
+  documents, the scripts and the gate are, how that is known, and which file a new test of each entry point goes into.
+  `--write` keeps the map in `.forkproof/places.json`, for the next AI or person.
+- **The files say it, not the folder names.** The contracts and the tests are found through your Foundry or Hardhat settings and
+  through what the files hold. A test against a live chain is found also when the call that asks for the chain stands in a contract it inherits. Several folders of contracts or of tests are read together. A mock is no test, and a project
+  inside your repository is a project of its own.
+- **A new test goes beside the tests of its kind.** `test_plan.py --next` names the file: the one that is already most about that
+  function.
+- **You move a folder, and the map follows.** `places.py --follow` writes the new path of a document into the settings.
+  `check_docs.py` says when the map is older than the repository.
+- **`init.py` writes less.** In a project with tests of its own it copies no test kit. It writes no second gate beside yours, and
+  no audit document where you may have one already: it names yours and asks which it is. `--documents docs/audit` chooses the folder of new
+  documents, and `--kit HostileTokens --kit-to test/mocks` puts one part of the kit where you want it.
+- **Your tests keep their names.** In a project that had tests before, no test is asked for an id or a sentence, and the documents
+  cite a test by its name. A project whose tests have ids already keeps the rule as it was. `places.py --names` changes it.
+- **Forkproof's own lists are in its own folder.** The bug classes and the audit firms' questions, with your answers, go into
+  `.forkproof/SWEEP.md` and `.forkproof/firms/`. `audit/` holds only documents about your contracts. A project that
+  has the lists in `audit/` already keeps them there, and they are read there.
+- **The published folder holds no copy of your files.** `website.py` writes the pages and the review, and the pages read each file
+  where it is in your repository. With `--workflow`, GitHub puts them side by side when it publishes. To look at it on your
+  computer: `website.py --look`.
+- **A counterexample is not published by mistake.** `website.py` refuses while a run of a proof found one, as it does for an open finding.
+
+**Tests in JavaScript, TypeScript and Python**
+
+- They are read now, wherever they are: which function of your contracts each one calls, and which error or event it expects. In
+  the test plan such a test turns a missing line into one to read, with its file and line. It never counts a line as covered:
+  these tests are read as text, and somebody has to look.
+- In a project that uses both, the gate runs them too.
+
+**Formal verification is a part of the standard**
+
+- **New page "Proofs", and `proofs.py`** (`npx forkproof proofs`). They find the proofs you have, wherever you keep them: Halmos, Kontrol, hevm, Certora,
+  the SMTChecker, Act, Lean, Rocq, Isabelle, Dafny, Why3, K and TLA+. For each statement you see what it says, whether it is about the
+  contract that ships or about a model somebody wrote, what it takes for granted, and whether something changed since it was
+  proved.
+- **It starts nothing by itself.** `proofs.py --run` runs a tool that is on your computer, and records what came out. A tool that sends your code to
+  a service is never started: you write down what it said, with your name.
+- **A model is tied to the code.** `--pin` records that somebody compared a function with the model. When that function changes, the gate says so.
+- **Five checks for each layer:** it passes, it has no hole, what it supposes is written down, it is tied to the code that ships, and one command checks it
+  all again. A project without a proof is not asked for one.
+- **New reference:** `references/testing/proofs.md`. It says when a proof is worth its cost, which tool answers which question, and what may be
+  said about it in public.
+
+**Saved test results last longer**
+
+- A result goes out of date only when something it rests on changes: the code its test reaches, the files it reads, the
+  build settings. A comment, or a page of text beside the tests, no longer makes every result out of date.
+- `run_tests.py --plan` and `--check` say which file put a result out of date.
+- **Run `run_tests.py` once after the update.** The results an older version kept are not used, because it could miss a call that a
+  test made (see "Corrected").
+
+**Corrected**
+
+- A test contract that is linked to libraries was not recognised in a run, so none of its calls counted. A call that a contract
+  makes back into itself lost its events.
+- With `--only`, `run_tests.py` gave the number of up-to-date results of a part as if it were the whole. A file
+  changed while its tests ran could be taken as unchanged.
+- A test that only expects a refusal counted as a test in which the call lands. Such a line of the test plan is now one to
+  read, and says why. A run of the tests settles it.
+- An empty function named `test()` in a mock was read as a test. A folder setting that leaves the project was followed. A `libs` list in
+  single quotes, or over several lines, was not read.
+- A large project no longer keeps the app's memory full after it was read: the reading runs in a process of its own.
+- No script opens a `.env` file.
+
 ## 1.4.0 (2026-12-28)
 
 Forkproof is about the smart contracts, and only about them. 1.3.0 asked you for things beside them: a website, a

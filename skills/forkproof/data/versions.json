@@ -312,6 +312,70 @@
           "npx": "npx forkproof website"
         }
       ]
+    },
+    {
+      "version": "1.5.0",
+      "date": "2026-12-29",
+      "standard": 2,
+      "adds": [
+        {
+          "part": "places",
+          "page": "places",
+          "what": "Where the contracts, each kind of test and the documents are in the repository, and the file a new test of each entry point goes into"
+        },
+        {
+          "part": "scripted",
+          "page": "tests",
+          "what": "The tests written in JavaScript, TypeScript and Python: which function each one calls, and what it expects of the call"
+        },
+        {
+          "part": "proofs",
+          "page": "proofs",
+          "what": "Formal verification: every proof the project has, what each says and takes for granted, and whether something changed since it was proved"
+        }
+      ],
+      "keeps": [
+        "Every file a project wrote with 1.0.0 to 1.4.0 is read where it is and as it is. The gate in `scripts/`, the answers to Ethereum's changes in `test/roadmap/`, the test kit in `test/kit/`, and the lists `audit/SWEEP.md` and `audit/external/` stay there: they are the project's own files.",
+        "A published folder of 1.0.0 to 1.4.0, which holds copies of the project's files, is still read by Import and Compare.",
+        "The names of the tests stay. A project set up before 1.5.0 is asked for ids as before, until `places.py --names own` says that its tests keep their own names."
+      ],
+      "once": [
+        {
+          "id": "results",
+          "do": "Run the tests once more through Forkproof. The results the older version kept are not used: it could miss a call that a test made. After that, a comment or a page of text no longer puts a result out of date. Commit `.forkproof/seen.json`.",
+          "run": "run_tests.py .",
+          "says": "`run_tests.py . --plan` runs nothing and says which test contracts would have to run again, and which file is the reason",
+          "npx": "npx forkproof run-tests"
+        },
+        {
+          "id": "places",
+          "do": "Look at the map of your repository: where your contracts, your tests and your documents are, and where a new one goes. Say with `--use` or `--apart` what the files do not show, then keep the map with `--write`.",
+          "run": "places.py . --write",
+          "says": "`places.py .` prints the map and names what it could not decide; `check_docs.py` says from then on when a folder moved",
+          "npx": "npx forkproof places --write"
+        },
+        {
+          "id": "names",
+          "do": "If the project had tests before Forkproof and they are named in its own way, say so: no test is then asked for an id. When its tests carry ids, there is nothing to do.",
+          "run": "tests_list.py . --check",
+          "says": "it names each test the gate asks for an id. `places.py . --names own` ends that, and changes no test",
+          "npx": "npx forkproof list-tests --check"
+        },
+        {
+          "id": "website",
+          "do": "If the project publishes its review, write the folder again, with `--workflow` when GitHub publishes it: the older folder holds copies of your files, and the older workflow does not put the files beside the pages.",
+          "run": "website.py . --workflow",
+          "says": "until then `check_docs.py` says how many copies the folder holds",
+          "npx": "npx forkproof website --workflow"
+        },
+        {
+          "id": "proofs",
+          "do": "If the project has proofs (Halmos, Certora, Lean or another tool), look at the page Proofs. Write in the settings what the files do not show: the document that says what the proofs take for granted, and the command that checks them. Then record a run.",
+          "run": "proofs.py .",
+          "says": "it lists every statement with its state, and what each layer still lacks",
+          "npx": "npx forkproof proofs"
+        }
+      ]
     }
   ]
 }

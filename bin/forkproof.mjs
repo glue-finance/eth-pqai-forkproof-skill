@@ -18,8 +18,10 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).ver
 const COMMANDS = {
   review: ["review.py", "open the review app on your project (add --report to print it as text)"],
   init: ["init.py", "set your project up: rules, test kit, audit documents (add --dry-run to look first)"],
+  places: ["places.py", "where the code, the tests and the documents are in your repository, and where a new one goes (--new, --use, --check)"],
   plan: ["test_plan.py", "the test plan of your contracts (add --next for the next step)"],
   "run-tests": ["run_tests.py", "run your tests with forge and keep what they really did, for the test plan (add --plan to see which, and run none)"],
+  proofs: ["proofs.py", "the proofs your project has: what each says, what it rests on, and what changed since (add --run to run one)"],
   forks: ["roadmap_ties.py", "the coming changes of Ethereum that touch your code and have no answer"],
   website: ["website.py", "write the review as a website into your project's folder forkproof/"],
   "check-docs": ["check_docs.py", "the documents that no longer match the code"],
@@ -136,19 +138,27 @@ function projects(at) {
 const ADD_HELP = `${CALL} add [project]      add Forkproof to a project (default: the folder you are in)
 
 It shows every file it would write, asks once, writes them, and opens the review app on your contracts.
-It changes no contract and no test, and it writes over no file. Your code stays on this machine.
+Your repository stays as you organised it: it changes, moves and copies no contract, no test and no document, and writes
+over no file. Its own files go into .forkproof/. Your code stays on this machine.
 
   --yes         do not ask (an AI uses this after the person said yes)
   --no-app      do not open the review app at the end
   --no-skill    add nothing to the folders of your AI, only to the project
   --ci          also the workflow that runs the checks on GitHub
   --auditors    also the page an auditor reads first
+  --documents docs/audit            the folder for the audit documents you do not have yet (default: audit/)
+  --kit HostileTokens,GasMeter      also these parts of the test kit, in a project that has its own tests
+  --kit-to test/mocks               where to put them
   --no-kit, --no-rules, --no-audit, --no-gate      leave one part out`;
 
 async function add(args) {
   if (args.includes("--help") || args.includes("-h")) { console.log(ADD_HELP); return; }
   const own = ["--yes", "-y", "--no-app", "--no-skill"], passed = ["--ci", "--auditors", "--no-kit", "--no-rules", "--no-audit", "--no-gate"];
-  const flags = args.filter(a => a.startsWith("-")), paths = args.filter(a => !a.startsWith("-")), odd = flags.find(f => !own.includes(f) && !passed.includes(f));
+  // an option with a value takes the word after it: `--kit` only one that reads like parts of the kit
+  const valued = { "--documents": /^[^-]/, "--kit-to": /^[^-]/, "--kit": /^[A-Z]\w*(,[A-Z]\w*)*$/ }, words = [];
+  for (let i = 0; i < args.length; i++) words.push(valued[args[i]]?.test(args[i + 1] ?? "") ? `${args[i]}=${args[++i]}` : args[i]);
+  passed.push(...words.filter(w => valued[w.split("=")[0]] && (w.includes("=") || w === "--kit")));
+  const flags = words.filter(a => a.startsWith("-")), paths = words.filter(a => !a.startsWith("-")), odd = flags.find(f => !own.includes(f) && !passed.includes(f));
   if (odd || paths.length > 1) fail(`${odd ? `There is no option "${odd}".` : "Name one project."}\n\n${ADD_HELP}`);
   const yes = flags.includes("--yes") || flags.includes("-y"), at = resolve(paths[0] ?? ".");
   if (!existsSync(at)) fail(`There is no folder ${at}.`);
@@ -177,7 +187,7 @@ async function add(args) {
   }
   keys.forEach(copyTo);
   if (has) {
-    // from the copy that stays on this computer: npx may empty its own folder, and scripts/check.sh notes where the skill is
+    // from the copy that stays on this computer: npx may empty its own folder, and .forkproof/check.sh notes where the skill is
     const stays = SKILL.startsWith(realpathSync(at) + sep) ? SKILL : keys.filter(k => there(k) === "same").map(k => join(PLACES[k][0], "forkproof"))[0] ?? SKILL;
     const done = script(stays, "init.py", [at, ...extra]);
     if (done.status !== 0) fail(done.stderr || done.stdout);

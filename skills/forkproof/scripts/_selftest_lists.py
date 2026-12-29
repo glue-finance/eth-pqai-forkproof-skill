@@ -232,7 +232,7 @@ contract TillTest {
         got = firmlists.run(index, project, checks.run(index, project), depend.run(index, project))
         return got, {r["id"]: r for x in got["lists"] for r in x["rows"]}
     script("--start", "tob", "cyf")
-    rel = os.path.join(project.root, "audit", "external", "cyf.md")
+    rel = os.path.join(project.root, ".forkproof", "firms", "cyf.md")
     text = read(rel) or ""
     must("| CYF-1 |" in text and "| CYF-166 |" not in text and "## Signatures" not in text, "auditors.py --start writes a row that the code answers, or leaves out one it does not")
     got, by_id = state()

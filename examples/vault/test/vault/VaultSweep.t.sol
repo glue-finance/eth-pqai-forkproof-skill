@@ -117,7 +117,7 @@ contract SlotSource is IYieldSource {
 
 /**
  * @title  VaultSweep - VS1-VS36: the properties the sweep of the known bug classes asked for and no test held
- * @notice `audit/SWEEP.md` and the audit firms' lists were answered row by row on this vault. Where a row was true and
+ * @notice `.forkproof/SWEEP.md` and the audit firms' lists were answered row by row on this vault. Where a row was true and
  *         no test said so, the test was written here. Each names the property it holds; the rows name the test.
  */
 contract VaultSweepTest is VaultWorld {

@@ -28,7 +28,7 @@ attack is known. A block says:
 
 ## How to run it
 
-`python3 <skill>/scripts/auditors.py <project> --start sweep` writes the record, `audit/SWEEP.md`, with one row for
+`python3 <skill>/scripts/auditors.py <project> --start sweep` writes the record, `.forkproof/SWEEP.md`, with one row for
 every class of files 01 to 17, 19 and 20 that the code does not answer by itself
 ([external-checklists.md](external-checklists.md), section 3). `--next` prints the next classes without an answer,
 with what to try for each, and `--check` refuses an answer that names a test or a finding that does not exist. The

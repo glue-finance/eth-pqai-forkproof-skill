@@ -328,7 +328,7 @@ The scan of the source found no proxy, clone or delegatecall. When you read the 
 | Id | What must hold | Verdict | Tests | Why, or what was read |
 | --- | --- | --- | --- | --- |
 | CYF-74 | Tests try every branch of every function, each refusal included, and not only the path that works. | READ |  | each `revert` of `src/` is met by a test that expects its selector, and each other branch has a test on both sides: the receiver not named (`VD4`, `VW2`), the first deposit (`VD1`, `VD2`), no cap (`VD17`), an empty vault (`VD31`, `VW6`), an empty credit (`VH22`), the end of the hour (`VH14`) |
-| CYF-75 | The automatic checks run on every change: the tests, long random campaigns, a static analyser and the size limit of each target chain. | READ |  | `scripts/check.sh` runs every check in one command, and a person or an AI starts it; the example has no service that does |
+| CYF-75 | The automatic checks run on every change: the tests, long random campaigns, a static analyser and the size limit of each target chain. | READ |  | `.forkproof/check.sh` runs every check in one command, and a person or an AI starts it; the example has no service that does |
 | CYF-76 | Code copied from another project keeps every protection of the original, and each difference has a reason and a test. | BY DESIGN | `VM1`, `VM3` | WHY-4: `Math512` names the published method it follows and that method's licence, and is held against arithmetic that shares no step with it |
 
 ## Documents, comments and events

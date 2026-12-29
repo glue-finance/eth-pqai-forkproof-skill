@@ -16,6 +16,7 @@ function names() {                                                // every name 
   for (const f of Object.values(ix.functions)) if (f.where === "src" && f.name) add("function", f.short, (f.natspec.notice || f.file).replace(/`/g, ""), `#/fn/${f.id}`, `${f.key} ${f.selector ? "0x" + f.selector : ""}`);
   for (const d of Object.values(ix.decls)) if (ix.files[d.file] && ix.files[d.file].where === "src" && !["function", "modifier", "contract"].includes(d.kind)) add("name", d.name, `${d.kind === "state" ? "state variable" : d.kind} of ${d.contract.replace(/^\((.*)\)$/, "$1")}`, codeHref(d.file, d.line));
   for (const t of ix.tests) add("test", t.name, `${t.id ? t.id + ", " : ""}${t.file}`, testHref(t), t.notice);
+  for (const t of scriptedOf(D).tests) add("test", titleOf(t), `${t.lang}, ${t.file}:${t.line}`, scriptedHref(t.file), t.says);
   for (const w of D.docs.why) add("reason", `${w.id}. ${w.title}`, "", `#/why/${enc(w.id)}`, w.text);
   for (const g of [...D.docs.guarantees, ...(D.docs.invariants || [])]) add("guarantee", `${g.id}. ${g.promise || g.text}`, "", `#/docs/${enc(g.id)}`);
   for (const f of [...D.docs.findings.open, ...D.docs.findings.closed]) add("finding", `${f.id}. ${f.title || ""}`, f.state || "", `#/docs/${enc(f.id)}`);

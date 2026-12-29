@@ -78,8 +78,7 @@ DEAD = {"Gone", "Jar.OLD_LIMIT", "Jar.written", "Jar.Never", "Jar.takeOut.spare"
 
 def _test(name, notice, file="test/A.t.sol", suite="A"):
     kind = tests_list.kind_of(name, "uint256 a" if name.startswith("testFuzz") else "")
-    m = tests_list.ID.match(name)
-    return {"file": file, "line": 1, "name": name, "id": m.group(1) if m else "", "kind": kind, "notice": notice, "suite": suite}
+    return {"file": file, "line": 1, "name": name, "id": compiler.id_of(name), "kind": kind, "notice": notice, "suite": suite}
 
 
 def run(bad):
@@ -101,6 +100,10 @@ def run(bad):
     must(found(walk[0], _test("test_VIN1_other", "VIN1: x.")) == ["SAME ID"], "tests_list.py does not see a unit test that takes an invariant's id")
     must(not found(_test("test_V4D18_prefixWithADigit", "V4D18: x.")) and tests_list.family("V4D18") == "V4D" and tests_list.family("VD3b") == "VD",
          "tests_list.py does not read an id whose prefix holds a digit (V4D18, of the family V4D)")
+    must(not tests_list.problems([_test("test_paysWhole", ""), _test("test_VWD5_a", "VWD5: x.")], own=True), "tests_list.py asks an id of a test in a project whose tests keep their own names")
+    must(len(tests_list.problems([_test("test_VWD5_a", "VWD5: x."), _test("test_VWD5_b", "VWD5: x.")], own=True)) == 1, "tests_list.py lets two promises share an id where the tests keep their own names")
+    must([compiler.id_of("test_ERC20_pays", n, own) for n, own in (("It pays.", True), ("ERC20: it pays.", True), ("ERC201: it pays.", True), ("It pays.", False))] == ["", "ERC20", "", "ERC20"],
+         "a word with a number in a test's own name is taken for an id, or an id its notice opens with is not")
     must(found(_test("test_paysWhole", "It pays.")) == ["NO ID", "NOTICE "] or found(_test("test_paysWhole", "")) [0] == "NO ID", "tests_list.py does not see a test without an id")
 
     with tempfile.TemporaryDirectory(prefix="fp-selftest-") as tmp:
@@ -151,7 +154,7 @@ def run(bad):
         entries[0]["claim"] = "Anyone puts coins in, and takes its own out."
         entries[1]["tests"] = ["JR9"]
         lines = "\n".join(claims_map.judge(found_, entries, tests)[0])
-        must(all(w in lines for w in ("UNTIED", "earlier wording", "GONE", "`JR9` is no test id")), "claims_map.py does not name a claim with no entry, an entry with no claim or a test that is gone")
+        must(all(w in lines for w in ("UNTIED", "earlier wording", "GONE", "`JR9` is no test of")), "claims_map.py does not name a claim with no entry, an entry with no claim or a test that is gone")
 
         # the ids a document or a comment cites, and the attack map
         put("audit/WHY.md", "# Why\n\n### WHY-1. One book\n\nBecause.\n")
@@ -215,7 +218,7 @@ def run(bad):
             return code, say.getvalue()
         put("audit/WHY.md", "# Why\n\n### WHY-1. One book\n\nBecause.\n")
         lists("--start", "sweep", "dec")
-        rel = "audit/external/dec.md"
+        rel = ".forkproof/firms/dec.md"
         fresh = read(os.path.join(root, rel)) or ""
         dec = next(x for x in firmlists.firms() if x["key"] == "dec")
         mine = auditors.alone(next(x for x in auditors.look(project, False)["lists"] if x["key"] == "dec"))    # what the code answers has no line
@@ -242,7 +245,7 @@ def run(bad):
         lists("--start", "dec")
         must(gone in (read(os.path.join(root, rel)) or ""), "auditors.py --start does not add a row the skill's list has and the document has not")
         lists("--index")
-        must("**None of these firms audited this project.**" in (read(os.path.join(root, "audit", "external", "README.md")) or ""), "auditors.py --index does not say that no firm audited the project")
+        must("**None of these firms audited this project.**" in (read(os.path.join(root, ".forkproof", "firms", "README.md")) or ""), "auditors.py --index does not say that no firm audited the project")
         drop("audit")
 
         # setting a project up: what is there stays, and a second run writes nothing
@@ -259,15 +262,15 @@ def run(bad):
         there = [f for f in ("audit/ARCHITECTURE.md", "audit/ATTACK-MAP.md", "audit/START-HERE.md", "AGENT-SYNC.md", ".claude/rules/fp-agent-handoff.md", ".github/workflows/forkproof-gate.yml")
                  if not os.path.isfile(os.path.join(root, f))]
         must(not there and not os.path.exists(os.path.join(root, "audit", "MUTATION.md")), f"init.py does not write {', '.join(there) or 'only what it should: MUTATION.md comes with a first result'}")
-        must(read(os.path.join(root, "scripts", "check.sh")) == "mine\n", "init.py wrote over the project's own gate")
+        must(read(os.path.join(root, "scripts", "check.sh")) == "mine\n" and os.path.isfile(os.path.join(root, ".forkproof", "check.sh")), "init.py wrote over a script of the project, or did not write its own gate")
         must("\n0 written" in say.getvalue() and "AGENT-SYNC.md" in (read(os.path.join(root, ".gitignore")) or ""), "a second run of init.py writes something, or git does not ignore the agents' log")
         text = read(os.path.join(root, "audit", "ARCHITECTURE.md")) or ""
         must("`Jar.balanceOf`" in text and "### `Jar.takeOut`" in text, "audit/ARCHITECTURE.md is written without the project's own storage and calls")
         index = indexer.build(compiler.Project(root), with_tests=False)
         must(index.get("ok") and check_docs.architecture(project, index) == ([], []), "check_docs.py finds a fault in an ARCHITECTURE.md that init.py has just written")
-        gate = os.path.join(init.ASSETS, "scripts", "check.sh")
+        gate = os.path.join(init.ASSETS, "check.sh")
         if shutil.which("bash") and subprocess.run(["bash", "-n", gate], capture_output=True).returncode:
-            bad.append("assets/project/scripts/check.sh is no valid shell script")
+            bad.append("assets/project/check.sh is no valid shell script")
 
     # the lists that ship: every row has a check, something to try and the firm's file, and its class is one of the skill's own
     classes, ids = {x[:2] for x in os.listdir(os.path.join(SKILL, "references", "audit", "bug-classes")) if x[:2].isdigit()}, set()

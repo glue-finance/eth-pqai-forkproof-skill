@@ -11,7 +11,7 @@ import {BadState, NoFunds} from "../../src/Errors.sol";
  * @title  VaultRoadmap - VR1-VR19: what the vault relies on, or refuses to, so that the next forks change nothing
  * @notice Two kinds of test. A STRUCTURAL PIN reads the sources or the built bytecode and fails when a construction
  *         the coming changes of Ethereum break appears in them. A BEHAVIOUR test runs the vault under what a change
- *         allows. `ties.json`, beside this file, says which test answers which row of the skill's roadmap registry.
+ *         allows. `.forkproof/ties.json` says which test answers which row of the skill's roadmap registry.
  * @dev    The source pins read the whole text, comments included: a comment that has to name a forbidden word spells
  *         it apart. The read of `src` needs `fs_permissions` in `foundry.toml`.
  */

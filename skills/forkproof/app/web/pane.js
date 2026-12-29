@@ -12,7 +12,7 @@ const grouped = (xs, k) => { const m = new Map(); for (const x of xs) (m.get(k(x
 const isTest = f => f.where === "test" && book().byFn.has(f.id);
 
 /* ── the tabs ── */
-const FN_TABS = [["over", "Overview", () => ""], ["why", "Why", f => passageCount(f)], ["does", "What it changes", () => ""], ["calls", "Calls", () => ""], ["tests", "Tests", f => (f.tests || []).length], ["draw", "Diagram", () => ""], ["forks", "Coming forks", () => ""]];
+const FN_TABS = [["over", "Overview", () => ""], ["why", "Why", f => passageCount(f)], ["does", "What it changes", () => ""], ["calls", "Calls", () => ""], ["tests", "Tests", f => testsReaching(f)], ["draw", "Diagram", () => ""], ["forks", "Coming forks", () => ""]];
 const TEST_TABS = [["over", "Overview", () => ""], ["calls", "What it runs", () => ""], ["draw", "Diagram", () => ""]];
 const tabsOf = f => (f.where === "src" ? FN_TABS.filter(([k]) => k !== "draw" || (f.implemented !== false && f.kind !== "modifier")) : TEST_TABS);
 function tabBar(f) {
@@ -36,14 +36,14 @@ function infoFn(f, lines) {
 
 /* ── a function ── */
 function fnOver(f, lines) {
-  const tests = f.tests || [], r = f.reach || {};
+  const tests = testsReaching(f), r = f.reach || {};
   let h = f.natspec.notice ? `<p class="says">${ticked(f.natspec.notice)}</p>` : f.entry ? `<p class="muted small">No @notice: nothing states what this entry point promises.</p>` : "";
   const wide = new Set([...f.writes.map(w => w.field), ...(r.writes || [])]);
   const out = [...new Set([f.id, ...(r.ids || [])])].map(F).filter(Boolean).filter(x => !leaves(x))
     .reduce((n, x) => n + x.calls.filter(c => F(c.to) && leaves(F(c.to))).length + x.facts.filter(y => ["lowcall", "valuecall", "delegatecall"].includes(y.k)).length, 0);
   h += glance([["user", "code", f.kind === "constructor" ? "Its creator" : f.entry ? (f.guard && !f.guard.open ? guardText(f) : "Anyone") : "The code", f.kind === "constructor" ? "runs it, once" : f.entry ? "may call it" : "runs it, nobody from outside"],
     ["pen", "docs", wide.size, wide.size === 1 ? "state name changes" : "state names change", [...wide].join(", ")],
-    ["arrow", "map", out, out === 1 ? "call leaves" : "calls leave", "Calls to other contracts, in this function and in what it runs"], ...(f.kind === "constructor" ? [] : [["tests", "map", tests.length, tests.length === 1 ? "test reaches it" : "tests reach it"]])]);
+    ["arrow", "map", out, out === 1 ? "call leaves" : "calls leave", "Calls to other contracts, in this function and in what it runs"], ...(f.kind === "constructor" ? [] : [["tests", "map", tests, tests === 1 ? "test reaches it" : "tests reach it"]])]);
   h += `<div class="sig">${esc(signature(f))}</div>${natspecOf(f)}${f.selector ? `<p class="small muted">Selector <span class="mono">0x${esc(f.selector)}</span>${f.mutability === "payable" ? ". It accepts the native coin." : ""}</p>` : ""}`;
   h += stepsList(f, lines) + codeAlone(f, lines);
   const e = D.depend.entries.find(x => x.fn === f.id);
@@ -51,6 +51,7 @@ function fnOver(f, lines) {
   if (f.entry) h += gasLine(f);
   const hits = D.checks.hits.filter(x => x.fn === f.id);
   if (hits.length) h += `<h3>Audit checks here</h3><ul>${hits.map(x => `<li><a href="#/checks/${enc(x.rule)}">${esc(x.rule)} ${esc(ruleOf(x.rule).title)}</a><br>${hitState(x)}</li>`).join("")}</ul>`;
+  h += proofsOf(f);
   return h;
 }
 
@@ -86,9 +87,9 @@ function callsPane(f) {
 function testsPane(f) {
   const ts = (f.tests || []).map(id => book().byFn.get(id)).filter(Boolean), kinds = grouped(ts, t => t.kind), pe = D.plan.entries.find(x => x.fn === f.id);
   const row = t => `<li>${markDot(onFn(F(t.fn)))}<a href="${testHref(t)}" class="mono">${esc(t.id || t.name)}</a> <span class="small">${ticked(saidOf(t) || t.name)}</span></li>`;
-  return `<p class="small">${ts.length ? `${plural(ts.length, "test")} ${ts.length === 1 ? "runs" : "run"} it: ${kinds.map(([k, xs]) => `${xs.length} ${esc(k)}`).join(", ")}.` : f.kind === "constructor" ? "Every test that creates the contract runs it. No call of a test shows it, so none is counted here." : "No test runs it."}</p>
+  return `<p class="small">${ts.length ? `${plural(ts.length, "test")}${scriptedRuns(f).length ? " in Solidity" : ""} ${ts.length === 1 ? "runs" : "run"} it: ${kinds.map(([k, xs]) => `${xs.length} ${esc(k)}`).join(", ")}.` : f.kind === "constructor" ? "Every test that creates the contract runs it. No call of a test shows it, so none is counted here." : scriptedRuns(f).length ? "No test in Solidity runs it." : "No test was found to run it."}</p>
     ${pe ? `<p class="small"><a href="#/tests/${f.id}">What its tests owe</a>: ${pe.held} held, ${pe.read} not decided, ${pe.owed} owed.</p>` : ""}
-    ${kinds.map(([k, xs]) => `<h3>${esc(k[0].toUpperCase() + k.slice(1))} <span class="muted small">${xs.length}</span></h3><ul class="test-list">${xs.slice(0, 40).map(row).join("")}</ul>${xs.length > 40 ? `<details class="small"><summary class="muted">${xs.length - 40} more</summary><ul class="test-list">${xs.slice(40, 400).map(row).join("")}</ul>${xs.length > 400 ? `<p class="muted">and ${xs.length - 400} more</p>` : ""}</details>` : ""}`).join("")}`;
+    ${kinds.map(([k, xs]) => `<h3>${esc(k[0].toUpperCase() + k.slice(1))} <span class="muted small">${xs.length}</span></h3><ul class="test-list">${xs.slice(0, 40).map(row).join("")}</ul>${xs.length > 40 ? `<details class="small"><summary class="muted">${xs.length - 40} more</summary><ul class="test-list">${xs.slice(40, 400).map(row).join("")}</ul>${xs.length > 400 ? `<p class="muted">and ${xs.length - 400} more</p>` : ""}</details>` : ""}`).join("")}${scriptedPane(f)}`;
 }
 
 /* what Ethereum's coming changes touch in it, the state it creates, and the tests that answer a change by calling it */
@@ -135,12 +136,12 @@ function infoDecl(d, lines = []) {
   const uses = k => fns.map(f => [f, (f[k] || []).filter(x => (x.decl || x.to) === id)]).filter(x => x[1].length);
   const list = (title, us) => (us.length ? `<h3>${title} <span class="muted small">${us.length}</span></h3><ul>${us.map(([f, xs]) => `<li>${markDot(onFn(f))}${fnLink(f.id)} <span class="muted small">line</span> ${[...new Set(xs.map(x => x.line))].map(l => atLine(f.file, l)).join(" ")}<span class="muted small">: ${esc(f.entry ? guardText(f) + " may call it" : role(f)[1])}</span></li>`).join("")}</ul>` : "");
   const w = uses("writes"), r = uses("reads"), emits = uses("emits"), raised = uses("reverts"), seen = new Set([...w, ...r, ...emits, ...raised].map(x => x[0].id)), named = fns.filter(f => !seen.has(f.id)).map(f => [f, (f.consts || []).filter(x => x.to === id)]).filter(x => x[1].length), state = ["state", "immutable", "constant"].includes(d.kind);
-  const tests = ix.tests.filter(t => (t.names || []).includes(id)), text = lines.length ? declText(d, lines) : "";
+  const tests = ix.tests.filter(t => (t.names || []).includes(id)), more = ["error", "event"].includes(d.kind) && ix.files[d.file]?.where === "src" ? scriptedNaming(d.name) : "", text = lines.length ? declText(d, lines) : "";
   return `<h3>${esc(d.name)}${paneTools()}</h3><p class="small muted">${esc(d.kind === "state" ? "state variable" : d.kind)} ${d.contract && !d.contract.startsWith("(") ? `of ${esc(d.contract)}` : "outside any contract"}, line ${d.line} of ${esc(d.file)}</p>
     ${text ? `<pre class="codeline">${highlightSol(text)}</pre>` : `<div class="sig">${esc([d.type || "", d.kind === "state" ? d.visibility || "" : d.kind, d.name, d.params ? `(${d.params.map(p => p.join(" ").trim()).join(", ")})` : ""].join(" ").replace(/\s+/g, " ").replace(" (", "(").trim())}</div>`}
     ${state && !w.length ? `<p class="small">${d.kind === "state" ? "No function writes it directly." : "It never changes after the creation."}</p>` : ""}
     ${list("Written by", w)}${list("Read by", r)}${list("Announced by", emits)}${list("Raised by", raised)}${list("Named by", named)}
-    ${tests.length ? `<h3>Tests that name it, or run a helper that does <span class="muted small">${tests.length}</span></h3><ul class="test-list">${tests.slice(0, 40).map(t => `<li><a class="mono" href="${testHref(t)}">${esc(t.id || t.name)}</a> <span class="small">${ticked(saidOf(t) || t.name)}</span></li>`).join("")}</ul>${tests.length > 40 ? `<p class="small muted">and ${tests.length - 40} more</p>` : ""}` : ["error", "event"].includes(d.kind) && d.file && ix.files[d.file]?.where === "src" ? '<p class="small muted">No test names it.</p>' : ""}`;
+    ${tests.length ? `<h3>Tests that name it, or run a helper that does <span class="muted small">${tests.length}</span></h3><ul class="test-list">${tests.slice(0, 40).map(t => `<li><a class="mono" href="${testHref(t)}">${esc(t.id || t.name)}</a> <span class="small">${ticked(saidOf(t) || t.name)}</span></li>`).join("")}</ul>${tests.length > 40 ? `<p class="small muted">and ${tests.length - 40} more</p>` : ""}` : !more && ["error", "event"].includes(d.kind) && d.file && ix.files[d.file]?.where === "src" ? '<p class="small muted">No test names it.</p>' : ""}${more}`;
 }
 
 /* ── a file, contract by contract ── */
